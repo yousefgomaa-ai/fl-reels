@@ -32,6 +32,7 @@ FPS, SR = 30, 44100
 WALK, SCARED, SAD, YELL, STORM, SQ, SIT, JOY = ("007/07_01", "079/79_73", "079/79_71", "018/18_10", "017/17_01",
                                                "013/13_29", "013/13_04", "079/79_69")
 SC = S * 1.3
+POINT = "018/18_11"     # steps in and points at him
 AGES = [("AGE 8", 7.6, 0.72), ("AGE 13", 5.6, 0.84), ("AGE 17", 6.6, 0.96)]
 A0 = []
 _t = 0.0
@@ -133,7 +134,7 @@ def dad_pose(lane, i, s, fl):
             if s < 2.9:
                 return stand(YELL, 0.2 + s * 0.3, DX, fl, sc, -1), "neutral", -1, None
             if s < 4.9:
-                return stand(YELL, 3.8 + (s - 2.9), DX, fl, sc, -1), "angry", -1, None
+                return stand(POINT, 1.8 + (s - 2.9) * 1.1, DX, fl, sc, -1), "angry", -1, None
             x = lerp(DX, W + 140, clamp((s - 4.9) / 1.6))
             return clip(STORM).pts(0.3 + (s - 4.9) * 1.1, x0=0, floor=fl, scale=sc, x_lock=x), "angry", 1, None
         if s < 2.9:
