@@ -55,10 +55,10 @@ def band_y(j):
 
 
 # ---------------------------------------------------------------- people
-def draw_person(st, p, who, sc, expr, t, tool=None):
+def draw_person(st, p, who, sc, expr, t, tool=None, facing=None):
     figure(st, p, sc, light=(0.4, -0.9))
     dd = ImageDraw.Draw(st)
-    f_ = 1 if p["head"][0] >= p["neck"][0] else -1
+    f_ = facing or (1 if p["head"][0] >= p["neck"][0] else -1)
     if COL[who]:
         outfit(dd, p, COL[who], f_, legs=False)
     face(dd, p, expr, f_, t)

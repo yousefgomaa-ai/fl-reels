@@ -28,7 +28,7 @@ from paths4 import draw_person  # noqa
 
 FPS, SR = 30, 44100
 CHOP = "079/79_01"
-C_A, C_B, C_HIT = 2.45, 3.3, 3.0       # raise behind the head -> strike -> hands at the bottom
+C_A, C_B, C_HIT = 1.6, 3.5, 3.0       # raise behind the head -> strike -> hands at the bottom
 SC = S * 1.4
 LANES = [("WAITING", 860), ("TRYING", 1600)]
 DEPTH = 200
@@ -77,7 +77,7 @@ def thrower_ct(t):
 
 
 def waiter_ct(t):
-    return 2.66 + 0.02 * math.sin(t * 3.0)      # spear held up behind the head, never comes down
+    return 3.62 + 0.05 * math.sin(t * 2.6)      # leans over the water, spear ready... never strikes
 
 
 def spear_line(p):
@@ -157,10 +157,10 @@ def frame(t):
     fl = LANES[0][1]
     p = clip(CHOP).pts(waiter_ct(t), x0=0, floor=fl, scale=SC, x_lock=X)
     if t > 6.0:        # gives up: lowers it
-        q = clip(CHOP).pts(3.6, x0=0, floor=fl, scale=SC, x_lock=X)
+        q = clip(CHOP).pts(3.9, x0=0, floor=fl, scale=SC, x_lock=X)
         p = blend(p, q, smooth(clamp((t - 6.0) / 0.6)))
     spear(d, p)
-    draw_person(st, p, "OVERTHINKER", SC, "sad" if t > 5.8 else "nervous", t, None)
+    draw_person(st, p, "OVERTHINKER", SC, "sad" if t > 5.8 else "nervous", t, None, facing=1)
     # a fish swims right under him, twice
     for t0 in (1.3, 3.8):
         v = t - t0
@@ -181,7 +181,7 @@ def frame(t):
     if t >= hit_time(*LAST):     # on the spear
         a, b, (dx, dy) = spear_line(q)
         fish(d, b[0] - dx * 10, b[1] - dy * 10 + 6 * math.sin(t * 30), 1.25, 1, (255, 170, 60))
-    draw_person(st, q, "DOER", SC, "happy" if t >= LAST[1] + 0.2 else "determined", t, None)
+    draw_person(st, q, "DOER", SC, "happy" if t >= LAST[1] + 0.2 else "determined", t, None, facing=1)
     img.alpha_composite(st.resize((W, H), Image.LANCZOS))
     if T_L0 <= t < T_L1 and int(t * 14) % 2 == 0:
         ov = Image.new("RGBA", (W, H), (0, 0, 0, 0))
