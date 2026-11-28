@@ -82,20 +82,40 @@ def look_pose(t, floor):
 
 
 def water(d, fl, t):
-    top = fl + 4
-    d.rectangle((0, top * K, W * K, (top + 330) * K), (12, 26, 48, 255))
-    for j in range(16):
-        y = top + 16 + j * 19
-        x = ((j * 137 + t * (40 + j * 6)) % (W + 200)) - 100
-        line(d, [(x, y), (x + 60 + j * 3, y)], (70, 110, 160, 120), 2)
-    # banks
-    poly(d, [(0, fl), (X0 + 70, fl), (X0 + 110, fl + 330), (0, fl + 330)], (40, 46, 36, 255))
-    poly(d, [(FAR - 60, fl), (W, fl), (W, fl + 330), (FAR - 100, fl + 330)], (40, 46, 36, 255))
-    line(d, [(0, fl), (X0 + 70, fl)], (70, 110, 60, 255), 6)
-    line(d, [(FAR - 60, fl), (W, fl)], (70, 110, 60, 255), 6)
+    top = fl + 2
+    # deep water, lighter at the surface
+    for j in range(12):
+        y0 = top + j * 28
+        c = (int(lerp(36, 10, j / 11)), int(lerp(92, 24, j / 11)), int(lerp(150, 52, j / 11)))
+        d.rectangle((0, y0 * K, W * K, (y0 + 29) * K), c + (255,))
+    # wavy surface line
+    pts = [(x, top + 3 * math.sin(x / 38 + t * 5)) for x in range(0, W + 20, 20)]
+    line(d, pts, (150, 200, 245, 255), 4)
+    # current: streaks flowing right
+    for j in range(22):
+        y = top + 18 + (j % 11) * 26
+        x = ((j * 211 + t * (120 + (j % 5) * 30)) % (W + 300)) - 150
+        line(d, [(x, y), (x + 50 + (j % 4) * 20, y)], (150, 200, 245, 140 - (j % 11) * 9), 3)
+    # moonlight on the water
+    for j in range(9):
+        y = top + 12 + j * 22
+        w_ = 70 - j * 5 + 14 * math.sin(t * 6 + j)
+        line(d, [(860 - w_, y), (860 + w_, y)], (240, 236, 200, 150 - j * 14), 4)
+    # banks: soil + grass + reeds
+    for x0, x1, x2 in ((0, X0 + 70, X0 + 120), (FAR - 60, W, FAR - 110)):
+        if x0 == 0:
+            poly(d, [(0, fl), (x1, fl), (x2, fl + 336), (0, fl + 336)], (72, 54, 38, 255))
+        else:
+            poly(d, [(x0, fl), (W, fl), (W, fl + 336), (x2, fl + 336)], (72, 54, 38, 255))
+        line(d, [(x0, fl), (x1, fl)], (70, 130, 60, 255), 10)
+        for k in range(5):
+            rx = (x1 - 18 - k * 14) if x0 == 0 else (x0 + 18 + k * 14)
+            line(d, [(rx, fl), (rx + 6 * math.sin(t * 2 + k), fl - 40 - 12 * (k % 3))], (80, 140, 70, 255), 3)
 
 
-def stone(d, x, fl, lit):
+def stone(d, x, fl, lit, t=0.0):
+    r = 70 + 6 * math.sin(t * 4 + x)
+    ell(d, x, fl + 16, r, 14, (170, 215, 250, 150))            # foam ring around it
     ell(d, x, fl + 18, 58, 22, (40, 40, 48, 255))
     ell(d, x, fl + 6, 60, 18, (120, 122, 132, 255) if not lit else (150, 152, 162, 255))
 
@@ -124,7 +144,7 @@ def frame(t):
         water(d, fl, t)
         for k, sx in enumerate(STONES):
             lit = idx == 1 and t >= T_LAND[k]
-            stone(d, sx, fl, lit)
+            stone(d, sx, fl, lit, t)
         if idx == 1:
             for k in range(NST + 1):
                 splash(d, X0 + STEP * (k + 1), fl, t - T_LAND[k])
