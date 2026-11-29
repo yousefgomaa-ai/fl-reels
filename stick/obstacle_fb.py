@@ -192,3 +192,132 @@ def flashback(nm, u, freeze):
     text(bg, W / 2, 230, nm + ",", 70, col=COL[nm], a=k_in * k_out)
     text(bg, W / 2, 320, CAPTION[nm], 58, col=(246, 240, 226), a=smooth(clamp((u - 0.3) / 0.25)) * k_out)
     return bg
+
+
+# ---------------------------------------------------------------- DISCIPLINE: the training notebook
+HURD, TRIP, DIVE = "127/127_25", "104/104_13", "090/90_16"
+YOU_DUR = 2.9
+DAYS = [1, 9, 23, 47, 88, 140, 211, 300, 365]
+
+
+def dur(nm):
+    return YOU_DUR if nm == "YOU" else FB_DUR
+
+
+def sketch(d, p, w=3, col=(70, 70, 76), jitter=0.0, seed=0):
+    rng = np.random.default_rng(seed)
+    j = lambda q: (q[0] + rng.uniform(-jitter, jitter), q[1] + rng.uniform(-jitter, jitter))   # noqa
+    for a, b in (("hip", "neck"), ("neck", "el"), ("el", "hl"), ("neck", "er"), ("er", "hr"), ("hip", "kl"), ("kl", "fl"),
+                 ("hip", "kr"), ("kr", "fr")):
+        line(d, [j(p[a]), j(p[b])], col + (230,), w)
+    hx, hy = p["head"]
+    r = 11 * w / 3
+    d.ellipse(((hx - r) * K, (hy - r) * K, (hx + r) * K, (hy + r) * K), outline=col + (230,), width=int(w * K * 0.8))
+
+
+def attempt(d, cx, fl, sc, fall, k, seed):
+    """one small pencil attempt at a hurdle: k 0..1 through the try"""
+    hx = cx + 26 * sc / S
+    line(d, [(hx - 4, fl), (hx - 4, fl - 60 * sc / S)], (90, 90, 96, 230), 3)
+    line(d, [(hx + 22, fl), (hx + 22, fl - 60 * sc / S)], (90, 90, 96, 230), 3)
+    line(d, [(hx - 10, fl - 60 * sc / S), (hx + 28, fl - 60 * sc / S)], (200, 60, 60, 230), 5)
+    if fall:
+        u = k * 1.2
+        p = clip(TRIP).pts(lerp(0.62, 1.18, clamp(u / 0.55)), x0=0, floor=fl, scale=sc, x_lock=cx, facing=-1)
+        if u > 0.5:
+            q = clip(DIVE).pts(lerp(3.3, 3.95, clamp((u - 0.5) / 0.5)), x0=0, floor=fl, scale=sc, x_lock=cx + 10, facing=1)
+            p = {kk: (lerp(p[kk][0], q[kk][0], smooth(clamp((u - 0.5) / 0.2))), lerp(p[kk][1], q[kk][1], smooth(clamp((u - 0.5) / 0.2)))) for kk in p}
+            low = max(y for _, y in p.values())
+            p = {kk: (x, y + (fl - low) * smooth(clamp((u - 0.6) / 0.3))) for kk, (x, y) in p.items()}
+    else:
+        p = clip(HURD).pts(lerp(0.5, 1.15, k), x0=0, floor=fl, scale=sc, x_lock=cx - 40 * sc / S + 80 * sc / S * k)
+    sketch(d, p, 4, jitter=0.6, seed=seed)
+
+
+def notebook_card(u):
+    cw, ch = 940, 1180
+    st = Image.new("RGBA", (cw * K, ch * K), (0, 0, 0, 0))
+    d = ImageDraw.Draw(st)
+    rrect(d, (0, 0, cw, ch), 20, (60, 40, 30, 255))                      # cover
+    rrect(d, (20, 16, cw - 20, ch - 16), 10, (246, 240, 222, 255))          # page
+    for y in range(160, ch - 30, 44):                                       # ruled lines
+        line(d, [(70, y), (cw - 40, y)], (170, 200, 230, 160), 2)
+    line(d, [(110, 30), (110, ch - 30)], (230, 120, 120, 200), 3)           # margin
+    for y in range(40, ch - 20, 60):                                        # spiral
+        ell(d, 20, y, 12, 12, (40, 40, 46, 255))
+    n_pages = len(DAYS) - 1
+    last = u >= 2.1
+    page = min(n_pages - 1, int(u / (2.1 / n_pages)))
+    pu = (u % (2.1 / n_pages)) / (2.1 / n_pages)
+    hand = font("Inter-SemiBold.otf", 46 * K)
+    if not last:
+        day = DAYS[page]
+        PW.spaced(d, (cw / 2) * K, 70 * K, f"DAY {day}", hand, (40, 40, 60, 255), 3 * K)
+        # 6 attempts on the page, most of them falls (fewer and fewer as the days go)
+        rng = np.random.default_rng(page)
+        for i in range(6):
+            cx = 200 + (i % 3) * 270
+            fl = 560 + (i // 3) * 440
+            fall = rng.uniform() < lerp(0.95, 0.5, page / (n_pages - 1))
+            attempt(d, cx, fl, S * 0.85, fall, clamp(pu * 1.4 - i * 0.05), page * 10 + i)
+            if fall:
+                PW.spaced(d, (cx + 30) * K, (fl + 24) * K, "X", font("InterDisplay-Bold.otf", 56 * K), (220, 50, 50, 230), 0)
+        # tally marks in the margin: the page fills up
+        for t_ in range(min(40, 6 + page * 5)):
+            x = 34 + (t_ % 5) * 12 if t_ % 5 != 4 else 34
+            yb = 180 + (t_ // 5) * 60
+            if t_ % 5 == 4:
+                line(d, [(28, yb + 30), (90, yb + 4)], (60, 60, 70, 230), 3)
+            else:
+                line(d, [(x + 20, yb), (x + 20, yb + 40)], (60, 60, 70, 230), 3)
+    else:
+        k = smooth(clamp((u - 2.1) / 0.6))
+        PW.spaced(d, (cw / 2) * K, 70 * K, "DAY 365", hand, (40, 40, 60, 255), 3 * K)
+        g = Image.new("RGBA", st.size, (0, 0, 0, 0))
+        ImageDraw.Draw(g).ellipse((150 * K, 300 * K, (cw - 150) * K, 1000 * K), (255, 210, 110, int(120 * k)))
+        st.alpha_composite(g.filter(ImageFilter.GaussianBlur(60 * K)))
+        d = ImageDraw.Draw(st)
+        fl = 900
+        hx = cw / 2 + 60
+        for zz in (-1, 1):         # the burning hurdle, big
+            line(d, [(hx + zz * 70, fl), (hx + zz * 70, fl - 200)], (90, 90, 96, 255), 6)
+            for f_ in range(4):
+                h_ = 50 + 25 * math.sin(u * 14 + f_ + zz)
+                poly(d, [(hx + zz * 70 - 14, fl - 200), (hx + zz * 70 + 14, fl - 200), (hx + zz * 70, fl - 200 - h_)], (255, 140, 40, 230))
+        line(d, [(hx - 80, fl - 200), (hx + 80, fl - 200)], (200, 60, 60, 255), 8)
+        p = clip(HURD).pts(lerp(0.55, 1.05, k), x0=0, floor=fl, scale=S * 1.6, x_lock=cw / 2 - 105 + 330 * k)
+        sketch(d, p, 6, col=(150, 110, 30), jitter=0.8, seed=99)
+    return st.resize((cw, ch), Image.LANCZOS)
+
+
+def flashback_you(u, freeze):
+    u = float(u)
+    k_in = float(smooth(clamp(u / 0.25)))
+    k_out = float(1 - smooth(clamp((u - (YOU_DUR - 0.2)) / 0.2)))
+    z = 1 + 0.12 * k_in
+    bg = freeze.resize((int(W * z), int(H * z)), Image.BILINEAR)
+    bg = bg.crop(((bg.width - W) // 2, (bg.height - H) // 2, (bg.width - W) // 2 + W, (bg.height - H) // 2 + H))
+    a = np.asarray(bg.convert("RGB"), np.float32)
+    g = a.mean(axis=2, keepdims=True)
+    a = (g * 0.7 + a * 0.3) * (1 - 0.6 * k_in)
+    bg = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).convert("RGBA").filter(ImageFilter.GaussianBlur(6 * k_in))
+    card = notebook_card(u)
+    s = (0.55 + 0.45 * k_in) * k_out + 0.001
+    c = card.resize((max(2, int(card.width * s)), max(2, int(card.height * s))), Image.BILINEAR).rotate((1 - k_in) * -6, expand=True,
+                                                                                                         resample=Image.BILINEAR)
+    bg.alpha_composite(c, (W // 2 - c.width // 2, 1040 - c.height // 2))
+    d = ImageDraw.Draw(bg)
+    # the counters
+    p = clamp(u / 2.1)
+    att = int(lerp(1, 2400, p ** 1.6))
+    fal = int(lerp(1, 1000, p ** 1.6))
+    for i, (lab, n, col) in enumerate((("ATTEMPTS", att, (246, 246, 250)), ("FALLS", fal, (240, 80, 70)))):
+        x = 300 + i * 480
+        PW.spaced(d, x, 300, lab, font("Inter-SemiBold.otf", 28), (210, 214, 230, int(255 * k_in * k_out)), 6)
+        PW.spaced(d, x, 336, f"{n:,}", font("InterDisplay-Bold.otf", 96), col + (int(255 * k_in * k_out),), 2)
+    text(bg, W / 2, 130, "DISCIPLINE,", 70, col=GOLD, a=k_in * k_out)
+    if u < 2.1:
+        text(bg, W / 2, 210, "HE FELL 1,000 TIMES IN PRACTICE.", 50, col=(246, 240, 226), a=smooth(clamp((u - 0.3) / 0.25)) * k_out)
+    else:
+        text(bg, W / 2, 210, "SO HE DIDN'T FALL TODAY.", 62, col=GOLD, a=smooth(clamp((u - 2.15) / 0.2)) * k_out)
+    return bg

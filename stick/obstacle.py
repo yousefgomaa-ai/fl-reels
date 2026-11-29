@@ -303,8 +303,9 @@ def splash(st, cam, x, y, z, tau, big=1.0):
         line(d, pts + [pts[0]], (220, 235, 255, int(160 * (1 - tau / 0.8))), 3)
 
 
-FBS = sorted([(float(EGO_SPLASH + 0.25), "EGO"), (float(LUCK_SPLASH + 0.25), "LUCK"), (float(TAL_TIRED + 1.3), "TALENT")])
-TOTAL = STORY_END + len(FBS) * FBM.FB_DUR      # story clock + flashbacks
+FBS = sorted([(float(EGO_SPLASH + 0.25), "EGO"), (float(LUCK_SPLASH + 0.25), "LUCK"), (float(TAL_TIRED + 0.7), "TALENT"),
+              (float(YOU_FIN - 0.6), "YOU")])      # DISCIPLINE: right before the finish line
+TOTAL = STORY_END + sum(FBM.dur(n) for _, n in FBS)      # story clock + flashbacks
 _FRZ = {}
 
 
@@ -314,14 +315,14 @@ def vmap(t):
     for s0, nm in FBS:
         if t < s0 + off:
             return ("race", t - off)
-        if t < s0 + off + FBM.FB_DUR:
+        if t < s0 + off + FBM.dur(nm):
             return ("fb", nm, t - s0 - off, s0)
-        off += FBM.FB_DUR
+        off += FBM.dur(nm)
     return ("race", t - off)
 
 
 def v_of(s):
-    return (s + sum(FBM.FB_DUR for s0, _ in FBS if s0 <= s)) / SPEED
+    return (s + sum(FBM.dur(n) for s0, n in FBS if s0 <= s)) / SPEED
 
 
 def frame(t):
@@ -330,7 +331,7 @@ def frame(t):
         _, nm, u, s0 = m
         if s0 not in _FRZ:
             _FRZ[s0] = Image.fromarray(race_frame(s0, clean=True)).convert("RGBA")
-        im = FBM.flashback(nm, u, _FRZ[s0])
+        im = FBM.flashback_you(u, _FRZ[s0]) if nm == "YOU" else FBM.flashback(nm, u, _FRZ[s0])
         if u < 0.08:
             im.alpha_composite(Image.new("RGBA", im.size, (255, 255, 255, int(200 * (1 - u / 0.08)))))
         return np.asarray(im.convert("RGB"))
