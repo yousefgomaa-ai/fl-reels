@@ -67,16 +67,14 @@ def plan(nm):
         out.append(("stumble", 0.6, land, land + 120))
         land += 120
     out.append(("run", (BEAM0 - land) / v, land, BEAM0))
-    bv = {"EGO": 230, "LUCK": 260, "TALENT": 320, "YOU": 105}[nm]
+    bv = {"EGO": 230, "LUCK": 120, "TALENT": 320, "YOU": 95}[nm]
     if nm == "EGO":
         mid = BEAM0 + 300
         out += [("beam", (mid - BEAM0) / bv, BEAM0, mid), ("dance", 1.6, mid, mid), ("fallwater", 0.7, mid, mid), ("swim", 30, mid, mid + 400)]
         return out
     out.append(("beam", (BEAM1 - BEAM0) / bv, BEAM0, BEAM1))
     if nm == "YOU":
-        out += [("run", (H1 - 150 - BEAM1) / v, BEAM1, H1 - 150), ("trip", 1.0, H1 - 150, H1 - 60), ("lie", 1.6, H1 - 60, H1 - 60),
-                ("getup", 1.2, H1 - 60, H1 - 60), ("run", 0.45, H1 - 60, H1 + 160)]
-        for h in (H2, H3):
+        for h in (H1, H2, H3):
             a = h + hurdle_x(0.5)
             x_prev = out[-1][3]
             out.append(("run", max(0.05, (a - x_prev) / v), x_prev, a))
@@ -84,7 +82,7 @@ def plan(nm):
         x_prev = out[-1][3]
         out += [("run", (BG.FINISH_X + 120 - x_prev) / v, x_prev, BG.FINISH_X + 120), ("cheer", 30, BG.FINISH_X + 120, BG.FINISH_X + 120)]
         return out
-    hs = (H1, H2) if nm == "TALENT" else (H1,)
+    hs = (H1, H2) if nm == "TALENT" else ()
     for h in hs:
         a = h + hurdle_x(0.5)
         x_prev = out[-1][3]
@@ -92,9 +90,9 @@ def plan(nm):
         out.append(("hurdle", 0.6 if nm == "TALENT" else 0.65, a, h + hurdle_x(1.15)))
     x_prev = out[-1][3]
     if nm == "TALENT":
-        out += [("run", 1.3, x_prev, x_prev + 680), ("tired", 2.0, x_prev + 680, x_prev + 680), ("quit", 30, x_prev + 680, x_prev + 680)]
+        out += [("run", 0.35, x_prev, x_prev + 200), ("tired", 2.0, x_prev + 200, x_prev + 200), ("quit", 30, x_prev + 200, x_prev + 200)]
     else:   # LUCK crashes the second hurdle and stays down
-        out += [("run", (H2 - 150 - x_prev) / v, x_prev, H2 - 150), ("trip", 1.0, H2 - 150, H2 - 60), ("lie", 30, H2 - 60, H2 - 60)]
+        out += [("run", (H1 - 150 - x_prev) / v, x_prev, H1 - 150), ("trip", 1.0, H1 - 150, H1 - 60), ("lie", 30, H1 - 60, H1 - 60)]
     return out
 
 
@@ -200,8 +198,8 @@ def xpos(nm, s):
 
 
 # ---------------------------------------------------------------- the story clock and the camera
-YOU_TRIP = seg_start("YOU", "trip")
-YOU_UP = seg_start("YOU", "getup")
+YOU_TRIP = seg_start("YOU", "hurdle")       # (no fall any more) his first hurdle
+YOU_UP = seg_start("YOU", "hurdle", 1)
 EGO_DANCE = seg_start("EGO", "dance")
 TAL_TIRED = seg_start("TALENT", "tired")
 LUCK_TRIP = seg_start("LUCK", "trip")
@@ -213,10 +211,10 @@ SHOTS = [   # (from, who / point, yaw, dist, height)
     (0.0, "START", 0.55, 900, 110),
     (GO + 0.3, "PACK", 0.25, 1500, 160),
     (EGO_DANCE - 0.9, "EGO", 0.35, 1100, 150),
+    (EGO_DANCE + 2.3, "TALENT", 0.35, 950, 150),
     (LUCK_TRIP - 0.7, "LUCK", 0.2, 1000, 120),
-    (LUCK_TRIP + 0.9, "TALENT", -0.3, 950, 130),
-    (YOU_TRIP - 0.6, "YOU", 0.6, 950, 300),
-    (YOU_UP + 1.3, "YOU", -0.45, 1000, 130),
+    (max(YOU_TRIP - 0.9, LUCK_TRIP + 1.1), "YOU", 0.3, 950, 160),
+    (YOU_UP + 0.6, "YOU", -0.45, 1000, 130),
     (YOU_FIN - 0.4, "FIN", 0.6, 1050, 170),
 ]
 SHOTS.sort(key=lambda sh: sh[0])
@@ -288,7 +286,7 @@ def frame(t):
     def extra(st):
         # laughers on the pier while DISCIPLINE is down
         laugh = []
-        if YOU_TRIP + 0.8 <= s < YOU_UP + 0.4:
+        if False:
             for i, (nm, a, b) in enumerate(LAUGH):
                 ct = a + (s * 1.0 + i * 0.37) % (b - a)
                 p = pose3(nm, ct, (H1 - 300 + i * 150, BG.ZW + 130), -math.pi / 2, S)
@@ -344,10 +342,10 @@ def frame(t):
         gold = s >= YOU_FIN
         PW.spaced(dd, W / 2, 60, "POSITION", font("Inter-SemiBold.otf", 26), (210, 216, 232, 255), 6)
         PW.spaced(dd, W / 2, 96, f"{pos_you}/4", font("InterDisplay-Bold.otf", 120), (GOLD if gold else (246, 246, 250)) + (255,), 4)
-    if YOU_TRIP + 0.9 <= s < YOU_UP + 0.2:
-        text(im, W / 2, 380, "EVERYONE LAUGHED.", 76, a=smooth(prog(s, YOU_TRIP + 0.9, YOU_TRIP + 1.1)))
-    if YOU_UP + 0.6 <= s < YOU_UP + 2.0:
-        text(im, W / 2, 380, "HE GOT UP.", 96, col=GOLD, a=smooth(prog(s, YOU_UP + 0.6, YOU_UP + 0.8)) * (1 - smooth(prog(s, YOU_UP + 1.7, YOU_UP + 2.0))))
+    if YOU_TRIP - 0.2 <= s < YOU_FIN - 0.5:
+        a_ = smooth(prog(s, YOU_TRIP - 0.2, YOU_TRIP + 0.1)) * (1 - smooth(prog(s, YOU_FIN - 0.9, YOU_FIN - 0.5)))
+        text(im, W / 2, 360, "SLOW.", 96, a=a_)
+        text(im, W / 2, 470, "BUT HE NEVER STOPPED.", 72, col=GOLD, a=a_ * smooth(prog(s, YOU_TRIP + 0.4, YOU_TRIP + 0.7)))
     if s >= YOU_FIN + 0.6:
         text(im, W / 2, 380, "OBSTACLES DON'T STOP YOU.", 64, a=smooth(prog(s, YOU_FIN + 0.6, YOU_FIN + 0.9)))
         text(im, W / 2, 470, "QUITTING DOES.", 88, col=GOLD, a=smooth(prog(s, YOU_FIN + 1.3, YOU_FIN + 1.6)))
@@ -379,11 +377,11 @@ def audio():
     mix_in(out, noise(0.2, 2, lo=200, hi=5000)[:int(0.2 * SR)] * env(int(0.2 * SR), 0.001, 0.1), GO / SPEED, 0.5, 0.0)   # the gun
     tw = (seg_start("EGO", "fallwater") + 0.45) / SPEED
     mix_in(out, noise(0.9, 5, lo=200, hi=6000)[:int(0.9 * SR)] * env(int(0.9 * SR), 0.005, 0.6), tw, 0.6, 0.0)
-    for nm, kind in (("YOU", "trip"), ("LUCK", "trip")):
+    for nm, kind in (("LUCK", "trip"),):
         at = (seg_start(nm, kind) + 0.7) / SPEED
         mix_in(out, tone(60, 0.4, (1, 0.5), a=0.001, d=0.2), at, 0.6, 0.0)
     l0 = (YOU_TRIP + 0.9) / SPEED
-    for k in range(18):
+    for k in range(0):
         mix_in(out, noise(0.12, 30 + k, lo=400, hi=2400)[:int(0.12 * SR)] * env(int(0.12 * SR), 0.01, 0.06), l0 + k * 0.12, 0.12, 0.0)
     rng = np.random.default_rng(1)
     for j in range(240):
