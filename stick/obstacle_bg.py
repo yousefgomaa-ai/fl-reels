@@ -18,6 +18,8 @@ from orbit3d import Cam, PCam  # noqa
 GOLD = (246, 200, 90)
 LANES = 4
 ZW = 340           # course half width
+HURDLES = (1960, 2230, 2500)
+FINISH_X = 3200
 
 
 def shade(c, k):
@@ -43,7 +45,7 @@ def cuboid(d, cam, x0, x1, y0, y1, z0, z1, col, edge=None):
         line(d, [P(x0, y1, z0), P(x1, y1, z0)], edge, 3)
 
 
-def render(cam, t=0.0):
+def render(cam, t=0.0, extra=None):
     st = Image.new("RGBA", (W * K, H * K), (0, 0, 0, 255))
     # sky
     a = np.zeros((H // 4, W // 4, 3), np.float32)
@@ -121,10 +123,9 @@ def render(cam, t=0.0):
     WOOD, METAL, PAD = (150, 104, 62), (120, 126, 140), (210, 60, 60)
     items = []
     items.append(("deck", -500, 600))
-    items.append(("deck", 820, 1180))
+    items.append(("deck", 700, 1180))
     items.append(("beam", 1180, 1800))
-    items.append(("deck", 1800, 2600))
-    items.append(("deck", 2900, 3500))
+    items.append(("deck", 1800, 3600))
     for kind, x0, x1 in items:
         if kind == "deck":
             cuboid(d, cam, x0, x1, -40, 0, -ZW, ZW, WOOD)
@@ -141,7 +142,7 @@ def render(cam, t=0.0):
                 for x in range(int(x0) + 100, int(x1), 200):
                     cuboid(d, cam, x - 5, x + 5, -40, -6, zc - 5, zc + 5, (70, 74, 86))
     # hurdles on the third deck
-    for x in (1980, 2240):
+    for x in HURDLES:
         for li in range(LANES):
             zc = -ZW + (li + 0.5) * 2 * ZW / LANES
             for zz in (zc - 60, zc + 60):
@@ -149,11 +150,8 @@ def render(cam, t=0.0):
             for j in range(6):
                 za, zb = zc - 60 + j * 20, zc - 40 + j * 20
                 line(d, [P(x, 95, za), P(x, 95, zb)], ((235, 235, 240) if j % 2 else PAD) + (255,), 9)
-    # the wall at the end of the third deck
-    cuboid(d, cam, 2480, 2560, 0, 330, -ZW, ZW, (70, 64, 70), edge=(150, 146, 150, 255))
-    for li in range(LANES):
-        zc = -ZW + (li + 0.5) * 2 * ZW / LANES
-        line(d, [P(2482, 330, zc), P(2482, 0, zc)], (200, 150, 80, 255), 4)   # the climbing rope on the wall face
+    # spectators' pier behind the hurdles
+    cuboid(d, cam, 1800, 3000, -40, 0, ZW + 60, ZW + 200, (110, 80, 52))
     # the finish arch + flags
     for zz in (-ZW - 20, ZW + 20):
         cuboid(d, cam, 3180, 3220, 0, 420, zz - 20, zz + 20, (30, 30, 36))
@@ -169,6 +167,8 @@ def render(cam, t=0.0):
         sz = cam.scale_at((x, 260, -ZW - 30))
         line(d, [(bx, by), (tx, ty)], (200, 200, 210, 255), 3)
         poly(d, [(tx, ty), (tx + 46 * sz, ty + 12 * sz), (tx, ty + 26 * sz)], GOLD + (255,))
+    if extra:
+        extra(st)
     # fog + vignette
     im = st.resize((W, H), Image.LANCZOS)
     a = np.asarray(im.convert("RGB"), np.float32)
