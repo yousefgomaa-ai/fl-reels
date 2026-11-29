@@ -43,13 +43,20 @@ XL, XR = -90, 90
 COLS = {n: T.RUNNERS[n][1] for n in ("TALENT", "EGO", "LUCK")}
 NAMES = {"YOU": "DISCIPLINE"}
 # video timeline
+SPEED = 1.3
+
+
 HOOK = 1.5
-SEMI1 = (HOOK, 4.2)
-SEMI2 = (SEMI1[0] + SEMI1[1], 3.8)
-FB = (SEMI2[0] + SEMI2[1], 2.0)
-FINAL = (FB[0] + FB[1], 10.6)
-DUR = FINAL[0] + FINAL[1]
-NF = int(round(DUR * FPS))
+
+
+def _timeline():
+    global SEMI1, SEMI2, FB, FINAL, DUR, NF
+    SEMI1 = (HOOK, SCRIPTS["semi1"]["len"])
+    SEMI2 = (SEMI1[0] + SEMI1[1], SCRIPTS["semi2"]["len"])
+    FB = (SEMI2[0] + SEMI2[1], 2.0)
+    FINAL = (FB[0] + FB[1], SCRIPTS["final"]["len"])
+    DUR = FINAL[0] + FINAL[1]
+    NF = int(round(DUR / SPEED * FPS))
 
 
 def X(x):
@@ -87,83 +94,127 @@ def strike(name, a, b, hit, s, t0, dur, x, f, base):
     return blend(base, p, k), ti
 
 
-# ---------------------------------------------------------------- the fights (scene time s)
-def semi1(s):
-    """DISCIPLINE (left) vs EGO (right)"""
-    d = stance(s, XL, 1)
-    if s < 0.5:
-        e = stance(s, XR, -1, 0.7)
-    elif s < 2.0:
-        e = blend(stance(s, XR, -1, 0.7), move(DANCE, 0.5, 3.4, (s - 0.5) / 1.5, XR + 30, -1), smooth(clamp((s - 0.5) / 0.2)))
-    else:
-        e = move(DANCE, 3.4, 3.6, (s - 2.0) / 0.4, XR + 30, -1)
-    d, ti = strike(PUNCH, P_A, P_B, P_HIT, s, 1.75, 0.6, XL + 20, 1, d)
-    if s >= ti:
-        e = blend(e, ko(s, ti, XR - 40, -1), smooth(clamp((s - ti) / 0.1)))
-    return {"YOU": (d, "determined" if s < ti + 0.3 else "neutral", 1), "EGO": (e, "smug" if s < ti else "shocked", -1)}, [ti]
+# ---------------------------------------------------------------- the fights: scripted punches (scene time s)
+# punches from the boxing capture (13_17): (start, impact, end) in clip time; POWER ones finish fights
+JABS = [(1.65, 1.95, 2.25), (3.0, 3.3, 3.6), (4.95, 5.25, 5.55), (8.6, 8.9, 9.2), (14.3, 14.6, 14.9)]
+POWER = [(17.1, 17.4, 17.75), (21.6, 21.9, 22.25), (27.75, 28.05, 28.4)]
+PDUR = 0.42                       # a punch on screen
 
 
-def semi2(s):
-    """TALENT (left) vs LUCK (right)"""
-    tl = stance(s, XL, 1)
-    lk = stance(s, XR, -1, 0.5)
-    lk, tmiss = strike(PUNCH, P_A, P_B, P_HIT, s, 0.6, 0.7, XR + 10, -1, lk)
-    tl, ti = strike(KICK, K_A, K_B, K_HIT, s, 1.5, 0.8, XL - 20, 1, tl)
-    if s >= ti:
-        lk = blend(lk, ko(s, ti, XR - 40, -1), smooth(clamp((s - ti) / 0.1)))
-    return {"TALENT": (tl, "smug", 1), "LUCK": (lk, "happy" if s < ti else "shocked", -1)}, [ti]
+def punch_kind(k):
+    return POWER[k[1] % 3] if k[0] == "P" else JABS[k[1] % 5]
 
 
-F_HIT1 = 0.6           # TALENT's kick starts
-F_DOWN = None
+def script(scene):
+    """events: (t0, who, kind); kinds: ("J", i) jab, ("P", i) power, "dance", "fall", "tired", "joy", "ko"."""
+    if scene == "semi1":     # DISCIPLINE (L) vs EGO (R)
+        return {"L": "YOU", "R": "EGO", "ev": [
+            (0.3, "L", ("J", 0)), (0.9, "R", ("J", 1)), (1.4, "L", ("J", 2)),
+            (2.0, "R", "dance"), (3.6, "R", ("J", 3)), (4.3, "L", ("J", 1)), (4.75, "L", ("J", 4)), (5.2, "L", ("P", 0))],
+            "ko": "R", "len": 7.0}
+    if scene == "semi2":     # TALENT (L) vs LUCK (R)
+        return {"L": "TALENT", "R": "LUCK", "ev": [
+            (0.3, "R", ("J", 2)), (0.9, "L", ("J", 0)), (1.5, "R", ("P", 1)), (2.4, "L", ("J", 3)), (2.85, "L", ("J", 1)),
+            (3.3, "L", ("J", 2)), (3.8, "L", ("P", 2))], "ko": "R", "len": 6.0}
+    # FINAL: DISCIPLINE (L) vs TALENT (R), three rounds
+    ev = [(0.9, "R", ("J", 0)), (1.35, "R", ("J", 1)), (1.8, "L", ("J", 2)), (2.3, "R", ("J", 3)), (2.75, "R", ("P", 1))]
+    fall = 2.75 + PDUR * 0.7
+    up0, up1 = fall + 2.4, fall + 3.6
+    r2 = up1 + 0.9
+    ev += [(r2 + 0.4, "R", ("J", 4)), (r2 + 0.85, "L", ("J", 0)), (r2 + 1.3, "R", ("J", 2)), (r2 + 1.75, "L", ("J", 1)),
+           (r2 + 2.2, "R", ("P", 0)), (r2 + 2.75, "L", ("J", 3)), (r2 + 3.2, "L", ("J", 4))]
+    tired = r2 + 3.7
+    r3 = tired + 1.4
+    ev += [(r3 + 0.4, "L", ("J", 0)), (r3 + 0.8, "L", ("J", 2)), (r3 + 1.2, "L", ("J", 1)), (r3 + 1.65, "L", ("P", 2))]
+    return {"L": "YOU", "R": "TALENT", "ev": ev, "ko": "R", "fall": fall, "up": (up0, up1), "tired": tired,
+            "rounds": [(0.0, "ROUND 1"), (r2, "ROUND 2"), (r3, "ROUND 3")], "len": r3 + 1.65 + PDUR * 0.7 + 4.2}
 
 
-def final(s):
-    """DISCIPLINE (left) vs TALENT (right)"""
-    tl = stance(s, XR, -1, 0.4)
-    dp = stance(s, XL, 1)
-    hits = []
-    tl, t1 = strike(KICK, K_A, K_B, K_HIT, s, F_HIT1, 0.8, XR + 20, -1, tl)
-    hits.append(t1)
-    dex = "determined"
-    # DISCIPLINE goes down (like the track race), the crowd laughs, he gets up
-    up0, up1 = t1 + 2.2, t1 + 3.4
-    if s >= t1 - 0.05:
+SCRIPTS = {k: script(k) for k in ("semi1", "semi2", "final")}
+_timeline()
+
+
+def impacts(sc):
+    out = []
+    for t0, who, kind in sc["ev"]:
+        if isinstance(kind, tuple):
+            a, i, b = punch_kind(kind)
+            out.append((t0 + PDUR * (i - a) / (b - a), who, kind))
+    return out
+
+
+def ko_time(sc):
+    return [ti for ti, who, k in impacts(sc) if who != sc["ko"]][-1]
+
+
+def fighter_pose(sc, side, s):
+    x = XL if side == "L" else XR
+    f = 1 if side == "L" else -1
+    nm = sc[side]
+    p = stance(s, x, f, 0.0 if side == "L" else 0.7)
+    expr = "determined" if nm == "YOU" else ("smug" if nm in ("EGO", "TALENT") else "happy")
+    for t0, who, kind in sc["ev"]:
+        if who != side:
+            continue
+        if kind == "dance" and t0 - 0.1 <= s < t0 + 1.6:
+            q = move(DANCE, 0.5, 3.4, (s - t0) / 1.6, x + f * -20, f)
+            p = blend(p, q, smooth(clamp((s - t0 + 0.1) / 0.2)) * (1 - smooth(clamp((s - t0 - 1.45) / 0.15))))
+        elif isinstance(kind, tuple) and t0 - 0.08 <= s < t0 + PDUR + 0.12:
+            a, i, b = punch_kind(kind)
+            q = clip(STANCE).pts(a + (b - a) * clamp((s - t0) / PDUR), x0=0, floor=FL, scale=SC, x_lock=X(x + f * 25), facing=f)
+            p = blend(p, q, smooth(clamp((s - t0 + 0.08) / 0.1)) * (1 - smooth(clamp((s - t0 - PDUR) / 0.12))))
+    # getting hit: snapped back
+    for ti, who, kind in impacts(sc):
+        if who != side and 0 <= s - ti < 0.35:
+            k = math.sin(math.pi * (s - ti) / 0.35) * (1.6 if kind[0] == "P" else 1.0)
+            p = {j: (px - f * 34 * k * (1.3 if j in ("head", "neck") else 0.5), py + (6 * k if j == "head" else 0)) for j, (px, py) in p.items()}
+            expr = "shocked"
+    # DISCIPLINE knocked down in the final, the crowd laughs, he gets up
+    if "fall" in sc and side == "L" and s >= sc["fall"] - 0.05:
+        t1 = sc["fall"]
+        up0, up1 = sc["up"]
         T1 = t1 + 0.5
         u = clamp((s - (t1 - 0.05)) / 0.55)
-        p = clip(TRIP).pts(lerp(0.62, 1.18, u), x0=0, floor=FL, scale=SC, x_lock=X(XL + 70), facing=-1)
+        q = clip(TRIP).pts(lerp(0.62, 1.18, u), x0=0, floor=FL, scale=SC, x_lock=X(XL + 70), facing=-1)
         if s >= T1 - 0.08:
-            u2 = clamp((s - T1) / 0.45)
-            dv = clip(DIVE).pts(lerp(3.3, 3.95, u2), x0=0, floor=FL, scale=SC, x_lock=X(XL + 70), facing=1)
-            p = blend(p, dv, smooth(clamp((s - T1 + 0.08) / 0.16)))
+            dv = clip(DIVE).pts(lerp(3.3, 3.95, clamp((s - T1) / 0.45)), x0=0, floor=FL, scale=SC, x_lock=X(XL + 70), facing=1)
+            q = blend(q, dv, smooth(clamp((s - T1 + 0.08) / 0.16)))
         if s > t1 + 0.3:
-            low = max(y for _, y in p.values()) + 9 * Z
+            low = max(y for _, y in q.values()) + 9 * Z
             k = smooth(clamp((s - t1 - 0.3) / 0.3)) * (1 - smooth(clamp((s - up0 - 0.2) / 0.3)))
-            p = {j: (x, y + (FL - low) * k) for j, (x, y) in p.items()}
+            q = {j: (px, py + (FL - low) * k) for j, (px, py) in q.items()}
         if s >= up0 - 0.1:
             g = clip(GETUP).pts(lerp(1.7, 4.6, clamp((s - up0) / (up1 - up0))), x0=0, floor=FL, scale=SC, x_lock=X(XL + 70), facing=1)
-            p = blend(p, g, smooth(clamp((s - up0 + 0.1) / 0.25)))
-        if s >= up1 - 0.1:
-            p = blend(p, stance(s, XL, 1), smooth(clamp((s - up1 + 0.1) / 0.3)))
-        dp = blend(dp, p, smooth(clamp((s - t1 + 0.05) / 0.1)))
-        dex = "shocked" if s < t1 + 0.6 else ("cry" if s < up1 else "determined")
-    # the second kick: he takes it and stays up
-    tl, t2 = strike(KICK, K_A, K_B, K_HIT, s, up1 + 0.5, 0.8, XR + 20, -1, tl)
-    hits.append(t2)
-    tex = "smug"
-    if s >= t2 + 0.4:       # out of gas
-        tl = blend(tl, clip(TIRED).pts(1.0 + (s - t2 - 0.4) * 0.8, x0=0, floor=FL, scale=SC, x_lock=X(XR + 20), facing=-1),
-                   smooth(clamp((s - t2 - 0.4) / 0.3)))
-        tex = "tired"
-    dp, t3 = strike(ROUND, R_A, R_B, R_HIT, s, t2 + 1.4, 0.8, XL + 10, 1, dp)
-    hits.append(t3)
-    if s >= t3:
-        tl = blend(tl, ko(s, t3, XR - 50, -1), smooth(clamp((s - t3) / 0.1)))
-        tex = "shocked"
-    if s >= t3 + 0.9:
-        dp = blend(dp, clip(JOY).pts(0.9 + (s - t3 - 0.9) % 1.6, x0=0, floor=FL, scale=SC, x_lock=X(XL + 10)), smooth(clamp((s - t3 - 0.9) / 0.3)))
-        dex = "happy"
-    return {"YOU": (dp, dex, 1), "TALENT": (tl, tex, -1)}, hits, (t1, up0, up1, t2, t3)
+            q = blend(q, g, smooth(clamp((s - up0 + 0.1) / 0.25)))
+        out = smooth(clamp((s - up1 + 0.1) / 0.3))
+        p = blend(q, p, out) if s >= up1 - 0.1 else q
+        if s < up1:
+            expr = "shocked" if s < t1 + 0.6 else "cry"
+    if "tired" in sc and side == "R" and sc["tired"] <= s < sc["rounds"][2][0] + 0.4:
+        q = clip(TIRED).pts(1.0 + (s - sc["tired"]) * 0.8, x0=0, floor=FL, scale=SC, x_lock=X(x), facing=f)
+        p = blend(p, q, smooth(clamp((s - sc["tired"]) / 0.3)) * (1 - smooth(clamp((s - sc["rounds"][2][0] - 0.1) / 0.3))))
+        expr = "tired"
+    if "tired" in sc and side == "R" and s >= sc["tired"]:
+        expr = "tired"
+    tk = ko_time(sc)
+    if side == sc["ko"] and s >= tk:
+        p = blend(p, ko(s, tk, x - f * 40 if side == "L" else XR - 50, f), smooth(clamp((s - tk) / 0.1)))
+        expr = "shocked"
+    if side != sc["ko"] and s >= tk + 0.9 and sc is SCRIPTS["final"]:
+        p = blend(p, clip(JOY).pts(0.9 + (s - tk - 0.9) % 1.6, x0=0, floor=FL, scale=SC, x_lock=X(x)), smooth(clamp((s - tk - 0.9) / 0.3)))
+        expr = "happy"
+    if nm == "EGO" and any(k == "dance" and t0 <= s < t0 + 1.6 for t0, w, k in sc["ev"]):
+        expr = "smug"
+    return p, expr, f
+
+
+def fight_state(scene, s):
+    sc = SCRIPTS[scene]
+    fs = {}
+    for side in ("L", "R"):
+        p, e, f = fighter_pose(sc, side, s)
+        fs[sc[side]] = (p, e, f)
+    return fs, [ti for ti, w, k in impacts(sc)]
 
 
 # ---------------------------------------------------------------- drawing
@@ -251,9 +302,9 @@ BRACKET = [("DISCIPLINE", "EGO"), ("TALENT", "LUCK")]
 def bracket(st, t):
     """the 4-man bracket at the top (drawn on a 2x layer); winners light up gold"""
     d = ImageDraw.Draw(st)
-    win1 = t >= SEMI1[0] + 2.6
-    win2 = t >= SEMI2[0] + 2.6
-    champ = t >= FINAL[0] + 8.2
+    win1 = t >= SEMI1[0] + ko_time(SCRIPTS["semi1"]) + 0.6
+    win2 = t >= SEMI2[0] + ko_time(SCRIPTS["semi2"]) + 0.6
+    champ = t >= FINAL[0] + ko_time(SCRIPTS["final"]) + 0.6
     a = smooth(prog(t, 0.1, 0.5))
     f = font("InterDisplay-Bold.otf", 30 * K)
     grey = (120, 124, 140)
@@ -290,16 +341,17 @@ def frame(t):
     d = ImageDraw.Draw(st)
     laugh = []
     lines_ = []
+    F = SCRIPTS["final"]
+    t1, (up0, up1), t3 = F["fall"], F["up"], ko_time(F)
     if t < SEMI2[0]:
         s = max(0.0, t - SEMI1[0])
-        fs, hits = semi1(s) if t >= SEMI1[0] else ({"YOU": (stance(t, XL, 1), "determined", 1), "EGO": (stance(t, XR, -1, 0.7), "smug", -1)}, [])
+        fs, hits = fight_state("semi1", s) if t >= SEMI1[0] else ({"YOU": (stance(t, XL, 1), "determined", 1), "EGO": (stance(t, XR, -1, 0.7), "smug", -1)}, [])
     elif t < FB[0]:
         s = t - SEMI2[0]
-        fs, hits = semi2(s)
+        fs, hits = fight_state("semi2", s)
     else:
         s = t - FINAL[0]
-        fs, hits, ev = final(s)
-        t1, up0, up1, t2, t3 = ev
+        fs, hits = fight_state("final", s)
         if t1 + 0.9 <= s < up0 + 0.3:
             laugh = laughers(st, s)
     order = sorted(fs.items(), key=lambda kv: 0 if kv[0] != "YOU" else 1)
@@ -324,19 +376,23 @@ def frame(t):
         text(im, W / 2, 560, "4 FIGHTERS.", 96, a=a)
         text(im, W / 2, 670, "1 BELT.", 96, col=GOLD, a=smooth(prog(t, 0.6, 0.9)))
     elif t < SEMI2[0]:
-        if s < 2.0:
-            R.bubble(st2, s, 0.6, 1.9, "LOOK AT ME!", fs["EGO"][0]["head"][0] + 60, fs["EGO"][0]["head"][1] - 60, 36)
+        if 2.0 <= s < 3.7:
+            R.bubble(st2, s, 2.1, 3.6, "LOOK AT ME!", fs["EGO"][0]["head"][0] + 60, fs["EGO"][0]["head"][1] - 60, 36)
     elif t >= FINAL[0]:
-        if s < 0.8:
-            text(im, W / 2, 600, "FINAL.", 110, col=GOLD, a=smooth(prog(s, 0.0, 0.2)) * (1 - smooth(prog(s, 0.6, 0.8))))
+        for r0, lab in F["rounds"]:
+            if r0 <= s < r0 + 0.9:
+                text(im, W / 2, 600, lab + ("  FINAL" if r0 == 0 else ""), 96, col=GOLD,
+                     a=smooth(prog(s, r0, r0 + 0.15)) * (1 - smooth(prog(s, r0 + 0.7, r0 + 0.9))))
         if t1 + 0.9 <= s < up0 + 0.3:
             for i, p in enumerate(laugh):
                 hx, hy = p["head"]
                 PW.spaced(dd, hx, hy - 80 + 8 * math.sin(s * 14 + i), "HAHAHA", font("InterDisplay-Bold.otf", 38), (255, 255, 255, 255), 2)
             R.bubble(st2, s, t1 + 1.0, up0, "TOO EASY.", fs["TALENT"][0]["head"][0] + 40, fs["TALENT"][0]["head"][1] - 60, 36)
-        if up1 - 0.3 <= s < t2 + 0.8:
-            a = smooth(prog(s, up1 - 0.3, up1)) * (1 - smooth(prog(s, t2 + 0.4, t2 + 0.8)))
+        if up1 - 0.3 <= s < up1 + 0.9:
+            a = smooth(prog(s, up1 - 0.3, up1)) * (1 - smooth(prog(s, up1 + 0.6, up1 + 0.9)))
             text(im, W / 2, 600, "HE GOT UP.", 96, col=GOLD, a=a)
+        if s >= t3 + 1.2 and False:
+            pass
         if s >= t3 + 1.2:
             text(im, W / 2, 560, "TALENT STARTS FIGHTS.", 70, a=smooth(prog(s, t3 + 1.2, t3 + 1.5)))
             text(im, W / 2, 660, "DISCIPLINE ENDS THEM.", 70, col=GOLD, a=smooth(prog(s, t3 + 1.9, t3 + 2.2)))
@@ -358,39 +414,46 @@ def frame(t):
 
 
 def render(i):
-    return frame(i / FPS).tobytes()
+    return frame(i * SPEED / FPS).tobytes()
 
 
 MUSIC, HIT = "Rynos Theme.mp3", 53.0
 
 
 def all_hits():
-    out = [SEMI1[0] + semi1(5)[1][0], SEMI2[0] + semi2(5)[1][0]]
-    _, h, ev = final(0)
-    return out + [FINAL[0] + x for x in h], ev
+    out = []
+    for scene, (t0, _) in (("semi1", SEMI1), ("semi2", SEMI2), ("final", FINAL)):
+        out += [(t0 + ti, k[0] == "P") for ti, w, k in impacts(SCRIPTS[scene])]
+    return out
 
 
 def audio():
-    n = int(DUR * SR)
+    """built on the video clock (story time / SPEED)"""
+    vd = DUR / SPEED
+    n = int(vd * SR)
     out = np.zeros((n, 2))
-    hits, ev = all_hits()
-    t3 = FINAL[0] + ev[4]
-    put(out, track(MUSIC, HIT - t3, DUR), 0.0, 1.2, fin=0.02, fout=1.0)
-    for th in hits:
-        mix_in(out, noise(0.25, 3, lo=80, hi=2500)[:int(0.25 * SR)] * env(int(0.25 * SR), 0.001, 0.12), th, 0.7, 0.0)
-        mix_in(out, tone(70, 0.3, (1, 0.5), a=0.001, d=0.15), th + 0.5, 0.4, 0.0)
-    l0 = FINAL[0] + ev[0] + 0.9
+    F = SCRIPTS["final"]
+    t3 = (FINAL[0] + ko_time(F)) / SPEED
+    put(out, track(MUSIC, HIT - t3, vd), 0.0, 1.2, fin=0.02, fout=1.0)
+    for th, power in all_hits():
+        th /= SPEED
+        mix_in(out, noise(0.2, 3 + int(th * 10), lo=80, hi=2500)[:int(0.2 * SR)] * env(int(0.2 * SR), 0.001, 0.08), th, 0.9 if power else 0.5, 0.0)
+        if power:
+            mix_in(out, tone(60, 0.4, (1, 0.5), a=0.001, d=0.2), th + 0.35, 0.5, 0.0)
+    l0 = (FINAL[0] + F["fall"] + 0.9) / SPEED
     for j in range(16):
-        mix_in(out, noise(0.12, 30 + j, lo=400, hi=2400)[:int(0.12 * SR)] * env(int(0.12 * SR), 0.01, 0.06), l0 + j * 0.14, 0.12, 0.0)
-    mix_in(out, tone(1400, 1.4, (1, 2.7, 5.4), a=0.002, d=1.2), t3 + 0.5, 0.18, 0.0)       # the bell
+        mix_in(out, noise(0.12, 30 + j, lo=400, hi=2400)[:int(0.12 * SR)] * env(int(0.12 * SR), 0.01, 0.06), l0 + j * 0.11, 0.12, 0.0)
+    for r0, _ in F["rounds"]:
+        mix_in(out, tone(1400, 0.8, (1, 2.7, 5.4), a=0.002, d=0.6), (FINAL[0] + r0) / SPEED, 0.1, 0.0)
+    mix_in(out, tone(1400, 1.4, (1, 2.7, 5.4), a=0.002, d=1.2), t3 + 0.4, 0.18, 0.0)       # the final bell
     rng = np.random.default_rng(1)
     for j in range(240):
-        at = t3 + 0.6 + rng.uniform(0, DUR - t3 - 0.8)
+        at = t3 + 0.5 + rng.uniform(0, vd - t3 - 0.7)
         mix_in(out, noise(0.03, 100 + j, lo=800, hi=6000)[:int(0.03 * SR)] * env(int(0.03 * SR), 0.001, 0.02), at, 0.05, 0.0)
     for edge in (SEMI2[0], FB[0], FINAL[0]):
-        mix_in(out, noise(0.3, 9, lo=500, hi=7000)[:int(0.3 * SR)] * env(int(0.3 * SR), 0.15, 0.1), edge - 0.15, 0.12, 0.0)
+        mix_in(out, noise(0.3, 9, lo=500, hi=7000)[:int(0.3 * SR)] * env(int(0.3 * SR), 0.15, 0.1), edge / SPEED - 0.15, 0.12, 0.0)
     tt = np.arange(n) / SR
-    out *= np.clip((DUR - tt) / 0.5, 0.0, 1)[:, None]
+    out *= np.clip((vd - tt) / 0.5, 0.0, 1)[:, None]
     out /= max(1.0, np.abs(out).max() / 0.9)
     return out
 
@@ -407,7 +470,7 @@ def main():
             sheet.paste(Image.fromarray(frame(t)).resize((240, 427), Image.LANCZOS), ((j % cols) * 240, (j // cols) * 427))
         p = os.path.join(here, "fight", "stills.png")
         sheet.save(p)
-        print(p, round(DUR, 1), SEMI1, SEMI2, FB, FINAL, all_hits())
+        print(p, 'story', round(DUR, 1), 'video', round(DUR / SPEED, 1), SEMI1, SEMI2, FB, FINAL)
         return
     out = sys.argv[1]
     wav = out + ".wav"
