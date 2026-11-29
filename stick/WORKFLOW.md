@@ -109,3 +109,11 @@
 5. A visual payoff / surprise in the last 2 seconds, then one short line.
 6. 25 s or less. Sped up if it drags.
 Also: every movement from real motion capture (CMU, stick/mocap.py); motion = meaning, no fine hand-object work.
+
+## Rule (owner, Nov 29): only propose what can be built like the track race
+"Luck vs Talent vs Ego vs Discipline: Who Wins?" (stick/track.py) is the channel's best video: views multiplied
+overnight, average view duration >100% (rewatches), 65% stayed (did not swipe). Before proposing a new idea, make sure
+it can be executed exactly like it: full screen (no split), follow camera on the runners, real mocap only for motions
+CMU really has (run, trip, fall, get up, limp, walk, laugh, cheer), a flashback per character, one emotional fall +
+laughing crowd + getting back up, the winner earned by discipline. If an idea needs motions we don't have (climbing,
+push-ups, precise hand-object work), don't propose it.
