@@ -84,3 +84,37 @@ class Cam:
 
     def facing(self, heading):
         return 1 if math.cos(heading - self.yaw) >= 0 else -1
+
+
+class PCam:
+    """a real (pinhole) camera: position orbiting `target` at yaw / pitch / dist; f = focal length in px"""
+
+    def __init__(self, target, yaw, pitch, dist, f, W, H, cy=0.5):
+        tx, ty, tz = target
+        self.C = np.array([tx - dist * math.sin(yaw) * math.cos(pitch), ty + dist * math.sin(pitch),
+                           tz - dist * math.cos(yaw) * math.cos(pitch)])
+        fw = np.array(target, float) - self.C
+        self.fw = fw / np.linalg.norm(fw)
+        r = np.cross(self.fw, np.array([0.0, 1.0, 0.0]))
+        self.r = r / np.linalg.norm(r)
+        self.u = np.cross(self.r, self.fw)
+        self.f, self.W, self.H, self.cy = f, W, H, cy
+        self.yaw = yaw
+
+    def depth(self, v):
+        return float(np.dot(np.asarray(v, float) - self.C, self.fw))
+
+    def scale_at(self, v):
+        return self.f / max(1.0, self.depth(v))
+
+    def pt(self, v):
+        d = np.asarray(v, float) - self.C
+        zc = max(1.0, float(np.dot(d, self.fw)))
+        return (self.W / 2 - self.f * float(np.dot(d, self.r)) / zc, self.H * self.cy - self.f * float(np.dot(d, self.u)) / zc)
+
+    def pose(self, p):
+        return {j: self.pt(q) for j, q in p.items()}
+
+    def facing(self, heading):
+        fwd = np.array([math.cos(heading), 0.0, math.sin(heading)])
+        return 1 if -float(np.dot(fwd, self.r)) >= 0 else -1
