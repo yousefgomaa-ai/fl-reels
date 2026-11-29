@@ -40,9 +40,12 @@ LAUGH = [("079/79_70", 1.0, 5.6), ("014/14_18", 1.8, 4.4), ("013/13_14", 9.8, 13
 NAMES = {"YOU": "DISCIPLINE"}
 COL = {"EGO": (140, 80, 200), "LUCK": (70, 175, 95), "TALENT": (222, 178, 60), "YOU": None}
 ZL = {"EGO": -255.0, "LUCK": -85.0, "TALENT": 85.0, "YOU": 255.0}       # lanes (z); EGO nearest the camera
-H1, H2, H3 = BG.HURDLES
-GAP0, GAP1 = 600, 700
-BEAM0, BEAM1 = 1180, 1800
+HURDLES = BG.HURDLES
+GAP0, GAP1 = BG.GAP
+BEAM0, BEAM1 = BG.BEAM
+WY = BG.WY
+BROAD = "083/83_42"
+BOOST = 1.9          # a running jump carries further than the standing capture
 START = -300
 GO = 1.6
 
@@ -51,48 +54,54 @@ def jump_x(ct):
     return (T.clip(JUMP).pts(ct, x0=0, floor=0, scale=1)["hip"][0] + 1) * S
 
 
+def broad_x(ct):
+    return (T.clip(BROAD).pts(ct, x0=0, floor=0, scale=1)["hip"][0] - T.clip(BROAD).pts(2.4, x0=0, floor=0, scale=1)["hip"][0]) * S
+
+
 def hurdle_x(ct):
     return (T.clip(HURD).pts(ct, x0=0, floor=0, scale=1)["hip"][0] - 300) * S
 
 
 # ---------------------------------------------------------------- each runner's plan: (kind, duration, x0, x1)
-def plan(nm):
-    v = {"EGO": 620, "LUCK": 640, "TALENT": 720, "YOU": 480}[nm]
-    out = [("stand", GO, START, START)]
-    take = GAP0 - 10
-    out.append(("run", (take - START) / v, START, take))
-    land = take + jump_x(1.85)
-    out.append(("jump", 0.75, take, land))
-    if nm == "LUCK":
-        out.append(("stumble", 0.6, land, land + 120))
-        land += 120
-    out.append(("run", (BEAM0 - land) / v, land, BEAM0))
-    bv = {"EGO": 230, "LUCK": 120, "TALENT": 320, "YOU": 95}[nm]
-    if nm == "EGO":
-        mid = BEAM0 + 300
-        out += [("beam", (mid - BEAM0) / bv, BEAM0, mid), ("dance", 1.6, mid, mid), ("fallwater", 0.7, mid, mid), ("swim", 30, mid, mid + 400)]
-        return out
-    out.append(("beam", (BEAM1 - BEAM0) / bv, BEAM0, BEAM1))
-    if nm == "YOU":
-        for h in (H1, H2, H3):
-            a = h + hurdle_x(0.5)
-            x_prev = out[-1][3]
-            out.append(("run", max(0.05, (a - x_prev) / v), x_prev, a))
-            out.append(("hurdle", 0.65, a, h + hurdle_x(1.15)))
-        x_prev = out[-1][3]
-        out += [("run", (BG.FINISH_X + 120 - x_prev) / v, x_prev, BG.FINISH_X + 120), ("cheer", 30, BG.FINISH_X + 120, BG.FINISH_X + 120)]
-        return out
-    hs = (H1, H2) if nm == "TALENT" else ()
+def hurdles(out, hs, v):
     for h in hs:
         a = h + hurdle_x(0.5)
         x_prev = out[-1][3]
         out.append(("run", max(0.05, (a - x_prev) / v), x_prev, a))
-        out.append(("hurdle", 0.6 if nm == "TALENT" else 0.65, a, h + hurdle_x(1.15)))
+        out.append(("hurdle", 0.62, a, h + hurdle_x(1.15)))
+
+
+def plan(nm):
+    v = {"EGO": 640, "LUCK": 620, "TALENT": 680, "YOU": 520}[nm]
+    out = [("stand", GO, START, START)]
+    if nm == "EGO":      # TEST 1: shows off at the edge, jumps from standing, falls short
+        edge = GAP0 - 25
+        out += [("run", (edge - START) / v, START, edge), ("dance", 1.3, edge, edge), ("broad", 0.75, edge, edge + broad_x(3.3)),
+                ("drop", 0.55, edge + broad_x(3.3), edge + broad_x(3.3) + 30), ("swim", 30, edge + broad_x(3.3) + 30, edge + broad_x(3.3) + 200)]
+        return out
+    take = GAP0 - 15
+    out.append(("run", (take - START) / v, START, take))
+    land = take + jump_x(1.85) * BOOST
+    out.append(("jump", 0.8, take, land))
+    if nm == "LUCK":
+        out.append(("stumble", 0.6, land, land + 100))
+        land += 100
+    out.append(("run", (BEAM0 - land) / v, land, BEAM0))
+    bv = {"LUCK": 200, "TALENT": 150, "YOU": 150}[nm]
+    if nm == "LUCK":     # TEST 2: halfway across the beam his luck runs out
+        mid = BEAM0 + 330
+        out += [("beam", (mid - BEAM0) / bv, BEAM0, mid), ("wobble", 1.1, mid, mid), ("fallbeam", 0.75, mid, mid),
+                ("swim", 30, mid, mid + 160)]
+        return out
+    out.append(("beam", (BEAM1 - BEAM0) / bv, BEAM0, BEAM1))
+    if nm == "TALENT":   # TEST 3: three hurdles... and he is done
+        hurdles(out, HURDLES[:3], v)
+        x_prev = out[-1][3]
+        out += [("run", 0.3, x_prev, x_prev + 150), ("tired", 2.2, x_prev + 150, x_prev + 150), ("quit", 30, x_prev + 150, x_prev + 150)]
+        return out
+    hurdles(out, HURDLES, v)
     x_prev = out[-1][3]
-    if nm == "TALENT":
-        out += [("run", 0.35, x_prev, x_prev + 200), ("tired", 2.0, x_prev + 200, x_prev + 200), ("quit", 30, x_prev + 200, x_prev + 200)]
-    else:   # LUCK crashes the second hurdle and stays down
-        out += [("run", (H1 - 150 - x_prev) / v, x_prev, H1 - 150), ("trip", 1.0, H1 - 150, H1 - 60), ("lie", 30, H1 - 60, H1 - 60)]
+    out += [("run", (BG.FINISH_X + 120 - x_prev) / v, x_prev, BG.FINISH_X + 120), ("cheer", 30, BG.FINISH_X + 120, BG.FINISH_X + 120)]
     return out
 
 
@@ -158,14 +167,30 @@ def raw_pose(nm, sg, u, z):
         p = {j: q + np.array([0, 6, sway * (q[1] / 250)]) for j, q in p.items()}
         return p, ("nervous" if nm != "TALENT" else "smug")
     if kind == "dance":
-        return shift3(pose3(DANCE, lerp(0.5, 3.0, k), (x, z), 0.0, S), dy=6), "smug"
-    if kind == "fallwater":
-        p = pose3(KOF, lerp(0.7, 1.45, k), (x, z + 60 * k), -math.pi / 2, S)
-        return shift3(p, dy=6 - 150 * k * k), "shocked"
+        return pose3(DANCE, lerp(0.5, 3.0, k), (x, z), -math.pi / 2, S), "smug"
+    if kind == "broad":
+        ct = lerp(2.4, 3.3, k)
+        return pose3(BROAD, ct, (x0 + broad_x(ct), z), 0.0, S), "shocked" if k > 0.6 else "smug"
+    if kind == "drop":      # nothing under his feet: down to the water
+        p = pose3(KOF, lerp(0.75, 1.2, k), (x, z), math.pi, S)
+        return shift3(p, dy=(WY - 20) * k * k), "shocked"
+    if kind == "wobble":
+        legs = pose3(WALK, 0.3, (x, z), 0.0, S)
+        arms = pose3(BAL, 0.4 + (u * 2.2) % 2.0, (x, z), 0.0, S)
+        p = dict(legs)
+        d = legs["hip"] - arms["hip"]
+        for j in ("neck", "head", "el", "hl", "er", "hr"):
+            p[j] = arms[j] + d
+        sway = 30 * math.sin(u * 9) * (0.4 + k)
+        p = {j: q + np.array([0, 6, sway * (q[1] / 250)]) for j, q in p.items()}
+        return p, "shocked"
+    if kind == "fallbeam":
+        p = pose3(KOF, lerp(0.7, 1.45, k), (x, z - 90 * k), -math.pi / 2, S)
+        return shift3(p, dy=6 + (WY - 30) * k * k), "shocked"
     if kind == "swim":
-        p = pose3(SWIM, 6.0 + u * 0.8, (x0 + 40 * u, z + 60), 0.0, S)
+        p = pose3(SWIM, 6.0 + u * 0.8, (x0 + 40 * u, z), 0.0, S)
         low = min(q[1] for q in p.values())
-        return shift3(p, dy=-60 - low), "cry"
+        return shift3(p, dy=WY - 25 - low), "cry"
     if kind == "trip":
         return trip_pose(u, x, z), ("shocked" if u < 0.6 else "cry")
     if kind == "lie":
@@ -198,11 +223,13 @@ def xpos(nm, s):
 
 
 # ---------------------------------------------------------------- the story clock and the camera
-YOU_TRIP = seg_start("YOU", "hurdle")       # (no fall any more) his first hurdle
-YOU_UP = seg_start("YOU", "hurdle", 1)
+YOU_TRIP = seg_start("YOU", "hurdle")       # his first hurdle
+YOU_UP = seg_start("YOU", "hurdle", 4)       # the burning one
 EGO_DANCE = seg_start("EGO", "dance")
+EGO_SPLASH = seg_start("EGO", "drop") + 0.55
 TAL_TIRED = seg_start("TALENT", "tired")
-LUCK_TRIP = seg_start("LUCK", "trip")
+LUCK_TRIP = seg_start("LUCK", "wobble")
+LUCK_SPLASH = seg_start("LUCK", "fallbeam") + 0.75
 YOU_FIN = seg_start("YOU", "cheer")
 FB0 = YOU_TRIP - 0.0          # (no flashbacks in v1: the story is fast)
 STORY_END = YOU_FIN + 3.4
@@ -210,12 +237,11 @@ STORY_END = YOU_FIN + 3.4
 SHOTS = [   # (from, who / point, yaw, dist, height)
     (0.0, "START", 0.55, 900, 110),
     (GO + 0.3, "PACK", 0.25, 1500, 160),
-    (EGO_DANCE - 0.9, "EGO", 0.35, 1100, 150),
-    (EGO_DANCE + 2.3, "TALENT", 0.35, 950, 150),
-    (LUCK_TRIP - 0.7, "LUCK", 0.2, 1000, 120),
-    (max(YOU_TRIP - 0.9, LUCK_TRIP + 1.1), "YOU", 0.3, 950, 160),
-    (YOU_UP + 0.6, "YOU", -0.45, 1000, 130),
-    (YOU_FIN - 0.4, "FIN", 0.6, 1050, 170),
+    (EGO_DANCE - 0.4, "EGO", 0.35, 1050, 170),
+    (EGO_SPLASH + 0.4, "LUCK", 0.3, 1050, 170),
+    (LUCK_SPLASH + 0.4, "TALENT", 0.35, 1000, 150),
+    (TAL_TIRED - 0.3, "YOU", 0.3, 1000, 150),
+    (YOU_FIN - 0.5, "FIN", 0.6, 1050, 170),
 ]
 SHOTS.sort(key=lambda sh: sh[0])
 
@@ -305,8 +331,9 @@ def frame(t):
             sp, sc = draw_runner(st, cam, nm, p, e)
             labels.append((nm, sp, sc, kind))
         # splashes
-        tw = seg_start("EGO", "fallwater") + 0.45
-        splash(st, cam, BEAM0 + 300, -40, ZL["EGO"] + 60, s - tw, 1.4)
+        ep = PLANS["EGO"][[k for k, sg in enumerate(PLANS["EGO"]) if sg[0] == "drop"][0]]
+        splash(st, cam, ep[3], WY, ZL["EGO"], s - EGO_SPLASH, 1.5)
+        splash(st, cam, BEAM0 + 330, WY, ZL["LUCK"] - 90, s - LUCK_SPLASH, 1.5)
         labels.append(("_laugh", laugh, 0, ""))
 
     im = BG.render(cam, s, extra)
@@ -323,7 +350,7 @@ def frame(t):
                       ((246, 200, 90) if nm == "YOU" else (230, 232, 240)) + (255,), 4)
     st2 = Image.new("RGBA", (W * K, H * K), (0, 0, 0, 0))
     pos = {nm: (sp["head"][0], sp["head"][1]) for nm, sp, sc, kind in labels if nm != "_laugh"}
-    for who, a, b, txt in (("EGO", EGO_DANCE + 0.1, EGO_DANCE + 1.5, "LOOK AT ME!"),
+    for who, a, b, txt in (("EGO", EGO_DANCE + 0.1, EGO_DANCE + 1.5, "WATCH THIS!"),
                            ("LUCK", seg_start("LUCK", "stumble") + 0.1, seg_start("LUCK", "stumble") + 1.2, "LUCKY!"),
                            ("TALENT", TAL_TIRED + 0.3, TAL_TIRED + 1.8, "I'M DONE.")):
         if who in pos:
@@ -332,20 +359,36 @@ def frame(t):
     # header: obstacles cleared by DISCIPLINE
     if s < GO:
         text(im, W / 2, 380, "4 RUNNERS.", 100, a=smooth(prog(s, 0.1, 0.35)))
-        text(im, W / 2, 500, "3 OBSTACLES.", 100, col=GOLD, a=smooth(prog(s, 0.5, 0.75)))
+        text(im, W / 2, 500, "3 TESTS.", 100, col=GOLD, a=smooth(prog(s, 0.5, 0.75)))
         if s > GO - 0.5:
             text(im, W / 2, 700, "GO!", 160, col=(230, 70, 60), a=smooth(prog(s, GO - 0.5, GO - 0.3)))
     else:
-        alive = [n for n in ZL if PLANS[n][seg_of(n, s)[0]][0] not in ("swim", "lie", "quit", "tired") or (n == "YOU")]
-        rank = sorted(ZL, key=lambda n: -xpos(n, s) if n in alive else 1e9)
-        pos_you = rank.index("YOU") + 1
-        gold = s >= YOU_FIN
-        PW.spaced(dd, W / 2, 60, "POSITION", font("Inter-SemiBold.otf", 26), (210, 216, 232, 255), 6)
-        PW.spaced(dd, W / 2, 96, f"{pos_you}/4", font("InterDisplay-Bold.otf", 120), (GOLD if gold else (246, 246, 250)) + (255,), 4)
-    if YOU_TRIP - 0.2 <= s < YOU_FIN - 0.5:
-        a_ = smooth(prog(s, YOU_TRIP - 0.2, YOU_TRIP + 0.1)) * (1 - smooth(prog(s, YOU_FIN - 0.9, YOU_FIN - 0.5)))
+        out_t = {"EGO": EGO_SPLASH - 0.3, "LUCK": LUCK_SPLASH - 0.3, "TALENT": TAL_TIRED + 1.0}
+        for i, nm in enumerate(("EGO", "LUCK", "TALENT", "YOU")):
+            y = 40 + i * 46
+            gone = nm in out_t and s >= out_t[nm]
+            col = (120, 120, 130) if gone else ((246, 200, 90) if nm == "YOU" else (236, 238, 244))
+            dd.rounded_rectangle((26, y - 4, 250, y + 38), 8, fill=(10, 12, 22, 190))
+            PW.spaced(dd, 138, y, NAMES.get(nm, nm), font("InterDisplay-Bold.otf", 28), col + (255,), 3)
+            if gone:
+                dd.line([(44, y + 17), (232, y + 17)], fill=(230, 60, 60, 255), width=5)
+        tgt = cam_at(s)[0]
+        cx_ = runner_pose(SHOTS[cam_at(s)[1]][1], s)[0]["hip"][0] if SHOTS[cam_at(s)[1]][1] in ZL else -1e9
+        test = None
+        if GAP0 - 700 < cx_ < GAP1 + 200:
+            test = ("TEST 1", "THE GAP")
+        elif BEAM0 - 300 < cx_ < BEAM1 + 100:
+            test = ("TEST 2", "THE BEAM")
+        elif BEAM1 + 100 <= cx_ < BG.FINISH_X:
+            test = ("TEST 3", "5 HURDLES")
+        if test:
+            PW.spaced(dd, 790, 44, test[0], font("Inter-SemiBold.otf", 30), (230, 80, 70, 255), 6)
+            PW.spaced(dd, 790, 84, test[1], font("InterDisplay-Bold.otf", 52), (246, 246, 250, 255), 3)
+    t_you = TAL_TIRED - 0.3
+    if t_you <= s < YOU_FIN - 0.5:
+        a_ = smooth(prog(s, t_you, t_you + 0.3)) * (1 - smooth(prog(s, YOU_FIN - 0.9, YOU_FIN - 0.5)))
         text(im, W / 2, 360, "SLOW.", 96, a=a_)
-        text(im, W / 2, 470, "BUT HE NEVER STOPPED.", 72, col=GOLD, a=a_ * smooth(prog(s, YOU_TRIP + 0.4, YOU_TRIP + 0.7)))
+        text(im, W / 2, 470, "BUT HE NEVER STOPPED.", 72, col=GOLD, a=a_ * smooth(prog(s, t_you + 0.5, t_you + 0.8)))
     if s >= YOU_FIN + 0.6:
         text(im, W / 2, 380, "OBSTACLES DON'T STOP YOU.", 64, a=smooth(prog(s, YOU_FIN + 0.6, YOU_FIN + 0.9)))
         text(im, W / 2, 470, "QUITTING DOES.", 88, col=GOLD, a=smooth(prog(s, YOU_FIN + 1.3, YOU_FIN + 1.6)))
@@ -375,11 +418,8 @@ def audio():
     put(out, track(MUSIC, HIT - YOU_FIN / SPEED, vd), 0.0, 1.1, fin=0.02, fout=1.0)
     mix_in(out, tone(880, 0.3, (1, 2), a=0.002, d=0.2), (GO - 0.5) / SPEED, 0.2, 0.0)
     mix_in(out, noise(0.2, 2, lo=200, hi=5000)[:int(0.2 * SR)] * env(int(0.2 * SR), 0.001, 0.1), GO / SPEED, 0.5, 0.0)   # the gun
-    tw = (seg_start("EGO", "fallwater") + 0.45) / SPEED
-    mix_in(out, noise(0.9, 5, lo=200, hi=6000)[:int(0.9 * SR)] * env(int(0.9 * SR), 0.005, 0.6), tw, 0.6, 0.0)
-    for nm, kind in (("LUCK", "trip"),):
-        at = (seg_start(nm, kind) + 0.7) / SPEED
-        mix_in(out, tone(60, 0.4, (1, 0.5), a=0.001, d=0.2), at, 0.6, 0.0)
+    for tw in (EGO_SPLASH, LUCK_SPLASH):
+        mix_in(out, noise(0.9, 5, lo=200, hi=6000)[:int(0.9 * SR)] * env(int(0.9 * SR), 0.005, 0.6), tw / SPEED, 0.7, 0.0)
     l0 = (YOU_TRIP + 0.9) / SPEED
     for k in range(0):
         mix_in(out, noise(0.12, 30 + k, lo=400, hi=2400)[:int(0.12 * SR)] * env(int(0.12 * SR), 0.01, 0.06), l0 + k * 0.12, 0.12, 0.0)

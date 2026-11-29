@@ -18,8 +18,12 @@ from orbit3d import Cam, PCam  # noqa
 GOLD = (246, 200, 90)
 LANES = 4
 ZW = 340           # course half width
-HURDLES = (1960, 2230, 2500)
-FINISH_X = 3200
+WY = -220          # the water is far below the decks
+HURDLES = (1950, 2210, 2470, 2730, 2990)
+FIRE = 2990
+FINISH_X = 3300
+GAP = (600, 800)
+BEAM = (1150, 1750)
 
 
 def shade(c, k):
@@ -76,59 +80,62 @@ def render(cam, t=0.0, extra=None):
     beams = Image.new("RGBA", st.size, (0, 0, 0, 0))
     bd = ImageDraw.Draw(beams)
     for x in (-300, 900, 2100, 3300):
-        base, top = P(x, -40, 1300), P(x, 1250, 1300)
+        base, top = P(x, WY, 1300), P(x, 1250, 1300)
         line(d, [base, top], (38, 40, 52, 255), 10)
         for j in range(3):
             for i in range(4):
                 lx, ly = P(x - 90 + i * 60, 1250 + j * 50, 1300)
                 rrect(d, (lx - 18, ly - 14, lx + 18, ly + 14), 4, (230, 238, 255, 255))
         lx, ly = P(x, 1300, 1300)
-        g0, g1 = P(x - 500, -40, -200), P(x + 500, -40, -200)
+        g0, g1 = P(x - 500, WY, -200), P(x + 500, WY, -200)
         bd.polygon([((lx - 60) * K, ly * K), ((lx + 60) * K, ly * K), (g1[0] * K, g1[1] * K), (g0[0] * K, g0[1] * K)], (200, 215, 255, 34))
         bd.ellipse(((lx - 160) * K, (ly - 120) * K, (lx + 160) * K, (ly + 120) * K), (210, 225, 255, 90))
     st.alpha_composite(beams.filter(ImageFilter.GaussianBlur(26 * K)))
     d = ImageDraw.Draw(st)
     # the water (dark, glossy, light streaks)
-    poly(d, [P(-3000, -40, -2600), P(5200, -40, -2600), P(5200, -40, 1450), P(-3000, -40, 1450)], (10, 26, 46, 255))
+    poly(d, [P(-3000, WY, -2600), P(5200, WY, -2600), P(5200, WY, 1450), P(-3000, WY, 1450)], (10, 26, 46, 255))
     refl = Image.new("RGBA", st.size, (0, 0, 0, 0))
     rd = ImageDraw.Draw(refl)
     for x in (-300, 900, 2100, 3300):     # the lamps reflected in the water (mirror below the surface)
-        mx, my = P(x, -40 - 1340, 1300)
-        sx, sy = P(x, -40, 1300)
+        mx, my = P(x, WY - 1340, 1300)
+        sx, sy = P(x, WY, 1300)
         rd.line([(mx * K, sy * K), (mx * K, min(H, my) * K)], fill=(200, 215, 255, 60), width=int(46 * K))
     for j in range(260):
         x, z = rng.uniform(-1400, 3600), rng.uniform(-900, 1400)
-        a_ = P(x, -40, z)
-        rd.line([(a_[0] * K, a_[1] * K), ((a_[0] + rng.uniform(20, 60) * cam.scale_at((x, -40, z))) * K, a_[1] * K)], fill=(120, 170, 230, int(rng.uniform(30, 90))), width=int(2 * K))
+        a_ = P(x, WY, z)
+        rd.line([(a_[0] * K, a_[1] * K), ((a_[0] + rng.uniform(20, 60) * cam.scale_at((x, WY, z))) * K, a_[1] * K)], fill=(120, 170, 230, int(rng.uniform(30, 90))), width=int(2 * K))
     for x in (-300, 900, 2100, 3300):     # shimmering dashes under each lamp
-        mx, my = P(x, -40 - 1340, 1300)
-        sx, sy = P(x, -40, 1300)
+        mx, my = P(x, WY - 1340, 1300)
+        sx, sy = P(x, WY, 1300)
         for j in range(60):
             yy = sy + (min(H, my) - sy) * j / 60
             w_ = rng.uniform(10, 60)
             rd.line([((mx - w_) * K, yy * K), ((mx + w_) * K, yy * K)], fill=(230, 236, 255, int(rng.uniform(40, 140))), width=int(3 * K))
     for j in range(140):                  # ripples
         x, z = rng.uniform(-600, 3200), rng.uniform(-900, -360)
-        a_ = P(x, -40, z)
-        L = rng.uniform(40, 120) * cam.scale_at((x, -40, z))
+        a_ = P(x, WY, z)
+        L = rng.uniform(40, 120) * cam.scale_at((x, WY, z))
         rd.line([((a_[0] - L) * K, a_[1] * K), ((a_[0] + L) * K, a_[1] * K)], fill=(90, 140, 210, int(rng.uniform(40, 110))), width=int(3 * K))
     st.alpha_composite(refl.filter(ImageFilter.GaussianBlur(2 * K)))
     d = ImageDraw.Draw(st)
     for zz in (-ZW - 70, ZW + 70):        # lane floats along the course
         for x in range(-500, 3500, 40):
-            fx, fy = P(x, -36, zz)
-            r_ = 9 * cam.scale_at((x, -36, zz))
+            fx, fy = P(x, WY + 4, zz)
+            r_ = 9 * cam.scale_at((x, WY + 4, zz))
             ell(d, fx, fy, r_, r_ * 0.7, ((230, 60, 60) if (x // 40) % 4 < 2 else (240, 240, 245)) + (255,))
     # the course: (x0, x1, kind)
     WOOD, METAL, PAD = (150, 104, 62), (120, 126, 140), (210, 60, 60)
     items = []
-    items.append(("deck", -500, 600))
-    items.append(("deck", 700, 1180))
-    items.append(("beam", 1180, 1800))
-    items.append(("deck", 1800, 3600))
+    items.append(("deck", -500, GAP[0]))
+    items.append(("deck", GAP[1], BEAM[0]))
+    items.append(("beam", BEAM[0], BEAM[1]))
+    items.append(("deck", BEAM[1], 3800))
     for kind, x0, x1 in items:
         if kind == "deck":
-            cuboid(d, cam, x0, x1, -40, 0, -ZW, ZW, WOOD)
+            for xx in list(range(int(x0) + 30, int(x1) - 20, 180)) + [x1 - 30]:     # pillars down to the water
+                for zz in (-ZW + 30, ZW - 30):
+                    cuboid(d, cam, xx - 14, xx + 14, WY, -30, zz - 14, zz + 14, (70, 56, 44))
+            cuboid(d, cam, x0, x1, -30, 0, -ZW, ZW, WOOD)
             for xx in range(int(x0) + 60, int(x1), 60):
                 line(d, [P(xx, 0, -ZW), P(xx, 0, ZW)], (120, 80, 46, 200), 2)
             line(d, [P(x0, 0, -ZW), P(x1, 0, -ZW)], (230, 190, 140, 255), 3)
@@ -138,29 +145,43 @@ def render(cam, t=0.0, extra=None):
         else:
             for li in range(LANES):
                 zc = -ZW + (li + 0.5) * 2 * ZW / LANES
-                cuboid(d, cam, x0, x1, -6, 6, zc - 9, zc + 9, METAL, edge=(200, 206, 220, 255))
-                for x in range(int(x0) + 100, int(x1), 200):
-                    cuboid(d, cam, x - 5, x + 5, -40, -6, zc - 5, zc + 5, (70, 74, 86))
+                cuboid(d, cam, x0, x1, -6, 6, zc - 7, zc + 7, METAL, edge=(200, 206, 220, 255))
+                for xx in (x0 + 300,):          # one thin support in the middle (it sways)
+                    cuboid(d, cam, xx - 4, xx + 4, WY, -6, zc - 4, zc + 4, (60, 64, 76))
     # hurdles on the third deck
     for x in HURDLES:
         for li in range(LANES):
             zc = -ZW + (li + 0.5) * 2 * ZW / LANES
             for zz in (zc - 60, zc + 60):
-                line(d, [P(x, 0, zz), P(x, 95, zz)], (220, 220, 230, 255), 5)
+                line(d, [P(x, 0, zz), P(x, 108, zz)], (220, 220, 230, 255), 5)
             for j in range(6):
                 za, zb = zc - 60 + j * 20, zc - 40 + j * 20
-                line(d, [P(x, 95, za), P(x, 95, zb)], ((235, 235, 240) if j % 2 else PAD) + (255,), 9)
-    # spectators' pier behind the hurdles
-    cuboid(d, cam, 1800, 3000, -40, 0, ZW + 60, ZW + 200, (110, 80, 52))
+                line(d, [P(x, 108, za), P(x, 108, zb)], ((235, 235, 240) if j % 2 else PAD) + (255,), 9)
+    # fire on the last hurdle's posts
+    fl_ = Image.new("RGBA", st.size, (0, 0, 0, 0))
+    fd = ImageDraw.Draw(fl_)
+    for li in range(LANES):
+        zc = -ZW + (li + 0.5) * 2 * ZW / LANES
+        for zz in (zc - 60, zc + 60):
+            bx, by = P(FIRE, 108, zz)
+            sz = cam.scale_at((FIRE, 108, zz))
+            for k in range(6):
+                hgt = (40 + 26 * math.sin(t * 13 + k * 1.7 + zz)) * sz
+                w_ = (14 - k * 1.5) * sz
+                col = [(255, 90, 20), (255, 140, 30), (255, 200, 60)][k % 3]
+                fd.polygon([((bx - w_) * K, by * K), ((bx + w_) * K, by * K), ((bx + 3 * sz * math.sin(t * 9 + k)) * K, (by - hgt) * K)], col + (230,))
+            fd.ellipse(((bx - 60 * sz) * K, (by - 80 * sz) * K, (bx + 60 * sz) * K, (by + 20 * sz) * K), (255, 140, 40, 60))
+    st.alpha_composite(fl_.filter(ImageFilter.GaussianBlur(1.5 * K)))
+    d = ImageDraw.Draw(st)
     # the finish arch + flags
     for zz in (-ZW - 20, ZW + 20):
-        cuboid(d, cam, 3180, 3220, 0, 420, zz - 20, zz + 20, (30, 30, 36))
-    cuboid(d, cam, 3180, 3220, 420, 480, -ZW - 40, ZW + 40, (24, 24, 30))
-    fx, fy = P(3200, 450, 0)
+        cuboid(d, cam, FINISH_X - 20, FINISH_X + 20, 0, 420, zz - 20, zz + 20, (30, 30, 36))
+    cuboid(d, cam, FINISH_X - 20, FINISH_X + 20, 420, 480, -ZW - 40, ZW + 40, (24, 24, 30))
+    fx, fy = P(FINISH_X, 450, 0)
     PW.spaced(d, fx * K, (fy - 22) * K, "FINISH", font("InterDisplay-Bold.otf", int(34 * K)), GOLD + (255,), 6 * K)
     for j in range(8):
         za, zb = -ZW + j * 2 * ZW / 8, -ZW + (j + 1) * 2 * ZW / 8
-        poly(d, [P(3200, 1, za), P(3230, 1, za), P(3230, 1, zb), P(3200, 1, zb)], ((245, 245, 245) if j % 2 else (20, 20, 24)) + (255,))
+        poly(d, [P(FINISH_X, 1, za), P(FINISH_X + 30, 1, za), P(FINISH_X + 30, 1, zb), P(FINISH_X, 1, zb)], ((245, 245, 245) if j % 2 else (20, 20, 24)) + (255,))
     for x in (-400, 700, 1900, 3000):
         bx, by = P(x, 0, -ZW - 30)
         tx, ty = P(x, 260, -ZW - 30)
@@ -173,7 +194,7 @@ def render(cam, t=0.0, extra=None):
     im = st.resize((W, H), Image.LANCZOS)
     a = np.asarray(im.convert("RGB"), np.float32)
     yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
-    hy = cam.pt((1500, -40, 1200))[1]
+    hy = cam.pt((1500, WY, 1200))[1]
     fog = np.exp(-((yy - hy) / 160) ** 2)[..., None]
     a = a * (1 - 0.35 * fog) + np.array([90, 104, 140]) * 0.35 * fog
     vig = (0.45 + 0.65 * np.exp(-(((xx - 540) / 760) ** 2 + ((yy - 1000) / 1150) ** 2)))[..., None]
@@ -184,8 +205,8 @@ def render(cam, t=0.0, extra=None):
 
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
-    a = render(PCam((1500, 60, 0), 1.15, 0.16, 2600, 1500, W, H, 0.56))     # from behind the start, down the course
-    b = render(PCam((1500, 80, 0), 0.0, 0.10, 1300, 1500, W, H, 0.56))     # the side tracking shot
+    a = render(PCam((1500, 0, 0), 1.15, 0.2, 2700, 1500, W, H, 0.56), 0.3)
+    b = render(PCam((1450, 0, -100), 0.25, 0.18, 1300, 1500, W, H, 0.56), 0.3)
     sheet = Image.new("RGB", (1080, 960))
     sheet.paste(a.convert("RGB").resize((540, 960), Image.LANCZOS), (0, 0))
     sheet.paste(b.convert("RGB").resize((540, 960), Image.LANCZOS), (540, 0))
