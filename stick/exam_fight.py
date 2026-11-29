@@ -42,11 +42,11 @@ SCOL = {"EGO": (140, 80, 200), "LUCK": (70, 175, 95), "TALENT": (222, 178, 60), 
 WHO = ["EGO", "LUCK", "TALENT", "YOU"]
 
 # ---------------------------------------------------------------- timeline (story time)
-SEG = [("ring:HOOK", 2.5), ("hook", 1.8),
-       ("room:EGO:scroll", 1.6), ("ring:EGO", 2.4), ("room:EGO:sleep", 0.7),
-       ("room:LUCK:scroll", 1.4), ("ring:LUCK", 2.6), ("room:LUCK:scroll2", 0.5),
-       ("room:TALENT:scroll", 1.3), ("room:YOU:type", 1.6), ("ring:YOU1", 5.2), ("room:YOU:drawer", 2.2), ("ring:YOU2", 3.8),
-       ("exam", 3.2), ("end", 2.8)]
+SEG = [("ring:HOOK", 2.5), ("hook", 1.3),
+       ("room:EGO:scroll", 1.0), ("ring:EGO", 3.0),
+       ("room:LUCK:scroll", 1.0), ("ring:LUCK", 3.0),
+       ("room:TALENT:scroll", 1.0), ("room:YOU:type", 1.3), ("ring:YOU1", 5.2), ("room:YOU:drawer", 1.3), ("ring:YOU2", 4.4),
+       ("exam", 2.6), ("end", 2.8)]
 T0 = []
 _t = 0.0
 for _n, _d in SEG:
@@ -54,8 +54,9 @@ for _n, _d in SEG:
     _t += _d
 DUR = _t
 NF = int(round(DUR / SPEED * FPS))
-DAYS = [(0.0, 30), (T0[4], 30), (T0[5], 24), (T0[7], 24), (T0[8], 16), (T0[9], 16), (T0[10], 9), (T0[11], 9),
-        (T0[11] + 2.0, 1), (T0[13], 1), (T0[13] + 0.3, 0)]
+_I = {n: T0[j] for j, (n, _) in enumerate(SEG)}
+DAYS = [(0.0, 30), (_I["room:EGO:scroll"], 30), (_I["room:LUCK:scroll"], 22), (_I["room:TALENT:scroll"], 15),
+        (_I["room:YOU:type"], 11), (_I["room:YOU:drawer"], 9), (_I["ring:YOU2"], 1), (_I["exam"], 1), (_I["exam"] + 0.3, 0)]
 
 
 def seg_at(t):
@@ -71,15 +72,17 @@ def days_left(t):
 # ---------------------------------------------------------------- the ring fights
 def ring_script(name):
     if name == "EGO":         # TALENT drops EGO
-        return {"L": "TALENT", "R": "EGO", "ev": [(0.1, "R", "dance"), (1.2, "L", ("P", 0))], "ko": "R", "len": 2.4}
+        return {"L": "TALENT", "R": "EGO", "ev": [(0.1, "R", "dance"), (1.4, "L", ("J", 0)), (1.8, "L", ("J", 2)), (2.2, "L", ("P", 0))],
+                "ko": "R", "len": 3.0}
     if name == "LUCK":        # DISCIPLINE drops LUCK
-        return {"L": "YOU", "R": "LUCK", "ev": [(0.2, "R", ("J", 2)), (0.8, "L", ("J", 0)), (1.2, "L", ("J", 1)), (1.6, "L", ("P", 1))],
-                "ko": "R", "len": 2.6}
+        return {"L": "YOU", "R": "LUCK", "ev": [(0.2, "R", ("J", 2)), (0.6, "L", ("J", 0)), (1.0, "R", ("J", 3)), (1.4, "L", ("J", 1)),
+                                                (1.8, "L", ("J", 4)), (2.2, "L", ("P", 1))], "ko": "R", "len": 3.0}
     if name in ("HOOK", "YOU1"):   # TALENT drops DISCIPLINE (the opening shot)
         return {"L": "YOU", "R": "TALENT", "ev": [(0.2, "L", ("J", 0)), (0.5, "R", ("J", 2)), (0.85, "R", ("P", 1))],
                 "fall": 0.85 + F.PDUR * 0.7, "up": (0.85 + F.PDUR * 0.7 + 2.0, 0.85 + F.PDUR * 0.7 + 3.2), "ko": None, "len": 5.2}
-    return {"L": "YOU", "R": "TALENT", "ev": [(0.2, "R", ("J", 1)), (0.6, "L", ("J", 0)), (1.0, "L", ("J", 2)), (1.4, "L", ("J", 1)),
-                                               (1.8, "L", ("P", 2))], "ko": "R", "tiredR": (0.5, 9.0), "joy": True, "len": 3.8}
+    return {"L": "YOU", "R": "TALENT", "ev": [(0.2, "R", ("J", 1)), (0.6, "L", ("J", 0)), (1.0, "R", ("J", 3)), (1.4, "L", ("J", 2)),
+                                               (1.8, "L", ("J", 1)), (2.2, "L", ("J", 4)), (2.6, "L", ("P", 2))],
+            "ko": "R", "tiredR": (1.3, 9.0), "joy": True, "len": 4.4}
 
 
 RINGS = {k: ring_script(k) for k in ("HOOK", "EGO", "LUCK", "YOU1", "YOU2")}
@@ -320,7 +323,7 @@ def room_frame(name, s, t):
     d.rectangle((0, fl * K, W * K, H * K), (40, 34, 30, 255))
     x = 330
     desk(d, x + 130, fl, z)
-    if mode == "type" and s > 0.9:     # the graded practice test on the desk
+    if mode == "type":     # the graded practice test on the desk
         rrect(d, (x + 260, fl - 150 * z - 70, x + 330, fl - 150 * z - 2), 3, (248, 248, 242, 255))
         PW.spaced(d, (x + 295) * K, (fl - 150 * z - 66) * K, "F", font("InterDisplay-Bold.otf", 52 * K), (220, 40, 40, 255), 0)
     g = Image.new("RGBA", st.size, (0, 0, 0, 0))
@@ -340,11 +343,8 @@ def room_frame(name, s, t):
         p = seated(SAD, 2.6, 6.9, x, fl, sc)
         expr = "tired"
     elif mode == "type":
-        if s < 0.9:
-            p = seated(TYPE, 1.5 + (s * 1.2) % 4.5, 6.9, x, fl, sc)
-        else:       # the practice test came back: F
-            p = seated(SAD, 1.2 + (s - 0.9) * 1.2, 6.9, x, fl, sc)
-            expr = "sad"
+        p = seated(SAD, 1.2 + s * 1.2, 6.9, x, fl, sc)      # the practice test came back: F
+        expr = "sad"
     else:   # drawer: the phone goes in, then he studies (time-lapse)
         p = seated(TYPE, 1.5 + (s * 1.6) % 4.5, 6.9, x, fl, sc)
     # the student's paper
@@ -367,15 +367,12 @@ def room_frame(name, s, t):
     st2 = Image.new("RGBA", (W * K, H * K), (0, 0, 0, 0))
     hx, hy = p["head"]
     bub = {"EGO": "JUST ONE SELFIE.", "LUCK": "I'LL JUST GUESS.", "TALENT": "I GET IT FAST."}
-    if mode == "scroll" and nm in bub:
-        R.bubble(st2, s, 0.2, 1.6, bub[nm], hx + 60, hy - 70, 38)
-    if mode == "type" and s > 0.9:
-        R.bubble(st2, s, 1.0, 1.6, "PRACTICE TEST: F", hx + 60, hy - 70, 38)
+
     if mode == "drawer":
         a = smooth(prog(s, 0.1, 0.3))
         if int(s * 14) % 2 == 0:
             im.alpha_composite(Image.new("RGBA", im.size, (255, 255, 255, 18)))
-        text(im, W / 2, 1000, "AGAIN.", 80, col=GOLD, a=a * (1 - smooth(prog(s, 1.8, 2.1))))
+
     im.alpha_composite(st2.resize((W, H), Image.LANCZOS))
     return im
 
@@ -450,6 +447,13 @@ def frame(t):
         im = ring_frame(name.split(":")[1], s, t)
     else:
         im = room_frame(name, s, t)
+        a = np.asarray(im.convert("RGB"), np.float32)
+        g = a.mean(axis=2, keepdims=True)
+        a = (g * 0.55 + a * 0.45) * np.array([0.82, 0.92, 1.12])
+        im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).convert("RGBA")
+        cap = {"room:EGO:scroll": "SELFIES.", "room:LUCK:scroll": "GUESSING.", "room:TALENT:scroll": "NEVER PRACTICES.",
+               "room:YOU:type": "PRACTICE TEST: F.", "room:YOU:drawer": "AGAIN. EVERY NIGHT."}[name]
+        text(im, W / 2, 1580, cap, 84, col=(GOLD if name == "room:YOU:drawer" else (246, 240, 226)), a=smooth(prog(s, 0.05, 0.2)))
     dd = ImageDraw.Draw(im)
     if name not in ("end", "ring:HOOK"):
         PW.spaced(dd, 940, 40, "DAYS LEFT", font("Inter-SemiBold.otf", 24), (200, 206, 224, 255), 4)
