@@ -30,6 +30,7 @@ from money_chars import S, GOLD, face, outfit  # noqa
 from money import put, track, text  # noqa
 from failfast import whip  # noqa
 from orbit3d import pose3, blend3, shift3, to_floor, PCam  # noqa
+import obstacle_fb as FBM  # noqa
 
 FPS, SR = 30, 44100
 SPEED = 1.15
@@ -302,7 +303,41 @@ def splash(st, cam, x, y, z, tau, big=1.0):
         line(d, pts + [pts[0]], (220, 235, 255, int(160 * (1 - tau / 0.8))), 3)
 
 
+FBS = sorted([(float(EGO_SPLASH + 0.25), "EGO"), (float(LUCK_SPLASH + 0.25), "LUCK"), (float(TAL_TIRED + 1.3), "TALENT")])
+TOTAL = STORY_END + len(FBS) * FBM.FB_DUR      # story clock + flashbacks
+_FRZ = {}
+
+
+def vmap(t):
+    """video clock (before SPEED) -> ("race", s) or ("fb", name, u, s_freeze)"""
+    off = 0.0
+    for s0, nm in FBS:
+        if t < s0 + off:
+            return ("race", t - off)
+        if t < s0 + off + FBM.FB_DUR:
+            return ("fb", nm, t - s0 - off, s0)
+        off += FBM.FB_DUR
+    return ("race", t - off)
+
+
+def v_of(s):
+    return (s + sum(FBM.FB_DUR for s0, _ in FBS if s0 <= s)) / SPEED
+
+
 def frame(t):
+    m = vmap(t)
+    if m[0] == "fb":
+        _, nm, u, s0 = m
+        if s0 not in _FRZ:
+            _FRZ[s0] = Image.fromarray(race_frame(s0, clean=True)).convert("RGBA")
+        im = FBM.flashback(nm, u, _FRZ[s0])
+        if u < 0.08:
+            im.alpha_composite(Image.new("RGBA", im.size, (255, 255, 255, int(200 * (1 - u / 0.08)))))
+        return np.asarray(im.convert("RGB"))
+    return race_frame(m[1])
+
+
+def race_frame(t, clean=False):
     s = t
     if s >= STORY_END:
         s = STORY_END - 0.01
@@ -385,7 +420,7 @@ def frame(t):
             PW.spaced(dd, 790, 44, test[0], font("Inter-SemiBold.otf", 30), (230, 80, 70, 255), 6)
             PW.spaced(dd, 790, 84, test[1], font("InterDisplay-Bold.otf", 52), (246, 246, 250, 255), 3)
     t_you = TAL_TIRED - 0.3
-    if t_you <= s < YOU_FIN - 0.5:
+    if t_you <= s < YOU_FIN - 0.5 and not clean:
         a_ = smooth(prog(s, t_you, t_you + 0.3)) * (1 - smooth(prog(s, YOU_FIN - 0.9, YOU_FIN - 0.5)))
         text(im, W / 2, 360, "SLOW.", 96, a=a_)
         text(im, W / 2, 470, "BUT HE NEVER STOPPED.", 72, col=GOLD, a=a_ * smooth(prog(s, t_you + 0.5, t_you + 0.8)))
@@ -408,27 +443,32 @@ def render(i):
     return frame(i * SPEED / FPS).tobytes()
 
 
+def _v(x):
+    return v_of(x)
+
+
 MUSIC, HIT = "Rynos Theme.mp3", 53.0
 
 
 def audio():
-    vd = STORY_END / SPEED
+    vd = TOTAL / SPEED
     n = int(vd * SR)
     out = np.zeros((n, 2))
-    put(out, track(MUSIC, HIT - YOU_FIN / SPEED, vd), 0.0, 1.1, fin=0.02, fout=1.0)
-    mix_in(out, tone(880, 0.3, (1, 2), a=0.002, d=0.2), (GO - 0.5) / SPEED, 0.2, 0.0)
-    mix_in(out, noise(0.2, 2, lo=200, hi=5000)[:int(0.2 * SR)] * env(int(0.2 * SR), 0.001, 0.1), GO / SPEED, 0.5, 0.0)   # the gun
+    put(out, track(MUSIC, HIT - v_of(YOU_FIN), vd), 0.0, 1.1, fin=0.02, fout=1.0)
+    mix_in(out, tone(880, 0.3, (1, 2), a=0.002, d=0.2), v_of(GO - 0.5), 0.2, 0.0)
+    mix_in(out, noise(0.2, 2, lo=200, hi=5000)[:int(0.2 * SR)] * env(int(0.2 * SR), 0.001, 0.1), v_of(GO), 0.5, 0.0)   # the gun
     for tw in (EGO_SPLASH, LUCK_SPLASH):
-        mix_in(out, noise(0.9, 5, lo=200, hi=6000)[:int(0.9 * SR)] * env(int(0.9 * SR), 0.005, 0.6), tw / SPEED, 0.7, 0.0)
-    l0 = (YOU_TRIP + 0.9) / SPEED
-    for k in range(0):
-        mix_in(out, noise(0.12, 30 + k, lo=400, hi=2400)[:int(0.12 * SR)] * env(int(0.12 * SR), 0.01, 0.06), l0 + k * 0.12, 0.12, 0.0)
+        mix_in(out, noise(0.9, 5, lo=200, hi=6000)[:int(0.9 * SR)] * env(int(0.9 * SR), 0.005, 0.6), v_of(tw), 0.7, 0.0)
+    for s0, nm in FBS:     # rewind whoosh into each memory, a soft chime out
+        at = v_of(s0 - 1e-3)
+        mix_in(out, noise(0.5, 21, lo=300, hi=6000)[:int(0.5 * SR)] * env(int(0.5 * SR), 0.35, 0.1), at - 0.1, 0.25, 0.0)
+        mix_in(out, tone(660, 0.8, (1, 2), a=0.01, d=0.6), at + 0.05, 0.06, 0.0)
     rng = np.random.default_rng(1)
     for j in range(240):
-        at = YOU_FIN / SPEED + rng.uniform(0, vd - YOU_FIN / SPEED - 0.4)
+        at = v_of(YOU_FIN) + rng.uniform(0, vd - v_of(YOU_FIN) - 0.4)
         mix_in(out, noise(0.03, 100 + j, lo=800, hi=6000)[:int(0.03 * SR)] * env(int(0.03 * SR), 0.001, 0.02), at, 0.05, 0.0)
     for t0, *_ in SHOTS[1:]:
-        mix_in(out, noise(0.3, 9, lo=500, hi=7000)[:int(0.3 * SR)] * env(int(0.3 * SR), 0.15, 0.1), t0 / SPEED - 0.15, 0.1, 0.0)
+        mix_in(out, noise(0.3, 9, lo=500, hi=7000)[:int(0.3 * SR)] * env(int(0.3 * SR), 0.15, 0.1), v_of(t0) - 0.15, 0.1, 0.0)
     tt = np.arange(n) / SR
     out *= np.clip((vd - tt) / 0.5, 0.0, 1)[:, None]
     out /= max(1.0, np.abs(out).max() / 0.9)
@@ -448,12 +488,12 @@ def main():
             sheet.paste(Image.fromarray(frame(t)).resize((240, 427), Image.LANCZOS), ((j % cols) * 240, (j // cols) * 427))
         p = os.path.join(here, "obstacle", "stills.png")
         sheet.save(p)
-        print(p, "story", round(STORY_END, 1), "video", round(STORY_END / SPEED, 1), [round(x, 1) for x in ts])
+        print(p, "total", round(TOTAL, 1), "video", round(TOTAL / SPEED, 1), FBS)
         return
     out = sys.argv[1]
     wav = out + ".wav"
     write_wav(wav, audio())
-    NF = int(round(STORY_END / SPEED * FPS))
+    NF = int(round(TOTAL / SPEED * FPS))
     p = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
                           "-r", str(FPS), "-i", "-", "-i", wav, "-c:v", "libx264", "-preset", "slow", "-crf", "17",
                           "-pix_fmt", "yuv420p", "-af", "loudnorm=I=-13:TP=-1.5:LRA=11", "-ar", "44100",
