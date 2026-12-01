@@ -21,7 +21,9 @@ ZW = 360                 # course half width (4 lanes)
 LANES = 4
 SHORE = 0.0              # the beach ends here; the water starts
 PIER_Y = 0
-FIN = 2000               # the island's first step (100 m = 2000 units)
+FIN = 4000               # the island's first step (200 m = 4000 units)
+CLIFF = (1880, 2480)     # the leap of faith: 12 carved steps up from x0, the platform, the drop at x1
+CLIFF_H = 324
 STEP = (27, 40)          # each step: rise, run
 TOP_Y = 3 * STEP[0]
 LH = (FIN + 330, 0.0)    # lighthouse (x, z)
@@ -69,6 +71,29 @@ SEA_FAR, SEA_NEAR = np.array([40, 44, 96]), np.array([3, 22, 34])
 SUN_DIR = np.array([1.0, 0.0, 0.28])     # the moon
 SAND = (128, 128, 152)
 GLOW = (110, 240, 220)
+
+
+def cliff(d, cam):
+    x0, x1 = CLIFF
+    if not (vis(cam, (x0, 0, 0), 30) or vis(cam, (x1, 0, 0), 30)):
+        return
+    zz = ZW + 200
+    n = 12
+    run = (x1 - 120 - x0) / n
+    rise = CLIFF_H / n
+    for i in range(n):
+        cuboid(d, cam, x0 + i * run, x1, -30, (i + 1) * rise, -zz, zz, (66 + i * 2, 62 + i * 2, 80 + i * 2), edge=(150, 160, 200, 255))
+    # the drop: a dark rock face down to the water + a glowing rim
+    P = lambda x, y, z: cam.pt(np.array([x, y, z]))   # noqa
+    if cam.C[0] > x1:
+        poly(d, [P(x1, CLIFF_H, -zz), P(x1, CLIFF_H, zz), P(x1, -10, zz), P(x1, -10, -zz)], (34, 32, 46, 255))
+    line(d, [P(x1, CLIFF_H, -zz), P(x1, CLIFF_H, zz)], (190, 200, 240, 255), 4)
+    # a little flag on the edge
+    for z_ in (-zz + 40, zz - 40):
+        b_, t_ = P(x1 - 20, CLIFF_H, z_), P(x1 - 20, CLIFF_H + 200, z_)
+        sc = cam.scale_at((x1, CLIFF_H + 200, z_))
+        line(d, [b_, t_], (200, 200, 210, 255), max(2, 4 * sc))
+        poly(d, [t_, (t_[0] + 50 * sc, t_[1] + 14 * sc), (t_[0], t_[1] + 30 * sc)], (255, 120, 40, 255))
 
 
 def render(cam, t=0.0, lit=0.0, extra=None, under=None, sun=0.2):
@@ -119,7 +144,7 @@ def render(cam, t=0.0, lit=0.0, extra=None, under=None, sun=0.2):
             gd.line([((xx_ - w_) * K, yy_ * K), ((xx_ + w_) * K, yy_ * K)], fill=(220, 226, 255, int(rng.uniform(50, 150))), width=int(3 * K))
     st.alpha_composite(glow.filter(ImageFilter.GaussianBlur(3 * K)))
     d = ImageDraw.Draw(st)
-    if sp_ and sh_:
+    if sp_ and sh_ and hy > 2:
         r_ = 78
         disc = Image.new("RGBA", st.size, (0, 0, 0, 0))
         ImageDraw.Draw(disc).ellipse(((sp_[0] - r_) * K, (sp_[1] - r_) * K, (sp_[0] + r_) * K, (sp_[1] + r_) * K), (240, 242, 252, 255))
@@ -140,7 +165,7 @@ def render(cam, t=0.0, lit=0.0, extra=None, under=None, sun=0.2):
     rip = Image.new("RGBA", st.size, (0, 0, 0, 0))
     rd = ImageDraw.Draw(rip)
     for j in range(420):
-        x, z = rng.uniform(-300, 3200), rng.uniform(-1600, 1800)
+        x, z = rng.uniform(-300, 5200), rng.uniform(-1600, 1800)
         x += 40 * math.sin(t * 0.8 + j)
         v = (x, 0, z)
         if not vis(cam, v, 80):
@@ -155,8 +180,8 @@ def render(cam, t=0.0, lit=0.0, extra=None, under=None, sun=0.2):
     st.alpha_composite(rip)
     d = ImageDraw.Draw(st)
     P = lambda x, y, z: cam.pt(np.array([x, y, z]))   # noqa
-    # big orange marker buoys: 75 / 50 / 25 M left
-    for m in (25, 50, 75):
+    # big orange marker buoys: 150 / 50 M left
+    for m in (25, 75):
         x = m * FIN / 100
         for z in (-ZW - 90, ZW + 90):
             v = (x, 0, z)
@@ -175,7 +200,7 @@ def render(cam, t=0.0, lit=0.0, extra=None, under=None, sun=0.2):
             ell(d, sx, sy - 124 * sc + bob, 16 * sc, 16 * sc, (255, 60, 40, int(90 * on)))
             ell(d, sx, sy - 124 * sc + bob, 7 * sc, 7 * sc, (255, 150, 120, int(100 + 155 * on)))
             if sc > 0.3:
-                PW.spaced(d, sx * K, (sy - 56 * sc + bob) * K, f"{100 - m}", font("InterDisplay-Bold.otf", max(8, int(30 * sc * K))), (255, 255, 255, 255), 1)
+                PW.spaced(d, sx * K, (sy - 56 * sc + bob) * K, f"{200 - 2 * m}", font("InterDisplay-Bold.otf", max(8, int(30 * sc * K))), (255, 255, 255, 255), 1)
     if under:
         under(st)
         d = ImageDraw.Draw(st)
@@ -193,6 +218,8 @@ def render(cam, t=0.0, lit=0.0, extra=None, under=None, sun=0.2):
         for (rx, rz) in ((-420, -760), (-260, 820), (-900, 300)):
             if vis(cam, (rx, 0, rz), 60):
                 cuboid(d, cam, rx - 40, rx + 40, 0, 50, rz - 50, rz + 50, (60, 60, 76))
+    # the leap of faith: a high rock across the course, carved steps up the back, a sheer drop in front
+    cliff(d, cam)
     # the island: rock + 3 steps + the lighthouse (a silhouette against the sunset until it is lit)
     ROCK = (44, 42, 56)
     if vis(cam, (FIN, 0, 0), 30):

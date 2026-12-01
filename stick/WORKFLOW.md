@@ -117,3 +117,10 @@ it can be executed exactly like it: full screen (no split), follow camera on the
 CMU really has (run, trip, fall, get up, limp, walk, laugh, cheer), a flashback per character, one emotional fall +
 laughing crowd + getting back up, the winner earned by discipline. If an idea needs motions we don't have (climbing,
 push-ups, precise hand-object work), don't propose it.
+
+## Rule (owner, Dec 1): every reel needs an IDEA, 25 s or more; no more race videos after "The Leap Of Faith"
+- A video is not a race alone: it must say something (why the winner won: he trained more, worked on himself more).
+- Length: 25 s or more (never 16 s).
+- Grip from the first second to the last: fast motion at second one, straight into the story, adventures on the way,
+  "this one made it, that one didn't", smooth motion for each player, a flashback for each one in the middle.
+- After the lighthouse reel: no more race formats. Move to other ideas.
