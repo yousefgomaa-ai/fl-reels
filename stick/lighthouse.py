@@ -32,7 +32,7 @@ from failfast import whip  # noqa
 from orbit3d import pose3, blend3, shift3, PCam  # noqa
 
 FPS, SR = 30, 44100
-SPEED = 1.15
+SPEED = 1.3
 SWIM, SW_A, SW_P = "125/125_06", 15.5, 15.5
 JUMP, DANCE, BROAD, SAD, SCARED, KOF, CLIMB, JOY, IDLE = ("016/16_05", "093/93_03", "083/83_42", "079/79_71", "079/79_73",
                                                           "090/90_18", "013/13_35", "079/79_69", "079/79_73")
@@ -121,7 +121,7 @@ def seg_start(nm, kind, n=0):
     return None
 
 
-RATE = {"LUCK": 0.45, "TALENT": 1.5, "YOU": 1.05, "EGO": 1.2}
+RATE = {"LUCK": 0.5, "TALENT": 1.8, "YOU": 1.3, "EGO": 1.3}
 
 
 def raw_pose(nm, sg, u, z):
@@ -203,7 +203,7 @@ YOU_HIT = seg_start("YOU", "hit")
 YOU_CLIMB = seg_start("YOU", "climb")
 YOU_TOP = seg_start("YOU", "cheer")
 LIT_AT = YOU_TOP - 0.1
-STORY_END = YOU_TOP + 3.2
+STORY_END = YOU_TOP + 3.7
 
 
 def pass_time():
