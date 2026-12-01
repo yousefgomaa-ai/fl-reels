@@ -116,3 +116,15 @@ Digging scenes exist in code (dig()) but were removed by the owner. Music: The E
 (bike, noodles, 4:00 alarm, sold phone, REJECTED x10, sick) + rich guy cuts (LEASED car, DEBT, PAST DUE at APEX).
 Re-hook 3:00 AM "HE ALMOST QUIT." -> OFFER ACCEPTED. Twist 1: "APEX HAS A NEW OWNER." Twist 2: he gives back the ring.
 Music: Bittersweet (bench) + Rynos Theme (hit at the door). Old v1: stick/money.py.
+
+## Dec 1 - "Who Reaches The Lighthouse?" (stick/lighthouse.py + lighthouse_bg.py -> lighthouse.mp4, 16.2 s)
+- Owner picked idea 3 of 3 (train / dojo / lighthouse). Night swim race, 100 m from a moonlit beach to a dark lighthouse.
+- Look kept different from the obstacle race (owner): moon behind the lighthouse, glowing teal sea, beach start, orange
+  buoys with blinking lights, a race-map bar on top (one dot per swimmer, X when out) + big METERS LEFT, colour name tags.
+- Swimming = 125_06 freestyle, horizontal part 15.5-31.0 (real crawl: entry, pull, exit, high-elbow recovery; the actor
+  lies on a bench). Body low in the water (hip depth -20), see-through water, hand-entry splashes, kick foam, bow wave.
+  Swim test: stick/lighthouse/swim-test.mp4. Avoid front 3/4 cameras near the island (the wall fills the frame).
+- EGO dances, belly-flops (83_42), laughed at, swims back. LUCK rides a current (EASY!) - it turns (NO NO NO!).
+  TALENT stops 6 m short (I'M DONE.). DISCIPLINE: a wave knocks him back (counter goes up, red), PUSHED BACK. / KEPT
+  SWIMMING., passes TALENT, climbs 3 steps (13_35), the lighthouse lights up. TALENT STARTS. / DISCIPLINE ARRIVES.
+- SPEED 1.3 (owner: faster). Music "Crossing the Chasm", HIT 134.0 on the lamp. No flashbacks in v1.
