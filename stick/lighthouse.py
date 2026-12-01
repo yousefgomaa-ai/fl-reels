@@ -55,7 +55,7 @@ def broad_x(ct):
 
 
 # ---------------------------------------------------------------- poses in the water
-def swim_pose(x, z, ct, heading=0.0, depth=-8.0):
+def swim_pose(x, z, ct, heading=0.0, depth=-20.0):
     p = pose3(SWIM, ct, (x, z), heading, S)
     return shift3(p, dy=depth - p["hip"][1])
 
@@ -218,10 +218,10 @@ YOU_PASS = pass_time()
 SHOTS = [   # (from, who, yaw, dist, height)
     (0.0, "START", 1.12, 1300, 170),
     (1.05, "EGO", 0.55, 700, 150),
-    (EGO_BACK - 0.2, "LUCK", 0.45, 760, 190),
-    (LUCK_SWEPT + 1.6, "TALENT", 0.5, 680, 150),
-    (YOU_HIT - 1.3, "YOU", 0.42, 680, 160),
-    (YOU_PASS - 1.0, "PASS", 0.9, 850, 180),
+    (EGO_BACK - 0.2, "LUCK", 0.45, 760, 420),
+    (LUCK_SWEPT + 1.6, "TALENT", 0.5, 680, 520),
+    (YOU_HIT - 1.3, "YOU", 0.42, 680, 520),
+    (YOU_PASS - 1.0, "PASS", 0.9, 850, 480),
     (YOU_CLIMB - 0.3, "FIN", 0.75, 900, 150),
 ]
 SHOTS.sort(key=lambda sh: sh[0])
@@ -275,8 +275,8 @@ def draw_swimmer(st, cam, nm, p, e):
         y0 = max(bb[1], int(wl * K))
         box = (bb[0], y0, bb[2], bb[3])
         a = np.asarray(lay.crop(box), np.float32)
-        a[..., :3] = a[..., :3] * 0.45 + np.array(WATER) * 0.55
-        a[..., 3] *= 0.42
+        a[..., :3] = a[..., :3] * 0.6 + np.array((40, 120, 140)) * 0.4
+        a[..., 3] *= 0.62
         lay.paste(Image.fromarray(a.astype(np.uint8), "RGBA"), box)
     st.alpha_composite(lay)
     return sp, sc
@@ -294,6 +294,37 @@ def foam(st, cam, x, z, s, size=1.0, seed=0):
         sx, sy = cam.pt(v)
         rr = (6 + 10 * ph) * cam.scale_at(v) * size
         ell(d, sx, sy, rr * 1.6, rr * 0.6, BG.GLOW + (int(220 * (1 - ph)),))
+
+
+def stroke_fx(st, cam, p, s, seed=0):
+    """what makes a crawl read: a splash where each hand enters / leaves the water, white water from the kick,
+    a small bow wave at the head"""
+    d = ImageDraw.Draw(st)
+    rng = np.random.default_rng(seed * 1000 + int(s * 30))
+    sc0 = cam.scale_at(p["hip"])
+    for h in ("hl", "hr"):
+        hx, hy, hz = p[h]
+        if -30 < hy < 14:            # the hand is crossing the surface
+            k = 1 - abs(hy + 8) / 24
+            for _ in range(int(10 * k) + 2):
+                v = (hx + rng.uniform(-18, 18), max(0.0, rng.uniform(0, 46) * k), hz + rng.uniform(-14, 14))
+                sx, sy = cam.pt(v)
+                r = rng.uniform(3, 7) * sc0
+                ell(d, sx, sy, r, r, (235, 255, 250, int(rng.uniform(150, 240))))
+            sx, sy = cam.pt((hx, 0, hz))
+            ell(d, sx, sy, 26 * sc0 * k + 6, 8 * sc0 * k + 3, BG.GLOW + (200,))
+    fx = (p["fl"][0] + p["fr"][0]) / 2
+    fz = (p["fl"][2] + p["fr"][2]) / 2
+    for j in range(8):                # the kick
+        ph = (s * 3.0 + j * 0.125) % 1.0
+        v = (fx - 30 * ph + rng.uniform(-10, 10), 2 + 26 * math.sin(math.pi * ph) * rng.uniform(0.3, 1.0), fz + rng.uniform(-22, 22))
+        sx, sy = cam.pt(v)
+        r = (4 + 6 * (1 - ph)) * sc0
+        ell(d, sx, sy, r, r, (235, 255, 250, int(220 * (1 - ph))))
+    bx, by = cam.pt((p["head"][0] + 30, 1, p["head"][2]))
+    for k_ in range(3):              # bow wave
+        ph = (s * 2.0 + k_ / 3) % 1.0
+        ell(d, bx - 30 * ph * sc0, by, (30 + 50 * ph) * sc0, (7 + 6 * ph) * sc0, BG.GLOW + (int(170 * (1 - ph)),))
 
 
 def splash(st, cam, x, y, z, tau, big=1.0):
@@ -469,7 +500,7 @@ def race_frame(t):
                 wave_fx(st, cam, s)
                 continue
             if kind in ("swim", "current", "back", "dive") and p["hip"][1] < 10:
-                foam(st, cam, p["hip"][0] + 60, p["hip"][2], s, 1.0, seed=hash(nm) % 100)
+                stroke_fx(st, cam, p, s, seed=len(nm))
             sp, sc = draw_swimmer(st, cam, nm, p, e)
             labels.append((nm, sp, sc, kind))
         splash(st, cam, PLANS["EGO"][1][3], 0, ZL["EGO"], s - EGO_FLOP, 1.8)
