@@ -174,7 +174,7 @@ def raw_pose(nm, sg, u, z):
         xx = x0 + 140 * (1 - math.exp(-u))
         return tread(SCARED, 0.5 + (u * 1.3) % 6.0, xx, zz, -math.pi / 2), "shocked"
     if kind == "climb":     # out of the water, up the first carved steps
-        p = pose3(CLIMB, lerp(1.2, 4.5, k), (x, z), 0.0, S)
+        p = pose3(CLIMB, lerp(1.2, 4.5, k), (x, z), -math.pi / 2, S)   # 13_35 faces its lateral axis
         return shift3(p, dy=-10 * (1 - k)), ("smug" if nm == "TALENT" else "determined")
     if kind == "top":
         p = pose3(IDLE, 0.4 + u * 0.3, (x0, z), 0.0, S)
@@ -211,7 +211,7 @@ def raw_pose(nm, sg, u, z):
         dip = -150 * math.sin(math.pi * clamp((k - 0.35) / 0.5))
         return shift3(p, dy=dip), "shocked" if k < 0.75 else "determined"
     if kind == "finclimb":  # 3 steps up out of the water onto the island
-        p = pose3(CLIMB, lerp(1.2, 4.5, k), (x, z), 0.0, S)
+        p = pose3(CLIMB, lerp(1.2, 4.5, k), (x, z), -math.pi / 2, S)   # 13_35 faces its lateral axis
         return shift3(p, dy=-10 * (1 - k)), "determined"
     if kind == "cheer":
         p = pose3(JOY, 0.9 + u % 1.6, (x0, z), -math.pi / 2, S)
@@ -268,9 +268,10 @@ SHOTS = [
     (1.6, "PACK", 0.35, 1150, 0.22),
     (3.0, "LUCK", 0.45, 760, 0.22),
     (LUCK_SWEPT + 1.1, "TALENT", 0.42, 820, 0.2),
-    (TAL_TOP, "TTOP", 0.3, 1150, 0.02),
-    (EGO_TOP, "ETOP", 0.38, 900, 0.06),
+    (TAL_TOP, "TTOP", -0.32, 1150, 0.04),
+    (EGO_TOP, "ETOP", -0.36, 900, 0.07),
     (YOU_SCARED, "YTOP", 1.2, 1150, 0.62),
+    (YOU_LEAP + 0.1, "YLEAP", -0.36, 1050, 0.05),
     (YOU_LEAP + 1.2, "TTIRED", 0.5, 700, 0.25),
     (TAL_TIRED + 4.3, "YOU", 0.42, 680, 0.25),
     (YOU_PASS - 1.0, "PASS", 0.9, 850, 0.24),
@@ -296,6 +297,8 @@ def cam_at(s):
     elif who == "YTOP":
         target = (TOPX + 150, 170 - 120 * smooth(prog(s, YOU_LEAP + 0.3, YOU_LEAP + 1.0)), ZL["YOU"])
         dist -= 80 * v
+    elif who == "YLEAP":
+        target = (TOPX + 140, 230 - 150 * smooth(prog(s, YOU_LEAP + 0.35, YOU_LEAP + 1.0)), ZL["YOU"])
     elif who == "TTIRED":
         target = (FIN - 250, 60, ZL["TALENT"])
     elif who == "FIN":
@@ -461,6 +464,25 @@ def wave_fx(st, cam, s):
             ell(d, c[0] + rng.uniform(-20, 20), c[1] - rng.uniform(0, 26), 7, 5, (240, 248, 255, 230))
 
 
+def cliff_h(x):
+    """height of the rock at x (the carved steps, then the platform)"""
+    run = (CL1 - 120 - CL0) / 12
+    if x < CL0 or x > CL1:
+        return -1e9
+    return min(TOPY, (int((x - CL0) // run) + 1) * TOPY / 12)
+
+
+def occluded(cam, v):
+    """is the point hidden behind the rock from this camera?"""
+    C = cam.C
+    v = np.asarray(v, float)
+    for t in np.linspace(0.03, 0.97, 48):
+        p = C + (v - C) * t
+        if abs(p[2]) <= BG.ZW + 200 and p[1] < cliff_h(p[0]):
+            return True
+    return False
+
+
 def laughers(st, cam, s):
     """the crowd on top of the rock laughing at EGO's belly flop"""
     out = []
@@ -515,7 +537,7 @@ def race_map(im, s, shot):
             dd.line([(px - 9, py - 9), (px + 9, py + 9)], fill=(255, 255, 255, 255), width=4)
             dd.line([(px - 9, py + 9), (px + 9, py - 9)], fill=(255, 255, 255, 255), width=4)
     who = SHOTS[shot][1]
-    who = {"PASS": "YOU", "FIN": "YOU", "START": "YOU", "PACK": "TALENT", "TTOP": "TALENT", "ETOP": "EGO", "YTOP": "YOU",
+    who = {"PASS": "YOU", "FIN": "YOU", "START": "YOU", "PACK": "TALENT", "TTOP": "TALENT", "ETOP": "EGO", "YTOP": "YOU", "YLEAP": "YOU",
            "TTIRED": "TALENT"}.get(who, who)
     n = counter_of(who, s)
     hitk = smooth(prog(s, YOU_HIT + 0.1, YOU_HIT + 0.3)) * (1 - smooth(prog(s, YOU_HIT + 1.3, YOU_HIT + 1.8))) if who == "YOU" else 0
@@ -599,6 +621,8 @@ def race_frame(s, clean=False):
             if kind == "swept" and s - LUCK_SWEPT > 2.6:
                 continue
             if cam.depth(p["hip"]) < max(260, cam.nr * cam.depth(cam.tgt)):
+                continue
+            if occluded(cam, p["hip"]) and occluded(cam, p["head"]):
                 continue
             items.append((cam.depth(p["hip"]), nm, p, e, kind))
         if YOU_HIT - 1.3 <= s < YOU_HIT + 1.2:
