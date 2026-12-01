@@ -28,6 +28,7 @@ const FF = process.env.FFMPEG || 'ffmpeg';
 const MUSIC_DIR = new URL('./music/', import.meta.url);
 const THEMES_DIR = new URL('./themes/', import.meta.url); // a series' own track, never picked at random for other reels
 const FPS = 30, W = 1080, H = 1920, CARD_H = 1350, FADE = 0.5;
+const RUN_T0 = Date.now(); // the run's start: the dubbed tracks stop in time for the workflow's 20 minutes
 
 function run(cmd, args) {
   return new Promise((resolve, reject) => {
@@ -338,8 +339,11 @@ async function makeAnim(job, dir) {
     // goes through a steep low-pass at 3.8 kHz (the tune stays, the «tss» goes) and the voice through a stronger filter and
     // a gate (-90 dB between words).
     const mix = said
-      ? `[1:a]${job.voiceClean ? 'lowpass=f=3800,lowpass=f=3800,' : ''}volume=${mv},afade=t=in:d=0.5,afade=t=out:st=${total - 1.5}:d=1.5[m];[2:a]aresample=44100,${job.voiceClean ? 'highpass=f=70,afftdn=nr=30:nf=-50:tn=1,lowpass=f=7500,agate=threshold=0.02:ratio=9:attack=5:release=180,' : ''}adelay=${story ? 0 : 300}:all=1,apad[v];${job.duck ? '[v]asplit=2[v1][v2];[m][v1]sidechaincompress=threshold=0.02:ratio=8:attack=40:release=700[md];[md][v2]' : '[m][v]'}amix=inputs=2:duration=first:normalize=0[a]`
+      ? voiceMix(job, mv, total, story ? 0 : 300, 1, 2)
       : `[1:a]volume=0.5,afade=t=in:d=0.5,afade=t=out:st=${total - 1.5}:d=1.5[a]`;
+    // What a dubbed track needs to be laid exactly as this one (FB Legends, owner 2026-12-01): the same track, level and
+    // moments; made after the reel is uploaded (makeDubs).
+    if (said && Array.isArray(job.dubLangs) && job.dubLangs.length && job.cues?.length) job.dubPlan = { dir, track, mv, total, starts: job.cues.map((c) => c[0]) };
     await run(FF, ['-y', '-framerate', String(fps), '-i', join(frames, '%05d.jpg'), '-stream_loop', '-1', '-i', track, ...(said ? ['-i', said] : []),
       '-filter_complex', mix, '-map', '0:v', '-map', '[a]',
       '-c:v', 'libx264', '-crf', '22', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-t', String(total), '-movflags', '+faststart', out]);
@@ -355,6 +359,46 @@ async function makeAnim(job, dir) {
     }
     return out;
   } finally { await b.close(); await rm(html, { force: true }); }
+}
+// The music under the voice, as the reel has it: inputs m (the track) and v (the voice, laid from delayMs).
+function voiceMix(job, mv, total, delayMs, m, v) {
+  return `[${m}:a]${job.voiceClean ? 'lowpass=f=3800,lowpass=f=3800,' : ''}volume=${mv},afade=t=in:d=0.5,afade=t=out:st=${total - 1.5}:d=1.5[m];[${v}:a]aresample=44100,${job.voiceClean ? 'highpass=f=70,afftdn=nr=30:nf=-50:tn=1,lowpass=f=7500,agate=threshold=0.02:ratio=9:attack=5:release=180,' : ''}adelay=${delayMs}:all=1,apad[v];${job.duck ? '[v]asplit=2[v1][v2];[m][v1]sidechaincompress=threshold=0.02:ratio=8:attack=40:release=700[md];[md][v2]' : '[m][v]'}amix=inputs=2:duration=first:normalize=0[a]`;
+}
+// Dubbed voice tracks (FB Legends, owner 2026-12-01: a viewer in Spain hears a LaLiga reel in Spanish): each language's
+// lines (translated and checked by the server: every number and name as in English) read by the same voice, each laid at
+// its English line's moment and sped up a little (at most 1.3x) when longer than its slot, over the same music: an MP3
+// the length of the reel, uploaded beside it. A language that cannot be made whole is left out; the reel never waits.
+async function makeDubs(job) {
+  const P = job.dubPlan;
+  if (!P || !job.voiced) return;
+  for (const lang of job.dubLangs) {
+    if (Date.now() - RUN_T0 > 11 * 60000) { console.log(`${job.id}: dubbed tracks stopped (the run's time)`); return; }
+    try {
+      const r = await fetch(`${API}/v2/reels/dubtext?key=${encodeURIComponent(KEY)}&id=${encodeURIComponent(job.id)}&lang=${lang}`, { signal: AbortSignal.timeout(180000) });
+      const d = r.ok ? await r.json() : { skip: `HTTP ${r.status}` };
+      if (!Array.isArray(d.lines) || d.lines.length !== P.starts.length) { console.log(`${job.id}: dub ${lang} skipped (${d.skip || 'lines do not match'})`); continue; }
+      const inputs = [], parts = [];
+      for (let i = 0; i < d.lines.length; i++) {
+        const slot = (i + 1 < P.starts.length ? P.starts[i + 1] - 0.15 : P.total - 0.9) - P.starts[i];
+        const one = await animVoice({ ...job, voiceText: d.lines[i], voiceLang: d.tts, voiceGap: 0 }, P.dir, 600, `dub-${lang}-${i}`);
+        if (!one) throw new Error(`line ${i + 1} could not be read`);
+        let f = one.path;
+        if (one.d > slot) {
+          const k = one.d / slot;
+          if (k > 1.3 || slot < 0.6) throw new Error(`line ${i + 1}: ${one.d.toFixed(1)} s for ${slot.toFixed(1)} s`);
+          f = join(P.dir, `dub-${lang}-${i}-fit.wav`);
+          await run(FF, ['-y', '-i', one.path, '-af', `atempo=${k.toFixed(3)}`, f]);
+        }
+        inputs.push('-i', f); parts.push(`[${i}:a]aresample=44100,adelay=${Math.round(P.starts[i] * 1000)}:all=1[c${i}]`);
+        await new Promise((res) => setTimeout(res, 2500)); // the voice answers 502 when called too fast
+      }
+      const voice = join(P.dir, `dub-${lang}.wav`), out = join(P.dir, `dub-${lang}.mp3`), n = inputs.length / 2;
+      await run(FF, ['-y', ...inputs, '-filter_complex', `${parts.join(';')};${Array.from({ length: n }, (_, k) => `[c${k}]`).join('')}amix=inputs=${n}:duration=longest:normalize=0[o]`, '-map', '[o]', voice]);
+      await run(FF, ['-y', '-stream_loop', '-1', '-i', P.track, '-i', voice, '-filter_complex', voiceMix(job, P.mv, P.total, 0, 0, 1), '-map', '[a]', '-t', String(P.total), '-c:a', 'libmp3lame', '-b:a', '128k', out]);
+      const up = await fetch(`${API}/v2/reels/upload?id=${encodeURIComponent(job.id)}&key=${encodeURIComponent(KEY)}&dub=${lang}`, { method: 'POST', headers: { 'Content-Type': 'audio/mpeg' }, body: await readFile(out), signal: AbortSignal.timeout(60000) });
+      console.log(`${job.id}: dub ${lang} ${(await stat(out)).size} bytes -> ${up.status}`);
+    } catch (e) { console.log(`${job.id}: dub ${lang} skipped (${e.message})`); }
+  }
 }
 // The reel's cover (owner, 2026-11-10: «صورة مصغرة تكون متماشية مع تصميم كل فيديو ... في ريل عبارة عن جداول و في ريلز
 // عبارة عن مقارنة بين لاعبين»): the reel's own page at its cover moment (window.COVER, else its POSTER: the finished
@@ -510,6 +554,7 @@ async function main() {
           const cu = await fetch(`${API}/v2/reels/upload?id=${encodeURIComponent(job.id)}&key=${encodeURIComponent(KEY)}&cover=1`, { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: await readFile(cv), signal: AbortSignal.timeout(60000) });
           console.log(`${job.id}: cover -> ${cu.status}`);
         } catch (e) { console.log(`${job.id}: cover skipped (${e.message})`); }
+        await makeDubs(job).catch((e) => console.log(`${job.id}: dubs skipped (${e.message})`));
       }
     } catch (e) {
       console.log(`${job.id}: failed: ${e.message}`);
