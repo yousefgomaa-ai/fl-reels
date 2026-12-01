@@ -213,27 +213,97 @@ def crt_card(u):
 CARDS = {"EGO": phone_card, "LUCK": paper_card, "TALENT": crt_card}
 
 
+def _underwater(u):
+    """the memory world: deep teal water, light rays from the surface, rising bubbles"""
+    a = np.zeros((H // 4, W // 4, 3), np.float32)
+    k = np.linspace(0, 1, a.shape[0])[:, None, None]
+    a[:] = np.array([20, 110, 130]) * (1 - k) + np.array([2, 18, 34]) * k
+    bg = Image.fromarray(a.astype(np.uint8)).convert("RGBA").resize((W, H), Image.BILINEAR)
+    rays = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    rd = ImageDraw.Draw(rays)
+    for j in range(7):
+        x = 80 + j * 160 + 60 * math.sin(u * 0.8 + j * 1.7)
+        w = 40 + 30 * math.sin(j * 2.3)
+        rd.polygon([(x - w, 0), (x + w, 0), (x + w * 3 + 200, H), (x - w + 200, H)], (180, 255, 240, 28))
+    bg.alpha_composite(rays.filter(ImageFilter.GaussianBlur(18)))
+    d = ImageDraw.Draw(bg)
+    rng = np.random.default_rng(5)
+    for j in range(70):
+        x0, sp, r = rng.uniform(0, W), rng.uniform(160, 420), rng.uniform(4, 16)
+        y = H + 40 - ((rng.uniform(0, H) + u * sp) % (H + 80))
+        x = x0 + 14 * math.sin(u * 3 + j)
+        d.ellipse((x - r, y - r, x + r, y + r), outline=(200, 255, 245, 150), width=2)
+        d.ellipse((x - r * 0.4, y - r * 0.6, x - r * 0.1, y - r * 0.3), fill=(255, 255, 255, 170))
+    return bg
+
+
+def _ripple(im, amt, u):
+    """a water ripple over a whole frame (amt 0..1)"""
+    if amt <= 0.01:
+        return im
+    a = np.asarray(im.convert("RGB"))
+    yy = np.arange(H)
+    off = (amt * 46 * np.sin(yy / 38.0 + u * 22)).astype(int)
+    out = np.empty_like(a)
+    for y in range(0, H, 4):
+        out[y:y + 4] = np.roll(a[y:y + 4], off[y], axis=1)
+    return Image.fromarray(out).convert("RGBA")
+
+
 def _base(u, freeze, total):
-    k_in = float(smooth(clamp(u / 0.25)))
-    k_out = float(1 - smooth(clamp((u - (total - 0.2)) / 0.2)))
-    z = 1 + 0.12 * k_in
-    bg = freeze.resize((int(W * z), int(H * z)), Image.BILINEAR)
-    bg = bg.crop(((bg.width - W) // 2, (bg.height - H) // 2, (bg.width - W) // 2 + W, (bg.height - H) // 2 + H))
-    a = np.asarray(bg.convert("RGB"), np.float32)
-    g = a.mean(axis=2, keepdims=True)
-    a = (g * 0.7 + a * 0.3) * (1 - 0.58 * k_in)
-    bg = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).convert("RGBA").filter(ImageFilter.GaussianBlur(6 * k_in))
-    return bg, k_in, k_out
+    """dive under: the race frame ripples and sinks into the underwater memory world, and back up at the end"""
+    k_in = float(smooth(clamp(u / 0.3)))
+    k_out = float(1 - smooth(clamp((u - (total - 0.25)) / 0.25)))
+    world = _underwater(u)
+    if k_in < 1 or k_out < 1:
+        m = min(k_in, k_out)
+        fr = _ripple(freeze, 1 - m + 0.3 * (1 - m), u)
+        a = np.asarray(fr.convert("RGB"), np.float32) * (1 - m) + np.asarray(world.convert("RGB"), np.float32) * m
+        world = Image.fromarray(a.astype(np.uint8)).convert("RGBA")
+    return world, k_in, k_out
 
 
-def _place(bg, card, k_in, k_out, cy=990):
-    s = (0.55 + 0.45 * k_in) * (0.9 + 0.1 * k_out) * k_out + 0.001
-    rot = (1 - k_in) * 8 + (1 - k_out) * -10
+def _place(bg, card, k_in, k_out, cy=1010, u=0.0):
+    """the memory floats up from the depth, swaying, with a soft teal glow behind it"""
+    s = (0.82 + 0.18 * k_in) * k_out + 0.001
+    rot = 3.0 * math.sin(u * 2.2) + (1 - k_in) * 6
     c = card.resize((max(2, int(card.width * s)), max(2, int(card.height * s))), Image.BILINEAR).rotate(rot, expand=True, resample=Image.BILINEAR)
-    sh = Image.new("RGBA", c.size, (0, 0, 0, 0))
-    sh.putalpha(c.split()[3].point(lambda v: int(v * 0.6)))
-    bg.alpha_composite(sh.filter(ImageFilter.GaussianBlur(20)), (W // 2 - c.width // 2 + 14, cy - c.height // 2 + 24))
-    bg.alpha_composite(c, (W // 2 - c.width // 2, cy - c.height // 2))
+    a = c.split()[3].point(lambda v: int(v * k_in * k_out))
+    c.putalpha(a)
+    y = cy + (1 - k_in) * 320 + 14 * math.sin(u * 2.8)
+    glow = Image.new("RGBA", c.size, (120, 255, 230, 0))
+    glow.putalpha(a.point(lambda v: int(v * 0.5)))
+    big = Image.new("RGBA", (c.width + 160, c.height + 160), (0, 0, 0, 0))
+    big.alpha_composite(glow, (80, 80))
+    big = big.filter(ImageFilter.GaussianBlur(40))
+    bg.alpha_composite(big, (int(W // 2 - big.width // 2), int(y - big.height // 2)))
+    bg.alpha_composite(c, (int(W // 2 - c.width // 2), int(y - c.height // 2)))
+
+
+def _title(bg, nm, line1, line2=None, a=1.0, a2=1.0, col2=None):
+    """the name in its coloured tag, the line under it glowing teal"""
+    if a <= 0.01:
+        return
+    lay = Image.new("RGBA", bg.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(lay)
+    lab = {"YOU": "DISCIPLINE"}.get(nm, nm)
+    f_ = font("InterDisplay-Bold.otf", 44)
+    tw = f_.getlength(lab) + 5 * len(lab)
+    d.rounded_rectangle((W / 2 - tw / 2 - 26, 150, W / 2 + tw / 2 + 26, 222), 36, fill=COL[nm] + (240,))
+    PW.spaced(d, W / 2, 160, lab, f_, (255, 255, 255, 255), 5)
+    gl = Image.new("RGBA", bg.size, (0, 0, 0, 0))
+    gd = ImageDraw.Draw(gl)
+    for txt, y, sz, al, cc in ((line1, 262, 60, 1.0, (255, 255, 255)), (line2, 344, 66, a2, col2 or (150, 255, 230))):
+        if txt and al > 0.01:
+            PW.spaced(gd, W / 2, y, txt, font("InterDisplay-Bold.otf", sz), (120, 255, 230, int(200 * al)), 3)
+            PW.spaced(d, W / 2, y, txt, font("InterDisplay-Bold.otf", sz), cc + (int(255 * al),), 3)
+    lay.alpha_composite(gl.filter(ImageFilter.GaussianBlur(10)), (0, 0))
+    lay2 = Image.new("RGBA", bg.size, (0, 0, 0, 0))
+    lay2.alpha_composite(gl.filter(ImageFilter.GaussianBlur(10)))
+    lay2.alpha_composite(lay)
+    if a < 0.999:
+        lay2.putalpha(lay2.split()[3].point(lambda v: int(v * a)))
+    bg.alpha_composite(lay2)
 
 
 def flashback(nm, u, freeze):
@@ -241,9 +311,8 @@ def flashback(nm, u, freeze):
     if nm == "YOU":
         return flashback_you(u, freeze)
     bg, k_in, k_out = _base(u, freeze, FB_DUR)
-    _place(bg, CARDS[nm](u), k_in, k_out)
-    text(bg, W / 2, 230, nm + ",", 70, col=COL[nm], a=k_in * k_out)
-    text(bg, W / 2, 320, CAPTION[nm], 58, col=(246, 240, 226), a=smooth(clamp((u - 0.3) / 0.25)) * k_out)
+    _place(bg, CARDS[nm](u), k_in, k_out, u=u)
+    _title(bg, nm, CAPTION[nm], a=k_in * k_out)
     return bg
 
 
@@ -280,18 +349,18 @@ def pool_card(u):
         # the 10 m board, looking down at the water, DAY 1
         idd.rectangle((14 * K, 14 * K, (cw - 14) * K, (ch - 14) * K), (24, 30, 48, 255))
         pool(idd, 14, 820, cw - 14, ch - 14, 900, dark=True)
-        idd.rectangle((14 * K, 240 * K, 140 * K, 820 * K), (50, 56, 72, 255))     # the tower
-        rrect(idd, (14, 220, 470, 250), 6, (230, 230, 236, 255))                  # the board
-        PW.spaced(idd, 120 * K, 270 * K, "10 M", font("InterDisplay-Bold.otf", 40 * K), (255, 220, 120, 255), 2 * K)
-        sc = S * 0.95
+        idd.rectangle((14 * K, 470 * K, 140 * K, 900 * K), (50, 56, 72, 255))     # the tower
+        rrect(idd, (14, 450, 500, 482), 6, (230, 230, 236, 255))                  # the board
+        PW.spaced(idd, 80 * K, 500 * K, "10 M", font("InterDisplay-Bold.otf", 40 * K), (255, 220, 120, 255), 2 * K)
+        sc = S * 1.35
         if v < 0.75:     # trembling at the edge
-            p = clip(SCARED).pts(0.6 + v * 1.4, x0=0, floor=220, scale=sc, x_lock=400 + 3 * math.sin(v * 60))
+            p = clip(SCARED).pts(0.6 + v * 1.4, x0=0, floor=450, scale=sc, x_lock=410 + 4 * math.sin(v * 60))
             person(inner, "YOU", p, sc, "nervous")
         else:            # and he jumps
             k = clamp((v - 0.75) / 0.8)
             ct = lerp(0.95, 1.6, min(1.0, k / 0.4))
-            p = clip(JUMP).pts(ct, x0=0, floor=220, scale=sc, x_lock=430 + 160 * k)
-            dy = 700 * max(0.0, (k - 0.3) / 0.7) ** 2
+            p = clip(JUMP).pts(ct, x0=0, floor=450, scale=sc, x_lock=440 + 200 * k)
+            dy = 560 * max(0.0, (k - 0.3) / 0.7) ** 2
             p = {kk: (x, y + dy) for kk, (x, y) in p.items()}
             person(inner, "YOU", p, sc, "determined")
             if k > 0.95:
@@ -308,23 +377,21 @@ def pool_card(u):
 
 def flashback_you(u, freeze):
     bg, k_in, k_out = _base(u, freeze, YOU_DUR)
-    _place(bg, pool_card(u), k_in, k_out, cy=1060)
-    d = ImageDraw.Draw(bg)
+    _place(bg, pool_card(u), k_in, k_out, cy=1120, u=u)
     a_ = k_in * k_out
-    text(bg, W / 2, 110, "DISCIPLINE,", 70, col=GOLD, a=a_)
     if u < SPLIT:
+        _title(bg, "YOU", "10,000 LAPS NOBODY SAW.", a=a_)
+        d = ImageDraw.Draw(bg)
         p = clamp(u / (SPLIT - 0.1))
         laps = int(lerp(1, 10000, p ** 1.7))
         days = int(lerp(1, 900, p ** 1.7))
         for i, (lab, n) in enumerate((("LAPS", laps), ("EARLY MORNINGS", days))):
             x = 300 + i * 480
-            PW.spaced(d, x, 300, lab, font("Inter-SemiBold.otf", 28), (210, 214, 230, int(255 * a_)), 6)
-            PW.spaced(d, x, 336, f"{n:,}", font("InterDisplay-Bold.otf", 96), (246, 246, 250, int(255 * a_)), 2)
-        text(bg, W / 2, 196, "10,000 LAPS NOBODY SAW.", 58, col=(246, 240, 226), a=smooth(clamp((u - 0.3) / 0.25)) * k_out)
+            PW.spaced(d, x, 370, lab, font("Inter-SemiBold.otf", 28), (200, 255, 240, int(255 * a_)), 6)
+            PW.spaced(d, x, 404, f"{n:,}", font("InterDisplay-Bold.otf", 96), (255, 255, 255, int(255 * a_)), 2)
     else:
         v = u - SPLIT
-        text(bg, W / 2, 196, "SCARED EVERY TIME.", 64, col=(246, 240, 226), a=smooth(clamp(v / 0.2)) * k_out)
-        text(bg, W / 2, 290, "JUMPED ANYWAY.", 74, col=GOLD, a=smooth(clamp((v - 0.7) / 0.2)) * k_out)
+        _title(bg, "YOU", "SCARED EVERY TIME.", "JUMPED ANYWAY.", a=a_, a2=smooth(clamp((v - 0.6) / 0.2)), col2=(246, 200, 90))
     return bg
 
 
