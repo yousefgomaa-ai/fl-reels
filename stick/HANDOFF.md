@@ -128,3 +128,13 @@ Music: Bittersweet (bench) + Rynos Theme (hit at the door). Old v1: stick/money.
   TALENT stops 6 m short (I'M DONE.). DISCIPLINE: a wave knocks him back (counter goes up, red), PUSHED BACK. / KEPT
   SWIMMING., passes TALENT, climbs 3 steps (13_35), the lighthouse lights up. TALENT STARTS. / DISCIPLINE ARRIVES.
 - SPEED 1.3 (owner: faster). Music "Crossing the Chasm", HIT 134.0 on the lamp. No flashbacks in v1.
+
+## Dec 1 (v2) - "The Leap Of Faith" (same files -> stick/lighthouse.mp4, 29.4 s)
+- Owner: v1 (16 s) had no idea. Needs a meaning, >= 25 s, a flashback per player explaining why he made it or not.
+- 200 m; a high rock in the middle (lighthouse_bg.cliff, 12 carved steps, platform at 324): they climb 3 steps (13_35,
+  then a cut to the top) and jump (16_05). TALENT jumps first (TOO EASY.), EGO poses and belly-flops (crowd on the rock
+  laughs), DISCIPLINE trembles at the edge (79_73, HE WAS SCARED.) then jumps; wave; TALENT stops 15 m short.
+- Flashbacks (lighthouse_fb.py), a NEW look for this reel (owner: every reel its own flashback design): a ripple dive
+  into an underwater world (light rays, bubbles), the memory object floats up. LUCK newspaper / EGO phone reel (LAPS
+  SWUM: 0) / DISCIPLINE 5:00 AM pool (LAPS 10,000, EARLY MORNINGS 900) + the 10 m board DAY 1 / TALENT CRT 25 m race.
+- End: EVERYONE SEES THE RACE. / NO ONE SEES THE LAPS. SPEED 1.3, S0 0.6 (opens mid-dive).
