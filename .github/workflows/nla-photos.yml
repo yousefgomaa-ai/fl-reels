@@ -1,4 +1,4 @@
-# One-off (owner, 2026-11-12): Commons photo candidates for the all-time top scorers. claude/nla-probe only; never merged.
+# One-off (owner, 2026-11-12): Commons photo candidates for the Süper Lig scorers and assists (2026-12-02). claude/nla-probe only; never merged.
 name: NLA photos
 on:
   push:
