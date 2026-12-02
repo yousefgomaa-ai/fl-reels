@@ -7,7 +7,7 @@ on:
 jobs:
   p:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - env:
@@ -17,10 +17,11 @@ jobs:
           echo "::add-mask::$REELS_KEY"
           B="https://api.football-legend.com/v2/fben/dry?key=$REELS_KEY&kinds=none&special"
           for i in $(seq 1 20); do
-            curl -sS --max-time 200 "$B=monthbookcheck-tur.1" -o r.json; head -c 120 r.json; echo
-            grep -q 'pages |' r.json && ! grep -q 'Kasimpasa\|Goztepe\|Erzurum BB\|Amed SFK' r.json && break
+            curl -sS --max-time 280 "$B=monthbookcheck-tur.1" -o r.json; head -c 120 r.json; echo
+            grep -q 'pages |' r.json && ! grep -q 'Kasimpasa\|Goztepe\|Erzurum BB\|Amed SFK\|Amed vs\|vs Amed,\|İstanbul\|Istanbul' r.json && break
             sleep 30
           done
           cat r.json; echo
-          curl -sS --max-time 200 "$B=monthbook-tur.1"; echo
-          curl -sS --max-time 200 "$B=monthbook-tureu"; echo
+          curl -sS --max-time 280 "$B=monthbook-tur.1"; echo
+          curl -sS --max-time 280 "$B=monthbookcheck-tureu"; echo
+          curl -sS --max-time 280 "$B=monthbook-tureu"; echo
