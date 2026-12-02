@@ -1,0 +1,51 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="en.css"><style>
+/* FB Legends «THE GOLDEN BOOT RACE», second look (owner, 2026-12-02: «خلي تصميم مختلف عن دا و ضيف لوجو الدوري التركي»): the
+   league's logo on top, three players as coloured badges, then each number as a race of three bars growing to their
+   values, the leader's bar crowned; the question last. */
+body{background:#07070c}
+.bg{background:radial-gradient(1100px 800px at 50% 0%,rgba(var(--kl),.28),rgba(0,0,0,0) 70%),linear-gradient(#0d0a12,#050408) !important}
+#top{position:absolute;left:0;right:0;top:120px;text-align:center}
+#top .lg{width:170px;height:170px;margin:0 auto;border-radius:28px;background:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 14px 40px rgba(0,0,0,.5)}
+#top .lg img{width:140px;height:140px;object-fit:contain}
+#top .ti{margin-top:18px;font:400 104px/0.92 B;letter-spacing:3px}#top .ti span{color:#ffd21f}
+#top .sb{margin-top:8px;font:700 24px O;letter-spacing:6px;color:var(--sm)}
+#who{position:absolute;left:40px;right:40px;top:560px;display:flex;justify-content:space-between;gap:14px}
+.w{flex:1;display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:60px;background:rgba(255,255,255,.06);border:3px solid var(--c);opacity:0}
+.w .cr{flex:none;width:66px;height:66px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden}.w .cr img{width:52px;height:52px;object-fit:contain}
+.w b{font:400 38px/0.95 B;letter-spacing:1px;color:var(--c);white-space:nowrap;overflow:hidden}
+#st{position:absolute;left:40px;right:40px;top:680px}
+.s{margin-bottom:16px;opacity:0}
+.s .l{font:700 22px O;letter-spacing:5px;color:#fff;opacity:.85;margin-bottom:6px}
+.br{position:relative;height:32px;margin-bottom:5px;display:flex;align-items:center}
+.br i{display:block;height:100%;border-radius:0 22px 22px 0;background:var(--c);width:0;box-shadow:0 0 18px rgba(0,0,0,.35)}
+.br em{margin-left:14px;font:400 38px/1 B;font-style:normal;color:#fff;white-space:nowrap}
+.br.top em:after{content:' 👑'}
+#cta{bottom:70px;font-size:72px}
+#src{position:absolute;left:40px;right:40px;bottom:16px;text-align:center;font:500 18px O;color:rgba(255,255,255,.55)}
+</style></head><body><div class="bg"></div><div class="logo">FB<i>LEGENDS</i></div>
+<div id="top"><div class="lg"></div><div class="ti"></div><div class="sb"></div></div>
+<div id="who"></div><div id="st"></div><div class="cta" id="cta"></div><div id="src"></div>
+<script src="lib.js"></script><script src="en-lib.js"></script><script>
+const D = window.DATA || {}, P = (D.players || []).slice(0, 3), R = (D.rows || []).filter((r) => !r.noBar), C = D.colors || ['#ffd21f', '#46d7ff', '#ff4d6d'];
+if (D.lg?.logo) { const im = new Image(); im.src = D.lg.logo; document.querySelector('#top .lg').appendChild(im); } else document.querySelector('#top .lg').style.display = 'none';
+document.querySelector('#top .ti').innerHTML = D.head || 'THE GOLDEN BOOT <span>RACE</span>'; document.querySelector('#top .sb').textContent = D.sub || '';
+$('cta').textContent = D.cta || "WHO'S THE BEST? 👇"; $('src').textContent = D.source ? 'Source: ' + D.source : '';
+$('who').innerHTML = P.map((p, i) => `<div class="w" style="--c:${C[i]}"><div class="cr">${p.logo ? `<img src="${p.logo}">` : ''}</div><b>${p.short || p.name}</b></div>`).join('');
+// each number: three bars, the longest the leader's (or, for a «low» row, the smallest value crowned)
+$('st').innerHTML = R.map((r) => { const vs = r.v.map(Number), mx = Math.max(...vs), best = r.low ? Math.min(...vs) : mx;
+  return `<div class="s"><div class="l">${r.label}</div>${r.v.map((v, i) => `<div class="br${!r.noBest && Number(v) === best ? ' top' : ''}" style="--c:${C[i]}"><i data-w="${Math.max(6, 100 * Number(v) / (mx || 1)) * .78}"></i><em data-v="${v}">${v}</em></div>`).join('')}</div>`; }).join('');
+const ws = [...document.querySelectorAll('.w')], ss = [...document.querySelectorAll('.s')], STEP = 1.05, S0 = 1.9;
+window.TOTAL = S0 + ss.length * STEP + 3.6;
+window.draw = (t) => {
+  const tp = $('top'); tp.style.opacity = ease(t / .4); tp.querySelector('.lg').style.transform = `scale(${.5 + .5 * back(t / .6)}) rotate(${(1 - ease(t / .6)) * -20}deg)`;
+  ws.forEach((w, i) => { const a = ease((t - .6 - i * .25) / .4); w.style.opacity = a; w.style.transform = `translateY(${(1 - a) * 50}px)`; });
+  ss.forEach((s, j) => { const t0 = S0 + j * STEP; s.style.opacity = ease((t - t0) / .3);
+    s.querySelectorAll('.br').forEach((b, i) => { const k = ease((t - t0 - .1 - i * .08) / .6), bar = b.querySelector('i'), em = b.querySelector('em'), v = em.dataset.v, n = Number(v);
+      bar.style.width = (Number(bar.dataset.w) * k) + '%';
+      em.textContent = /\./.test(v) ? (n * k).toFixed(2) : Math.round(n * k); }); });
+  const c0 = S0 + ss.length * STEP + .3, k = ease((t - c0) / .5); $('cta').style.opacity = k; $('cta').style.transform = `scale(${t > c0 ? 1.25 - .25 * back((t - c0) / .6) : 1})`;
+};
+window.POSTER = S0 + ss.length * STEP + 1;
+progBar();
+draw(0);
+</script></body></html>
