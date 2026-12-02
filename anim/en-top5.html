@@ -7,7 +7,7 @@
 #lg{top:54px;right:44px;text-align:right;font:400 60px/1 B;letter-spacing:3px;max-width:640px}#lg small{display:block;font:700 26px O;letter-spacing:8px;color:var(--kc);margin-top:4px}
 #ti{top:168px;left:44px;font:400 132px/0.9 B;letter-spacing:3px;transform:skewX(-7deg);transform-origin:0 50%;text-shadow:0 8px 34px rgba(0,0,0,.6)}#ti span{color:var(--kc)}
 #side{position:absolute;right:-6px;top:330px;height:1370px;writing-mode:vertical-rl;font:400 150px/1 B;letter-spacing:10px;color:rgba(var(--kl),.09);white-space:nowrap;overflow:hidden;text-align:center;z-index:1}
-#cards{position:absolute;left:30px;right:30px;top:326px;z-index:2}
+#cards{position:absolute;left:30px;right:30px;top:326px;z-index:2}#cards .set{position:absolute;left:0;right:0;top:0}
 .c5{position:relative;display:flex;align-items:center;height:262px;margin-bottom:12px;border-radius:26px;background:linear-gradient(100deg,rgba(var(--bx),.94),rgba(var(--bx),.74));border:2px solid rgba(var(--kl),.34);overflow:hidden;will-change:transform}
 .c5:before{content:'';position:absolute;left:0;top:0;bottom:0;width:10px;background:var(--kc)}
 .c5.one{border:4px solid #ffd21f;box-shadow:0 0 44px rgba(255,210,31,.45);background:linear-gradient(100deg,rgba(60,44,4,.96),rgba(var(--bx),.82))}.c5.one:before{background:#ffd21f}
@@ -33,7 +33,7 @@ body.L-tv .c5.one{background:#fff;box-shadow:none;border:0}body.L-tv .rk{color:#
 body.L-tv .cl{color:#444}body.L-tv .st div{background:#0b0b14;border:0}body.L-tv .gl{background:var(--dk);align-self:stretch;display:flex;flex-direction:column;justify-content:center;padding-right:30px}body.L-tv .gl b,body.L-tv .c5.one .gl b{color:#fff}body.L-tv .gl span{color:var(--kc)}
 /* cards: number one across the top, the four below as tall cards in two columns */
 body.L-cards #ti{text-align:center;left:0;right:0;transform:none}body.L-cards #lg{display:none}
-body.L-cards #cards{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+body.L-cards #cards .set{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 body.L-cards .c5{margin:0;border-radius:30px;background:linear-gradient(180deg,rgba(var(--kl),.28),rgba(var(--bx),.94) 45%);border:3px solid rgba(var(--kl),.55)}
 body.L-cards .c5:not(.one){flex-direction:column;height:520px;padding:16px 10px 10px;text-align:center}body.L-cards .c5:before{display:none}
 body.L-cards .c5:not(.one) .rk{position:absolute;left:14px;top:8px;width:auto;font-size:96px;z-index:3;text-shadow:0 4px 18px rgba(0,0,0,.7)}
@@ -81,7 +81,10 @@ const D = window.DATA, P = (D.players || []).slice(0, 5);
 if (D.alltime) document.body.classList.add('at');
 document.body.classList.add('L-' + (/^(rows|tv|cards|led|split|neon|ticket|paper)$/.test(D.lay) ? D.lay : 'rows'));
 $('lg').innerHTML = `${D.league || ''}<small>${D.sub || 'THIS SEASON'}</small>`; if (D.head) $('ti').innerHTML = D.head; $('side').textContent = `${D.league || ''} • ${D.league || ''}`;
-$('cards').innerHTML = P.map((p, i) => `<div class="c5 ${i === 0 ? 'one' : ''}"><div class="rk">${p.rank || i + 1}</div><div class="pb" id="pb${i}"></div>`
+// A second five after the first (owner, 2026-12-02: «ريل بالهدافين في الدوري التركي و الاسيستات»): D.players2 with
+// D.head2 / D.gLabel2, the scorers first, then the assist makers in the same cards.
+const P2 = (D.players2 || []).slice(0, 5), SETS = [[P, D.gLabel || 'GOALS', D.head || '']].concat(P2.length ? [[P2, D.gLabel2 || 'ASSISTS', D.head2 || '']] : []);
+const card = (p, i, s, gl) => `<div class="c5 ${i === 0 ? 'one' : ''}"><div class="rk">${p.rank || i + 1}</div><div class="pb" id="pb${s}_${i}"></div>`
   + `<div class="tx"><div class="nm">${p.short || p.name}</div><div class="cl">${p.logo ? `<img src="${p.logo}">` : ''}<span>${p.team || ''}</span></div>`
   + (Array.isArray(p.stats)
     // its own numbers (owner, 2026-11-18, «back from the break»: the goals for his country, his club, his league goals)
@@ -90,29 +93,36 @@ $('cards').innerHTML = P.map((p, i) => `<div class="c5 ${i === 0 ? 'one' : ''}">
     // all-time mode (owner, 2026-11-12: «الخمس الهدافين في تاريخ الدوريات»): no assists were counted before the 1990s, so games and goals per game
     ? `<div class="st"><div><b>${p.n}</b><span>GAMES</span></div><div class="ga"><b>${(p.g / p.n).toFixed(2)}</b><span>PER GAME</span></div></div></div>`
     : `<div class="st"><div><b>${p.a}</b><span>ASSISTS</span></div><div class="ga"><b>${p.g + p.a}</b><span>G + A</span></div><div><b>${p.n}</b><span>GAMES</span></div></div></div>`)
-  + `<div class="gl"><b id="g${i}">${p.g}</b><span>${D.gLabel || 'GOALS'}</span></div></div>`).join('');
+  + `<div class="gl"><b id="g${s}_${i}">${p.g}</b><span>${gl}</span></div></div>`;
+$('cards').innerHTML = SETS.map(([L, gl], s) => `<div class="set" id="set${s}">${L.map((p, i) => card(p, i, s, gl)).join('')}</div>`).join('');
 // a long name shrinks until it fits (Lewandowski, Burgsmüller), never cut with «…»
 let fitted = false; const fit = () => { document.querySelectorAll('.nm').forEach((el) => { let f = parseFloat(getComputedStyle(el).fontSize); while (el.scrollWidth > el.clientWidth + 1 && f > 34) { f -= 2; el.style.fontSize = f + 'px'; } }); };
 document.fonts.ready.then(() => { fit(); fitted = true; });
 // his photo in the club's shirt, credited on it; none: the club's crest
-P.forEach((p, i) => { const el = $('pb' + i), crest = () => { if (p.logo) { const im = new Image(); im.className = 'cr'; im.src = p.logo; el.appendChild(im); } };
+SETS.forEach(([L], s) => L.forEach((p, i) => { const el = $(`pb${s}_${i}`), crest = () => { if (p.logo) { const im = new Image(); im.className = 'cr'; im.src = p.logo; el.appendChild(im); } };
   if (!p.slug && !p.photo) return crest();
-  starImg(el, p.slug, p.photo, 'cut').then((im) => { if (!im) return crest(); if (p.credit) { const s = document.createElement('small'); s.textContent = `Photo: ${p.credit} / Wikimedia Commons${im.className === 'cut' ? ', background removed' : ''}`; el.appendChild(s); } }); });
+  starImg(el, p.slug, p.photo, 'cut').then((im) => { if (!im) return crest(); if (p.credit) { const sm = document.createElement('small'); sm.textContent = `Photo: ${p.credit} / Wikimedia Commons${im.className === 'cut' ? ', background removed' : ''}`; el.appendChild(sm); } }); }));
 $('cta').textContent = D.cta || 'WHO WINS THE GOLDEN BOOT? 👇';
-const cards = [...document.querySelectorAll('.c5')], n = cards.length;
-window.TOTAL = 10.5;
-// fifth first, number one last (5.1 s), each card sliding in from its own side with its goals counting up
+// each set: fifth first, number one last (5.1 s), each card sliding in from its own side with its number counting up;
+// with two sets the first goes at 7.6 s and the second follows, the question at the very end
+const SP = 7.6, sets = SETS.map((_, s) => [...$('set' + s).querySelectorAll('.c5')]), CT = SETS.length > 1 ? SP + 7.4 : 7.4;
+window.TOTAL = CT + 3.1;
 window.draw = (t) => {
   if (!fitted) { fit(); fitted = true; }
-  cards.forEach((c, i) => { const t0 = .5 + (n - 1 - i) * 1.15, a = ease((t - t0) / .5), k = ease((t - t0 - .1) / .7), one = i === 0 ? back((t - t0) / .7) : 1;
-    c.style.opacity = a; c.style.transform = `translateX(${(1 - a) * (i % 2 ? -140 : 140)}px) scale(${i === 0 ? .9 + .1 * one : 1})`;
-    $('g' + i).textContent = Math.round(P[i].g * k); });
-  $('ti').style.transform = `skewX(-7deg) translateX(${(1 - ease(t / .45)) * -60}px)`;
+  sets.forEach((cards, s) => { const u = t - s * SP, n = cards.length, L = SETS[s][0];
+    const vis = SETS.length > 1 && s === 0 ? 1 - ease((t - SP + .4) / .4) : s > 0 ? ease(u / .3) : 1;
+    $('set' + s).style.opacity = vis; $('set' + s).style.display = vis > 0 ? '' : 'none';
+    cards.forEach((c, i) => { const t0 = .5 + (n - 1 - i) * 1.15, a = ease((u - t0) / .5), k = ease((u - t0 - .1) / .7), one = i === 0 ? back((u - t0) / .7) : 1;
+      c.style.opacity = a; c.style.transform = `translateX(${(1 - a) * (i % 2 ? -140 : 140)}px) scale(${i === 0 ? .9 + .1 * one : 1})`;
+      $(`g${s}_${i}`).textContent = Math.round(L[i].g * k); }); });
+  const si = SETS.length > 1 && t >= SP - .2 ? 1 : 0; if (SETS[si][2] && $('ti').dataset.s !== String(si)) { $('ti').innerHTML = SETS[si][2]; $('ti').dataset.s = String(si); }
+  $('ti').style.transform = `skewX(-7deg) translateX(${(1 - ease((si ? t - SP + .2 : t) / .45)) * -60}px)`;
   $('side').style.transform = `translateY(${-30 * Math.min(1, t / window.TOTAL)}px)`;
-  const k = ease((t - 7.4) / .5); $('cta').style.opacity = k; $('cta').style.transform = `scale(${t > 7.4 ? 1.25 - .25 * back((t - 7.4) / .6) : 1})`;
+  const k = ease((t - CT) / .5); $('cta').style.opacity = k; $('cta').style.transform = `scale(${t > CT ? 1.25 - .25 * back((t - CT) / .6) : 1})`;
 };
 // The cover: all five with the question
-window.POSTER = 8.6;
+window.POSTER = SETS.length > 1 ? 6.6 : 8.6;
+window.COVER = CT + 1.2;
 progBar();
 draw(0);
 </script></body></html>
