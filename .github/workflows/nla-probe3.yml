@@ -1,4 +1,4 @@
-# One-off (owner, 2026-12-02): the Süper Lig lists' age and the fresh read. Never merged.
+# One-off (owner, 2026-12-02): which ESPN league logo is the Süper Lig's. Never merged.
 name: NLA probe 3
 on:
   push:
@@ -7,17 +7,12 @@ on:
 jobs:
   p:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - env:
-          REELS_KEY: ${{ secrets.REELS_KEY }}
-        shell: bash
-        run: |
-          echo "::add-mask::$REELS_KEY"
-          B="https://api.football-legend.com/v2/fben/dry?key=$REELS_KEY&kinds=none&special"
-          for i in $(seq 1 20); do
-            curl -sS --max-time 150 "$B=compare-tsl-boot" -o r.json; head -c 600 r.json; echo
-            grep -q 'compare-tsl-boot' r.json && break
-            sleep 30
-          done
+      - run: |
+          for i in 18 2 3 4 5 6 7 8 11 13 14 16 17 19 20; do echo "$i $(curl -s -o /tmp/l$i.png -w '%{http_code} %{size_download}' https://a.espncdn.com/i/leaguelogos/soccer/500/$i.png)"; done
+          curl -s -H 'user-agent: Mozilla/5.0' "https://site.api.espn.com/apis/site/v2/sports/soccer/tur.1/scoreboard" | python3 -c "import json,sys;d=json.load(sys.stdin);print([ (l.get('id'),l.get('name'),[x.get('href') for x in l.get('logos',[])]) for l in d.get('leagues',[])])"
+          curl -s -H 'user-agent: Mozilla/5.0' "https://site.api.espn.com/apis/site/v2/sports/soccer/uefa.champions/scoreboard" | python3 -c "import json,sys;d=json.load(sys.stdin);print([ (l.get('id'),l.get('name'),[x.get('href') for x in l.get('logos',[])]) for l in d.get('leagues',[])])"
+          curl -s -H 'user-agent: Mozilla/5.0' "https://site.api.espn.com/apis/site/v2/sports/soccer/uefa.europa/scoreboard" | python3 -c "import json,sys;d=json.load(sys.stdin);print([ (l.get('id'),l.get('name'),[x.get('href') for x in l.get('logos',[])]) for l in d.get('leagues',[])])"
+          curl -s -H 'user-agent: Mozilla/5.0' "https://site.api.espn.com/apis/site/v2/sports/soccer/uefa.europa.conf/scoreboard" | python3 -c "import json,sys;d=json.load(sys.stdin);print([ (l.get('id'),l.get('name'),[x.get('href') for x in l.get('logos',[])]) for l in d.get('leagues',[])])"
