@@ -1,4 +1,4 @@
-# One-off (owner, 2026-12-02): FotMob's Süper Lig goals and assists lists read straight from FotMob. Never merged.
+# One-off (owner, 2026-12-02): the Süper Lig lists' age and the fresh read. Never merged.
 name: NLA probe 3
 on:
   push:
@@ -7,7 +7,17 @@ on:
 jobs:
   p:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - run: python3 sample/m.py
+      - env:
+          REELS_KEY: ${{ secrets.REELS_KEY }}
+        shell: bash
+        run: |
+          echo "::add-mask::$REELS_KEY"
+          B="https://api.football-legend.com/v2/fben/dry?key=$REELS_KEY&kinds=none&special"
+          for i in $(seq 1 20); do
+            curl -sS --max-time 150 "$B=scorerslogoprep-tur.1" -o r.json; head -c 3000 r.json; echo
+            grep -q 'fresh lists\|stored (' r.json && break
+            sleep 30
+          done
