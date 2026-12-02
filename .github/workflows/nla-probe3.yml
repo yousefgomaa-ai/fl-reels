@@ -1,4 +1,4 @@
-# One-off (owner, 2026-11-14): run the quotes desk once after the API's deploy and print its reasons. Never merged.
+# One-off (owner, 2026-12-02): queue the Süper Lig scorers-and-assists reel once the API's deploy has it. Never merged.
 name: NLA probe 3
 on:
   push:
@@ -15,6 +15,8 @@ jobs:
         shell: bash
         run: |
           echo "::add-mask::$REELS_KEY"
-          sleep 1
-          for d in 20261124 20261125; do curl -sS --max-time 60 "https://api.football-legend.com/matches?date=$d" -o m$d.json; done
-          python3 sample/m.py
+          for i in $(seq 1 16); do
+            curl -sS --max-time 90 "https://api.football-legend.com/v2/fben/dry?key=$REELS_KEY&kinds=none&special=scorers-tur.1" -o r.json
+            python3 sample/m.py && break
+            sleep 30
+          done
