@@ -1,4 +1,4 @@
-# One-off (owner, 2026-12-02): queue the Süper Lig scorers-and-assists reel once the API's deploy has it. Never merged.
+# One-off (owner, 2026-12-02): club-shirt photos for the Süper Lig scorers reel, then the reel again. Never merged.
 name: NLA probe 3
 on:
   push:
@@ -7,7 +7,7 @@ on:
 jobs:
   p:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - env:
@@ -15,8 +15,10 @@ jobs:
         shell: bash
         run: |
           echo "::add-mask::$REELS_KEY"
-          for i in $(seq 1 16); do
-            curl -sS --max-time 90 "https://api.football-legend.com/v2/fben/dry?key=$REELS_KEY&kinds=none&special=scorers-tur.1" -o r.json
-            python3 sample/m.py && break
-            sleep 30
+          B="https://api.football-legend.com/v2/fben/dry?key=$REELS_KEY&kinds=none&special"
+          for i in $(seq 1 30); do
+            curl -sS --max-time 120 "$B=scorersprep-tur.1" -o r.json; head -c 1500 r.json; echo
+            grep -q 'photos ready' r.json && break
+            grep -q 'photos' r.json || sleep 30
           done
+          curl -sS --max-time 120 "$B=scorers-tur.1" | head -c 3000
