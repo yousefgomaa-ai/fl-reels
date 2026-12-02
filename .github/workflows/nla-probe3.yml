@@ -17,7 +17,7 @@ jobs:
           echo "::add-mask::$REELS_KEY"
           B="https://api.football-legend.com/v2/fben/dry?key=$REELS_KEY&kinds=none&special"
           for i in $(seq 1 20); do
-            curl -sS --max-time 120 "$B=scorerslogo-tur.1" -o r.json; head -c 600 r.json; echo
-            grep -q -- '-l2' r.json && break
+            curl -sS --max-time 120 "$B=scorerslogoprep-tur.1" -o r.json; head -c 3000 r.json; echo
+            grep -q 'lists |' r.json && break
             sleep 30
           done
