@@ -1,0 +1,67 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="en.css"><style>
+/* FB Legends «MONTH FIXTURES», a new look (owner, 2026-12-02: «اعمل تصميم جديد لجدول مباريات ديسمبر للدوري و واحد دوري الابطال
+   و الدوري الاوروبي و الموتمر الاوروبي للفرق التركية»): the competition's logo and the month as a calendar leaf, then the
+   games page by page (a round or a matchday each), every game a match ticket: its day as a calendar tile, the two crests,
+   the UK time, and on the European reel the competition's own small logo. The giants' and derby games lit gold. */
+body{background:#07070c}
+.bg{background:radial-gradient(1200px 900px at 50% -10%,rgba(var(--kl),.30),rgba(0,0,0,0) 65%),linear-gradient(#0c0a12,#040306) !important}
+#hd{position:absolute;left:44px;right:44px;top:175px;display:flex;align-items:center;gap:26px}
+#hd .lg{flex:none;width:150px;height:150px;border-radius:26px;background:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 12px 34px rgba(0,0,0,.5)}
+#hd .lg img{width:122px;height:122px;object-fit:contain}
+#hd .tx{flex:1;min-width:0}
+#hd .h1{font:400 96px/0.9 B;letter-spacing:2px}#hd .h1 i{font-style:normal;color:#ffd21f}
+#hd .h2{margin-top:6px;font:700 26px O;letter-spacing:6px;color:var(--sm);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#cal{position:absolute;right:44px;top:130px;width:150px;border-radius:18px;overflow:hidden;text-align:center;background:#fff;color:#111;box-shadow:0 12px 34px rgba(0,0,0,.5);display:none}
+#pg{position:absolute;left:44px;right:44px;top:370px;display:flex;align-items:center;gap:16px}
+#pg b{font:400 54px/1 B;letter-spacing:3px;color:var(--kc)}#pg span{flex:1;height:4px;background:linear-gradient(90deg,var(--kc),rgba(0,0,0,0))}#pg em{font:700 24px O;font-style:normal;letter-spacing:4px;color:var(--sm)}
+#pages{position:absolute;left:36px;right:36px;top:445px}
+.pgx{position:absolute;left:0;right:0;top:0}
+.m{position:relative;display:flex;align-items:center;height:118px;margin-bottom:12px;border-radius:20px;background:linear-gradient(90deg,rgba(var(--bx),.95),rgba(var(--bx),.75));border:2px solid rgba(var(--kl),.28);overflow:hidden;opacity:0}
+.m.top{border:4px solid #ffd21f;box-shadow:0 0 34px rgba(255,210,31,.4)}
+.m .d{flex:none;width:96px;align-self:stretch;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--kc);color:var(--dk)}
+.m.top .d{background:#ffd21f;color:#1a1203}
+.m .d small{font:700 20px O;letter-spacing:3px}.m .d b{font:400 58px/0.9 B}
+.m .t{flex:1;display:flex;align-items:center;min-width:0;padding:0 12px}
+.m .s{flex:1;display:flex;align-items:center;gap:12px;min-width:0}.m .s.a{flex-direction:row-reverse;text-align:right}
+.m .s img{flex:none;width:58px;height:58px;object-fit:contain}
+.m .s span{font:400 40px/1 B;letter-spacing:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.m .k{flex:none;width:128px;text-align:center}.m .k b{display:block;font:400 46px/1 B;color:#fff}.m .k small{display:block;margin-top:2px;font:700 16px O;letter-spacing:2px;color:var(--sm)}
+.m .k img{width:40px;height:40px;object-fit:contain;display:block;margin:0 auto 2px}
+#cta{bottom:60px;font-size:66px}
+#tz{position:absolute;left:0;right:0;bottom:20px;text-align:center;font:700 20px O;letter-spacing:5px;color:rgba(255,255,255,.55)}
+</style></head><body><div class="bg"></div><div class="logo">FB<i>LEGENDS</i></div>
+<div id="hd"><div class="lg"></div><div class="tx"><div class="h1"></div><div class="h2"></div></div></div>
+<div id="pg"><b></b><span></span><em></em></div><div id="pages"></div><div class="cta" id="cta"></div><div id="tz"></div>
+<script src="lib.js"></script><script src="en-lib.js"></script><script>
+const D = window.DATA || {}, PG = (D.pages || []).filter((p) => (p.rows || []).length);
+const lgEl = document.querySelector('#hd .lg');
+if (D.lg?.logo) { const im = new Image(); im.src = D.lg.logo; lgEl.appendChild(im); } else lgEl.style.display = 'none';
+document.querySelector('#hd .h1').innerHTML = D.h1 || 'DECEMBER <i>FIXTURES</i>'; document.querySelector('#hd .h2').textContent = D.h2 || '';
+$('cta').textContent = D.cta || 'WHICH ONE ARE YOU WATCHING? 👇'; $('tz').textContent = D.tz || 'ALL TIMES UK';
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+$('pages').innerHTML = PG.map((p, s) => `<div class="pgx" id="pp${s}">${p.rows.map((r) => `<div class="m${r.top ? ' top' : ''}"><div class="d"><small>${esc(r.wd)}</small><b>${esc(r.day)}</b></div>`
+  + `<div class="t"><div class="s"><img src="${esc(r.homeLogo || '')}" onerror="this.style.visibility='hidden'"><span>${esc(String(r.home).toUpperCase())}</span></div>`
+  + `<div class="k">${r.c?.logo ? `<img src="${esc(r.c.logo)}" onerror="this.style.display='none'">` : ''}<b>${esc(r.time)}</b>${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</div>`
+  + `<div class="s a"><img src="${esc(r.awayLogo || '')}" onerror="this.style.visibility='hidden'"><span>${esc(String(r.away).toUpperCase())}</span></div></div></div>`).join('')}</div>`).join('');
+// a long name shrinks to fit, never cut
+let fitted = false; const fit = () => document.querySelectorAll('.m .s span').forEach((el) => { let f = parseFloat(getComputedStyle(el).fontSize); while (el.scrollWidth > el.clientWidth + 1 && f > 26) { f -= 2; el.style.fontSize = f + 'px'; } });
+document.fonts.ready.then(() => { fit(); fitted = true; });
+const pages = PG.map((_, s) => [...$('pp' + s).querySelectorAll('.m')]), STEP = .32, HOLD = 3.2;
+const LEN = pages.map((ms) => .6 + ms.length * STEP + HOLD), T0 = [];
+let acc = 1.0; LEN.forEach((l) => { T0.push(acc); acc += l; });
+window.TOTAL = acc + 2.6;
+window.draw = (t) => {
+  if (!fitted) { fit(); fitted = true; }
+  const hd = $('hd'); hd.style.opacity = ease(t / .4); lgEl.style.transform = `scale(${.5 + .5 * back(t / .6)}) rotate(${(1 - ease(t / .6)) * -16}deg)`;
+  let cur = 0; T0.forEach((t0, s) => { if (t >= t0 - .2) cur = s; });
+  const p = PG[cur]; $('pg').querySelector('b').textContent = p.label || ''; $('pg').querySelector('em').textContent = PG.length > 1 ? `${cur + 1}/${PG.length}` : '';
+  $('pg').style.opacity = ease((t - T0[cur] + .2) / .3);
+  pages.forEach((ms, s) => { const u = t - T0[s], last = s === pages.length - 1, out = last ? 0 : ease((u - LEN[s] + .35) / .35), el = $('pp' + s);
+    el.style.display = u > -.3 && (last || u < LEN[s]) ? '' : 'none'; el.style.opacity = 1 - out; el.style.transform = `translateX(${-out * 120}px)`;
+    ms.forEach((m, i) => { const a = ease((u - .3 - i * STEP) / .4); m.style.opacity = a; m.style.transform = `translateX(${(1 - a) * (i % 2 ? -160 : 160)}px)`; }); });
+  const c0 = acc - .4, k = ease((t - c0) / .5); $('cta').style.opacity = k; $('cta').style.transform = `scale(${t > c0 ? 1.2 - .2 * back((t - c0) / .6) : 1})`;
+};
+window.POSTER = T0[0] + LEN[0] - 1;
+progBar();
+draw(0);
+</script></body></html>
