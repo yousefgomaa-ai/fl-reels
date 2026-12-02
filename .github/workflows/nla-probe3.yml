@@ -17,9 +17,10 @@ jobs:
           echo "::add-mask::$REELS_KEY"
           B="https://api.football-legend.com/v2/fben/dry?key=$REELS_KEY&kinds=none&special"
           for i in $(seq 1 20); do
-            curl -sS --max-time 200 "$B=monthbookcheck-tur.1" -o r.json; head -c 200 r.json; echo
-            grep -q 'pages |\|games found' r.json && break
+            curl -sS --max-time 200 "$B=monthbookcheck-tur.1" -o r.json; head -c 120 r.json; echo
+            grep -q 'pages |' r.json && ! grep -q 'Kasimpasa\|Goztepe\|Erzurum BB\|Amed SFK' r.json && break
             sleep 30
           done
           cat r.json; echo
-          curl -sS --max-time 200 "$B=monthbookcheck-tureu"; echo
+          curl -sS --max-time 200 "$B=monthbook-tur.1"; echo
+          curl -sS --max-time 200 "$B=monthbook-tureu"; echo
