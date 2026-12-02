@@ -1,0 +1,46 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="en.css"><style>
+/* FB Legends «THE GOLDEN BOOT RACE» (owner, 2026-12-02: «عايز مقارنة بين الثلاثة الهدافيين الاوائل في الدوري التركي اهداف
+   و اسيستات و عدد دقائق اللعب و المساهمات و كل شي»): three players side by side, a crest (or photo) each, then one row
+   of numbers at a time, each row's best lit gold (the fewest minutes per goal wins its row), the question last. */
+#hd{position:absolute;left:50px;right:50px;top:250px}
+#lg{font:400 46px/1 B;letter-spacing:4px;color:var(--kc)}#lg small{display:block;margin-top:6px;font:700 24px O;letter-spacing:6px;color:var(--sm)}
+#ti{margin-top:10px;font:400 104px/0.92 B;letter-spacing:2px;text-shadow:0 8px 30px rgba(0,0,0,.5)}#ti span{color:#ffd21f}
+#pl{position:absolute;left:40px;right:40px;top:500px;display:flex;gap:18px}
+.p{flex:1;text-align:center;opacity:0}
+.p .ph{position:relative;width:220px;height:220px;margin:0 auto;border-radius:50%;overflow:hidden;background:radial-gradient(circle at 50% 35%,rgba(var(--kl),.35),rgba(0,0,0,.55));border:5px solid rgba(var(--kl),.6)}
+.p .ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 15%}.p .ph img.cr{object-fit:contain;padding:44px}
+.p .ph small{position:absolute;left:0;right:0;bottom:0;padding:16px 4px 6px;font:500 11px/1.1 O;color:#fff;background:linear-gradient(rgba(0,0,0,0),rgba(0,0,0,.85))}
+.p b{display:block;margin-top:16px;font:400 60px/0.95 B;letter-spacing:1px}.p i{display:block;margin-top:6px;font:700 26px O;font-style:normal;color:var(--sm)}
+#rows{position:absolute;left:40px;right:40px;top:860px}
+.r{position:relative;height:110px;margin-bottom:8px;border-radius:18px;background:rgba(var(--bx),.82);border:2px solid rgba(var(--kl),.25);opacity:0;overflow:hidden}
+.r .l{height:30px;padding-top:6px;text-align:center;font:700 19px O;letter-spacing:5px;color:var(--kc)}
+.r .vs{display:flex;height:78px}.r .v{flex:1;display:flex;align-items:center;justify-content:center;font:400 66px/1 B;letter-spacing:1px;color:#fff}
+.r .v.best{color:#1a1203;background:#ffd21f;border-radius:12px;margin:0 8px 8px}
+#cta{bottom:70px;font-size:70px}
+#src{position:absolute;left:40px;right:40px;bottom:14px;text-align:center;font:500 18px O;color:rgba(255,255,255,.6)}
+</style></head><body><div class="bg"></div><div class="streak"></div><div class="logo">FB<i>LEGENDS</i></div>
+<div id="hd"><div id="lg"></div><div id="ti"></div></div><div id="pl"></div><div id="rows"></div><div class="cta" id="cta"></div><div id="src"></div>
+<script src="lib.js"></script><script src="en-lib.js"></script><script>
+const D = window.DATA || {}, P = (D.players || []).slice(0, 3), R = D.rows || [];
+$('lg').innerHTML = `${D.league || ''}<small>${D.sub || 'THIS SEASON'}</small>`; $('ti').innerHTML = D.head || 'THE GOLDEN BOOT <span>RACE</span>';
+$('cta').textContent = D.cta || "WHO'S THE BEST? 👇"; $('src').textContent = D.source ? 'Source: ' + D.source : '';
+$('pl').innerHTML = P.map((p, i) => `<div class="p"><div class="ph" id="ph${i}"></div><b>${p.short || p.name}</b><i>${p.team || ''}</i></div>`).join('');
+P.forEach((p, i) => { const el = $('ph' + i), crest = () => { if (p.logo) { const im = new Image(); im.className = 'cr'; im.src = p.logo; el.appendChild(im); } };
+  if (!p.photo) return crest();
+  starImg(el, '', p.photo, '').then((im) => { if (!im) return crest(); if (p.credit) { const s = document.createElement('small'); s.textContent = `Photo: ${p.credit} / Wikimedia Commons`; el.appendChild(s); } }); });
+// each row: its label, the three values, the best lit (low: the fewest wins, e.g. minutes per goal)
+$('rows').innerHTML = R.map((r) => { const vs = r.v.map(Number), b = r.low ? Math.min(...vs) : Math.max(...vs);
+  return `<div class="r"><div class="l">${r.label}</div><div class="vs">${r.v.map((v) => `<div class="v${r.noBest || Number(v) !== b ? '' : ' best'}">${v}</div>`).join('')}</div></div>`; }).join('');
+const rows = [...document.querySelectorAll('.r')], ps = [...document.querySelectorAll('.p')], STEP = .9, R0 = 1.6;
+window.TOTAL = R0 + rows.length * STEP + 3.4;
+window.draw = (t) => {
+  $('ti').style.transform = `skewX(-7deg) translateX(${(1 - ease(t / .45)) * -60}px)`;
+  ps.forEach((p, i) => { const a = ease((t - .3 - i * .3) / .45); p.style.opacity = a; p.style.transform = `translateY(${(1 - a) * 80}px) scale(${.85 + .15 * back((t - .3 - i * .3) / .6)})`; });
+  rows.forEach((r, j) => { const t0 = R0 + j * STEP, a = ease((t - t0) / .4); r.style.opacity = a; r.style.transform = `translateX(${(1 - a) * (j % 2 ? -120 : 120)}px)`;
+    r.querySelectorAll('.v.best').forEach((x) => { x.style.opacity = .35 + .65 * ease((t - t0 - .35) / .3); }); });
+  const c0 = R0 + rows.length * STEP + .3, k = ease((t - c0) / .5); $('cta').style.opacity = k; $('cta').style.transform = `scale(${t > c0 ? 1.25 - .25 * back((t - c0) / .6) : 1})`;
+};
+window.POSTER = R0 + rows.length * STEP + 1;
+progBar();
+draw(0);
+</script></body></html>
