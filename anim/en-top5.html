@@ -21,6 +21,11 @@
 .st b{display:block;font:400 54px/1 B;color:#fff}.st span{display:block;font:700 18px O;letter-spacing:3px;color:var(--kc)}.st .ga b{color:#ffd21f}
 .gl{width:178px;flex:none;text-align:center}.gl b{display:block;font:400 168px/0.9 B;color:var(--kc)}.c5.one .gl b{color:#ffd21f}.gl span{font:700 26px O;letter-spacing:6px}
 #cta{bottom:40px;font-size:64px}
+/* ten on one page (owner, 2026-12-02: «ليه مش عمل الهدافين في صفحة واحدة و الاسيستات في صفحة واحدة صغر طول المستطيل»): half-height cards */
+body.ten .c5{height:128px;margin-bottom:7px;border-radius:18px}body.ten .rk{width:76px;font-size:66px;padding-left:12px}
+body.ten .pb{width:104px;height:112px;border-radius:12px}body.ten .pb img.cr{padding:12px}body.ten .pb small{display:none}
+body.ten .tx{padding-left:16px}body.ten .nm{font-size:46px}body.ten .cl{font-size:22px;margin-top:2px}body.ten .cl img{width:26px;height:26px}body.ten .st{display:none}
+body.ten .gl{width:130px}body.ten .gl b{font-size:88px}body.ten .gl span{font-size:16px;letter-spacing:3px}
 /* all-time: three-figure goals (Messi 474) need a wider column */
 body.at .gl{width:250px}body.at .gl b{font-size:134px}body.at .nm{font-size:54px;letter-spacing:0}
 
@@ -85,7 +90,7 @@ $('lg').innerHTML = `${D.league || ''}<small>${D.sub || 'THIS SEASON'}</small>`;
 // D.head2 / D.gLabel2, the scorers first, then the assist makers in the same cards.
 const P2 = (D.players2 || []).slice(0, 5), SETS = Array.isArray(D.sets) && D.sets.length
   // any number of fives (owner, 2026-12-02: «كبر القائمة ل ترتيب ١٠ لاعيبة الاوائل»): D.sets = [{players, gLabel, head}], 10-6 then 5-1
-  ? D.sets.map((x) => [(x.players || []).slice(0, 5), x.gLabel || 'GOALS', x.head || ''])
+  ? D.sets.map((x) => [(x.players || []).slice(0, 10), x.gLabel || 'GOALS', x.head || ''])
   : [[P, D.gLabel || 'GOALS', D.head || '']].concat(P2.length ? [[P2, D.gLabel2 || 'ASSISTS', D.head2 || '']] : []);
 const card = (p, i, s, gl) => `<div class="c5 ${(p.rank ? p.rank === 1 : i === 0) ? 'one' : ''}"><div class="rk">${p.rank || i + 1}</div><div class="pb" id="pb${s}_${i}"></div>`
   + `<div class="tx"><div class="nm">${p.short || p.name}</div><div class="cl">${p.logo ? `<img src="${p.logo}">` : ''}<span>${p.team || ''}</span></div>`
@@ -108,14 +113,15 @@ SETS.forEach(([L], s) => L.forEach((p, i) => { const el = $(`pb${s}_${i}`), cres
 $('cta').textContent = D.cta || 'WHO WINS THE GOLDEN BOOT? 👇';
 // each set: fifth first, number one last (5.1 s), each card sliding in from its own side with its number counting up;
 // with two sets the first goes at 7.6 s and the second follows, the question at the very end
-const SP = 7.6, sets = SETS.map((_, s) => [...$('set' + s).querySelectorAll('.c5')]), CT = SP * (SETS.length - 1) + 7.4;
+const TEN = SETS.some(([L]) => L.length > 5); if (TEN) document.body.classList.add('ten');
+const STEP = TEN ? .62 : 1.15, SP = TEN ? 9.2 : 7.6, sets = SETS.map((_, s) => [...$('set' + s).querySelectorAll('.c5')]), CT = SP * (SETS.length - 1) + 7.4;
 window.TOTAL = CT + 3.1;
 window.draw = (t) => {
   if (!fitted) { fit(); fitted = true; }
   sets.forEach((cards, s) => { const u = t - s * SP, n = cards.length, L = SETS[s][0];
     const vis = (s > 0 ? ease(u / .3) : 1) * (s < SETS.length - 1 ? 1 - ease((u - SP + .4) / .4) : 1);
     $('set' + s).style.opacity = vis; $('set' + s).style.display = vis > 0 ? '' : 'none';
-    cards.forEach((c, i) => { const t0 = .5 + (n - 1 - i) * 1.15, a = ease((u - t0) / .5), k = ease((u - t0 - .1) / .7), one = i === 0 ? back((u - t0) / .7) : 1;
+    cards.forEach((c, i) => { const t0 = .5 + (n - 1 - i) * STEP, a = ease((u - t0) / .5), k = ease((u - t0 - .1) / .7), one = i === 0 ? back((u - t0) / .7) : 1;
       c.style.opacity = a; c.style.transform = `translateX(${(1 - a) * (i % 2 ? -140 : 140)}px) scale(${i === 0 ? .9 + .1 * one : 1})`;
       $(`g${s}_${i}`).textContent = Math.round(L[i].g * k); }); });
   const si = Math.max(0, Math.min(SETS.length - 1, Math.floor((t + .2) / SP))); if (SETS[si][2] && $('ti').dataset.s !== String(si)) { $('ti').innerHTML = SETS[si][2]; $('ti').dataset.s = String(si); }
@@ -124,7 +130,7 @@ window.draw = (t) => {
   const k = ease((t - CT) / .5); $('cta').style.opacity = k; $('cta').style.transform = `scale(${t > CT ? 1.25 - .25 * back((t - CT) / .6) : 1})`;
 };
 // The cover: all five with the question
-window.POSTER = SETS.length > 2 ? SP + 6.6 : SETS.length > 1 ? 6.6 : 8.6;
+window.POSTER = TEN ? 7.8 : SETS.length > 2 ? SP + 6.6 : SETS.length > 1 ? 6.6 : 8.6;
 window.COVER = CT + 1.2;
 progBar();
 draw(0);
