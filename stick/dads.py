@@ -34,8 +34,10 @@ WALK, SWEEP, RUN, TRIP, DIVE, GETUP, SAD, IDLE = ("007/07_01", "013/13_23", T.RU
                                                  "079/79_73")
 DADC, KIDP, KIDT = (70, 78, 96), (70, 130, 210), (230, 130, 50)
 # scenes (full screen, one family at a time): (who, age, scale, length)
-SC = [("P", "AGE 6", 0.6, 3.2), ("T", "AGE 6", 0.6, 3.6), ("P", "AGE 18", 1.0, 4.0), ("T", "AGE 18", 1.0, 3.4),
-      ("P", "", 1.0, 2.6), ("T", "", 1.0, 2.8)]
+SC = [("P", "AGE 6", 0.6, 6.0), ("T", "AGE 6", 0.6, 6.0), ("P", "AGE 12", 0.8, 5.6), ("T", "AGE 12", 0.8, 5.6),
+      ("P", "AGE 18", 1.0, 5.0), ("T", "AGE 18", 1.0, 5.0), ("P", "", 1.0, 4.8), ("T", "", 1.0, 4.8)]
+KFALLS = {1: [(1.3, 1.4, 0.75)], 3: [(0.9, 0.8, 0.55), (3.4, 0.7, 0.5)]}     # (trip at, lies for, getting up)
+KBASE = {1: 0, 3: 15}
 C0 = []
 _t = 0.0
 for _c in SC:
@@ -70,9 +72,9 @@ def sweeping(x, z, sc, u):
 
 
 def trip_pose(u, x, z, sc):
-    q = pose3(TRIP, lerp(0.62, 1.18, clamp(u / 0.55)), (x, z), math.pi, sc)
+    q = pose3(TRIP, lerp(0.62, 1.18, clamp(u / 0.55)), (x, z), 0.0, sc)
     if u >= 0.42:
-        dv = pose3(DIVE, lerp(3.3, 3.95, clamp((u - 0.5) / 0.45)), (x, z), 0.0, sc)
+        dv = pose3(DIVE, lerp(3.3, 3.95, clamp((u - 0.5) / 0.45)), (x, z), math.pi, sc)
         q = blend3(q, dv, smooth(clamp((u - 0.42) / 0.16)))
     if u > 0.3:
         q = to_floor(q, smooth(clamp((u - 0.3) / 0.3)))
@@ -80,7 +82,7 @@ def trip_pose(u, x, z, sc):
 
 
 def getup(u, dur, x, z, sc):
-    g = pose3(GETUP, lerp(1.7, 4.6, clamp(u / dur)), (x, z), 0.0, sc)
+    g = pose3(GETUP, lerp(1.7, 4.6, clamp(u / dur)), (x + 40 * sc / S, z), math.pi, sc)
     return blend3(trip_pose(1.0, x, z, sc), g, smooth(clamp(u / 0.2)))
 
 
@@ -88,35 +90,64 @@ def run(x, z, sc):
     return pose3(RUN, T.RUN_A + ((x / (T.STRIDE * sc / S)) % 1.0) * T.RUN_P, (x, z), 0.0, sc)
 
 
+def kid_falls(i, u, ks, z):
+    """a boy walking who trips (on his face) and gets up by himself: pose, expr, x, falls so far, down?"""
+    x, t_prev, n = 0.0, 0.0, 0
+    for t0, dn, up in KFALLS[i]:
+        if u < t0:
+            break
+        x += VW * (t0 - t_prev)
+        if u < t0 + dn:
+            v = u - t0
+            return trip_pose(v, x, z, ks), ("shocked" if v < 0.5 else "cry"), x, n + (1 if v > 0.5 else 0), True, x
+        if u < t0 + dn + up:
+            return getup(u - t0 - dn, up, x, z, ks), "determined", x, n + 1, True, x
+        n += 1
+        t_prev = t0 + dn + up
+    xk = x + VW * (u - t_prev)
+    p = walk(xk, z, ks, u)
+    if t_prev > 0 and u - t_prev < 0.25:
+        p = blend3(getup(1, 1, x, z, ks), p, smooth(clamp((u - t_prev) / 0.25)))
+    return p, ("determined" if n else "happy"), xk, n, False, None
+
+
+def trip_xs(i):
+    out, x, t_prev = [], 0.0, 0.0
+    for t0, dn, up in KFALLS[i]:
+        x += VW * (t0 - t_prev)
+        out.append(x + 35)
+        t_prev = t0 + dn + up
+    return out
+
+
+def trip_times(i):
+    """(scene time when he hits the ground, rock x) for the dust and the thud"""
+    stop = (SIGN - 140) / VW
+    if i in KFALLS:
+        return [(t0 + 0.55, x) for (t0, dn, up), x in zip(KFALLS[i], trip_xs(i))]
+    if i in (4, 5):
+        return [(stop + 1.0 + 0.55, VW * (stop + 1.0) + 35)]
+    return []
+
+
 def scene(i, u):
-    """-> (dad pose, kid pose, kid expr, dad expr, falls, rocks_swept_by_x, trip rock x, events)"""
+    """-> (dad pose, kid pose, kid expression, dad expression, falls, swept up to x, trip rock x)"""
     who, age, k, dur = SC[i]
     ks, ds = S * k, S * 1.05
     z = Z0
-    if i == 0:          # he sweeps every rock, his little boy walks behind on a clean road
-        xd = VW * u + 140
+    if i in (0, 2):     # he sweeps every rock, his boy walks behind on a clean road
+        xd = VW * u + 150
         return sweeping(xd, z + 80, ds, u), walk(VW * u, z - 20, ks, u), "happy", "determined", 0, xd + 40, None
-    if i == 1:          # he lets him fall, waits, the boy gets up on his own
-        t0, dn, up = 0.9, 1.0, 0.7
-        xt = VW * t0
-        if u < t0:
-            kp, ke, xk = walk(VW * u, z - 20, ks, u), "happy", VW * u
-        elif u < t0 + dn:
-            kp, ke, xk = trip_pose(u - t0, xt, z - 20, ks), ("shocked" if u - t0 < 0.5 else "cry"), xt
-        elif u < t0 + dn + up:
-            kp, ke, xk = getup(u - t0 - dn, up, xt, z - 20, ks), "determined", xt
+    if i in (1, 3):     # he lets him fall, waits, the boy gets up on his own
+        kp, ke, xk, n, down, tx = kid_falls(i, u, ks, z - 20)
+        if down:
+            dp = pose3(IDLE, 0.4 + u * 0.3, (xk + 150, z + 80), math.pi, ds)      # turned back, watching
+            de = "neutral"
         else:
-            v = u - t0 - dn - up
-            xk = xt + VW * v
-            kp, ke = blend3(getup(up, up, xt, z - 20, ks), walk(xk, z - 20, ks, v), smooth(clamp(v / 0.2))), "happy"
-        if u < t0 + 0.2:
-            dp = walk(VW * u + 130, z + 80, ds, u)
-        elif u < t0 + dn + up:
-            dp = pose3(IDLE, 0.4 + u * 0.3, (VW * (t0 + 0.2) + 130, z + 80), math.pi, ds)      # turned back, watching
-        else:
-            v = u - t0 - dn - up
-            dp = walk(VW * (t0 + 0.2) + 130 + VW * v, z + 80, ds, u)
-        return dp, kp, ke, ("neutral" if u < t0 + dn + up else "happy"), (0 if u < t0 + 0.5 else 1), None, xt + 35
+            dp = walk(xk + 150, z + 80, ds, u)
+            de = "happy" if n else "neutral"
+        return dp, kp, ke, de, KBASE[i] + n, None, trip_xs(i)
+    i = {4: 2, 5: 3, 6: 4, 7: 5}[i]       # the old numbering below: 2/3 = age 18, 4/5 = the end
     stop = (SIGN - 140) / VW            # the dad reaches the sign
     if i in (2, 3):
         xd = min(VW * u + 140, SIGN)
@@ -129,13 +160,13 @@ def scene(i, u):
         if u < t0:
             xk = VW * u
             return dp, walk(xk, z - 20, ks, u), ("happy" if u < stop else "nervous"), "determined", (0 if who == "P" else 37), \
-                (xd + 40 if who == "P" and u < stop else (SIGN + 40 if who == "P" else None)), xt + 35
+                (xd + 40 if who == "P" and u < stop else (SIGN + 40 if who == "P" else None)), [xt + 35]
         v = u - t0
         if who == "P":                  # first fall of his life - he stays down
             kp = trip_pose(min(v, 1.0), xt, z - 20, ks)
             if v > 1.3:
                 kp = blend3(kp, getup(0.3, 1.0, xt, z - 20, ks), 0.5 * math.sin(math.pi * clamp((v - 1.3) / 1.2)))
-            return dp, kp, ("shocked" if v < 0.6 else "cry"), ("shocked" if v > 0.4 else "determined"), (0 if v < 0.5 else 1), SIGN + 40, xt + 35
+            return dp, kp, ("shocked" if v < 0.6 else "cry"), ("shocked" if v > 0.4 else "determined"), (0 if v < 0.5 else 1), SIGN + 40, [xt + 35]
         if v < 0.75:
             kp, ke = trip_pose(v, xt, z - 20, ks), "shocked"
         elif v < 1.3:
@@ -144,13 +175,13 @@ def scene(i, u):
             w = v - 1.3
             xk = xt + 380 * w
             kp, ke = blend3(getup(0.55, 0.55, xt, z - 20, ks), run(xk, z - 20, ks), smooth(clamp(w / 0.2))), "happy"
-        return dp, kp, ke, "happy", (37 if v < 0.5 else 38), None, xt + 35
+        return dp, kp, ke, "happy", (37 if v < 0.5 else 38), None, [xt + 35]
     if i == 4:          # still down; his dad far behind at the sign
         xt = VW * (stop + 1.0)
         kp = trip_pose(1.0, xt, z - 20, ks)
         kp = blend3(kp, getup(0.3, 1.0, xt, z - 20, ks), 0.45 * math.sin(math.pi * clamp(u / 1.6)))
         dp = pose3(SWEEP, 13.0 + u * 0.2, (SIGN, z + 80), math.pi, ds)
-        return dp, kp, "cry", "sad", 1, SIGN + 40, xt + 35
+        return dp, kp, "cry", "sad", 1, SIGN + 40, [xt + 35]
     # i == 5: he runs on over the rocks, hopping the big ones
     x0 = VW * (stop + 1.0) + 380 * 1.0
     xk = x0 + 420 * u
@@ -170,7 +201,7 @@ def rocks(i):
     out = []
     for k in range(40):
         x = -400 + k * 70 + rng.uniform(-25, 25)
-        out.append((x, Z0 + rng.uniform(-80, 90), rng.uniform(10, 22), int(rng.uniform(0, 1e6))))
+        out.append((x, Z0 + rng.uniform(-80, 90), rng.uniform(16, 30), int(rng.uniform(0, 1e6))))
     return out
 
 
@@ -179,15 +210,20 @@ ROCKS = [rocks(i) for i in range(len(SC))]
 
 def draw_rock(d, cam, x, y, z, r, seed):
     rng = np.random.default_rng(seed)
-    pts = []
-    for a in np.linspace(0, math.pi, 9):
-        rr = r * rng.uniform(0.75, 1.1)
-        pts.append(cam.pt((x + rr * math.cos(a) * 1.3, y + rr * math.sin(a) * 0.9, z)))
-    pts.append(cam.pt((x - r * 1.3, y, z)))
-    poly(d, pts, (96, 100, 112, 255))
-    hx, hy = cam.pt((x - r * 0.3, y + r * 0.6, z))
     sz = cam.scale_at((x, y, z))
-    ell(d, hx, hy, r * 0.35 * sz, r * 0.18 * sz, (150, 156, 170, 255))
+    if y < 2:      # contact shadow
+        sx, sy = cam.pt((x, 0, z))
+        ell(d, sx + 4 * sz, sy + 2 * sz, r * 1.6 * sz, r * 0.35 * sz, (20, 26, 40, 150))
+    pts = []
+    for a in np.linspace(0, math.pi, 11):
+        rr = r * rng.uniform(0.8, 1.1)
+        pts.append(cam.pt((x + rr * math.cos(a) * 1.35, y + rr * math.sin(a) * 0.95, z)))
+    poly(d, pts, (40, 44, 56, 255))                                     # dark outline
+    inner = [(px + (cam.pt((x, y + r * 0.4, z))[0] - px) * 0.12, py + (cam.pt((x, y + r * 0.4, z))[1] - py) * 0.12) for px, py in pts]
+    poly(d, inner, (118, 126, 142, 255))
+    hx, hy = cam.pt((x - r * 0.35, y + r * 0.62, z))
+    ell(d, hx, hy, r * 0.45 * sz, r * 0.2 * sz, (178, 186, 204, 255))     # moonlit top
+    ell(d, hx + r * 0.7 * sz, hy + r * 0.5 * sz, r * 0.22 * sz, r * 0.12 * sz, (150, 158, 176, 255))
 
 
 # ---------------------------------------------------------------- the world
@@ -195,7 +231,7 @@ def ground(st, cam, t):
     d = ImageDraw.Draw(st)
     a = np.zeros((H // 4, W // 4, 3), np.float32)
     k = np.linspace(0, 1, a.shape[0])[:, None, None]
-    a[:] = np.array([6, 10, 26]) * (1 - k) + np.array([34, 44, 74]) * k
+    a[:] = np.array([10, 16, 34]) * (1 - k) + np.array([46, 62, 96]) * k
     st.alpha_composite(Image.fromarray(a.astype(np.uint8)).convert("RGBA").resize(st.size, Image.BILINEAR))
     d = ImageDraw.Draw(st)
     rng = np.random.default_rng(4)
@@ -207,22 +243,46 @@ def ground(st, cam, t):
     st.alpha_composite(g.filter(ImageFilter.GaussianBlur(40 * K)))
     d = ImageDraw.Draw(st)
     P = cam.pt
-    # far hills (three layers)
-    for j, (zz, col, amp) in enumerate(((5200, (20, 28, 50), 380), (3600, (26, 36, 62), 260), (2400, (32, 44, 72), 160))):
+    # far hills (three layers, blue)
+    for j, (zz, col, amp) in enumerate(((5200, (26, 38, 64), 380), (3600, (34, 48, 78), 260), (2400, (44, 60, 92), 160))):
         pts = [P((x, amp * (0.6 + 0.4 * math.sin(x / (700 + j * 300) + j)), zz)) for x in range(-4000, 7000, 200)]
         pts += [P((7000, -50, zz)), P((-4000, -50, zz))]
         poly(d, pts, col + (255,))
-    # the field and the dirt road
-    poly(d, [P((-4000, 0, 2400)), P((7000, 0, 2400)), P((7000, 0, -1500)), P((-4000, 0, -1500))], (24, 34, 40, 255))
-    poly(d, [P((-4000, 0, 380)), P((7000, 0, 380)), P((7000, 0, -380)), P((-4000, 0, -380))], (88, 74, 60, 255))
-    line(d, [P((-4000, 0, 0)), P((7000, 0, 0))], (70, 58, 48, 255), 3)
-    for zz in (-380, 380):
-        line(d, [P((-4000, 0, zz)), P((7000, 0, zz))], (60, 50, 42, 255), 4)
-    for j in range(160):     # grass tufts along the road
-        x = -2000 + j * 60 + rng.uniform(-20, 20)
-        zz = rng.choice([-1, 1]) * rng.uniform(400, 900)
-        a_, b_ = P((x, 0, zz)), P((x + 6, 26, zz))
-        line(d, [a_, b_], (46, 70, 52, 255), 3)
+    # mist over the far field
+    hx_, hy_ = P((0, 0, 2400))
+    g = Image.new("RGBA", st.size, (0, 0, 0, 0))
+    ImageDraw.Draw(g).rectangle((0, (hy_ - 40) * K, W * K, (hy_ + 30) * K), (150, 170, 210, 70))
+    st.alpha_composite(g.filter(ImageFilter.GaussianBlur(30 * K)))
+    d = ImageDraw.Draw(st)
+    # the field (dark blue-green) and the moonlit path (pale grey-blue, soft edges)
+    poly(d, [P((-4000, 0, 2400)), P((7000, 0, 2400)), P((7000, 0, -1500)), P((-4000, 0, -1500))], (30, 40, 58, 255))
+    for k_, (zz, col) in enumerate(((330, (92, 102, 122)), (290, (122, 132, 150)), (250, (146, 154, 170)))):
+        poly(d, [P((-4000, 0, zz)), P((7000, 0, zz)), P((7000, 0, -zz)), P((-4000, 0, -zz))], col + (255,))
+    rr = np.random.default_rng(11)
+    for _ in range(900):         # gravel speckles on the path
+        x, zz = rr.uniform(-1500, 3500), rr.uniform(-280, 280)
+        px, py = P((x, 0, zz))
+        if -10 < px < W + 10 and 0 < py < H:
+            r = rr.uniform(1.5, 4) * cam.scale_at((x, 0, zz))
+            c = (110, 118, 134) if rr.uniform() < 0.6 else (176, 184, 198)
+            ell(d, px, py, r, r * 0.6, c + (255,))
+    for j in range(220):         # dark grass tufts on both sides
+        x = -2000 + j * 30 + rng.uniform(-20, 20)
+        zz = rng.choice([-1, 1]) * rng.uniform(300, 700)
+        bx, by = P((x, 0, zz))
+        hgt = 26 * cam.scale_at((x, 0, zz))
+        for q in (-1, 0, 1):
+            line(d, [(bx + q * 4, by), (bx + q * 9, by - hgt * (1 - 0.25 * abs(q)))], (22, 34, 40, 255), 2.5)
+
+
+def dust(d, cam, x, z, v, big):
+    rng = np.random.default_rng(int(x) % 997)
+    for k in range(9):
+        a = rng.uniform(0, math.pi)
+        r0 = rng.uniform(20, 60) * big
+        px, py = cam.pt((x + (r0 + 160 * v * big) * math.cos(a), 6 + 60 * v * big * math.sin(a), z + rng.uniform(-40, 40)))
+        r = (10 + 26 * v) * big * cam.scale_at((x, 0, z))
+        ell(d, px, py, r, r * 0.75, (196, 200, 210, int(150 * max(0.0, 1 - v / 0.8) ** 1.5)))
 
 
 def broom(d, cam, p, sc):
@@ -255,12 +315,16 @@ def person(st, cam, p, col, expr, dad=False):
     return sp, sc
 
 
-PH = [(0, 1, 3.8), (2, 3, 4.4), (4, 5, 3.6)]     # split screen: (top scene, bottom scene, length)
+PH = [(0, 1, 6.0), (2, 3, 5.6), (4, 5, 5.0), (6, 7, 4.8)]     # split screen: (top scene, bottom scene, length)
 P0 = [sum(p[2] for p in PH[:j]) for j in range(len(PH))]
 DUR = sum(p[2] for p in PH)
 NF = int(round(DUR / SPEED * FPS))
 PANEL = 952
 CROP = 700
+
+
+_yy, _xx = np.mgrid[0:952, 0:1080].astype(np.float32)
+VIG = (0.55 + 0.5 * np.exp(-(((_xx - 540) / 720) ** 2 + ((_yy - 520) / 640) ** 2)))[..., None].clip(0, 1)
 
 
 def phase(t):
@@ -287,9 +351,9 @@ def panel(i, u, t):
     who, age, k, dur = SC[i]
     dp, kp, ke, de, falls, swept, trip_x = scene(i, u)
     cx = (dp["hip"][0] + kp["hip"][0]) / 2 + 30
-    if i >= 2:
-        cx = lerp(cx, kp["hip"][0] + 60, smooth(clamp((u - 1.3) / 1.0)) if i < 4 else 1.0)
-    if i == 4:
+    if i >= 4:
+        cx = lerp(cx, kp["hip"][0] + 60, smooth(clamp((u - 1.3) / 1.0)) if i < 6 else 1.0)
+    if i == 6:
         cx = kp["hip"][0] - 60
     yaw = 0.22 + 0.05 * math.sin(t * 0.5)
     cam = PCam((cx, 80, 0.0), yaw, 0.3, 1050, 1500, W, H, 0.62)
@@ -298,7 +362,7 @@ def panel(i, u, t):
     items = []
     for x, z, r, seed in ROCKS[i]:
         y = 0.0
-        if trip_x is not None and abs(x - trip_x) < 50:
+        if trip_x and min(abs(x - tx) for tx in trip_x) < 50:
             continue
         if swept is not None and x < swept and x > -200:
             hit = (x - 180) / VW          # when the broom got there
@@ -308,9 +372,9 @@ def panel(i, u, t):
             if v > 0:
                 x, y, z = x + 60 * v, 300 * v - 600 * v * v, z - 420 * v
         items.append((cam.depth((x, y, z)), "rock", (x, y, z, r, seed)))
-    if trip_x is not None:
-        items.append((cam.depth((trip_x, 0, Z0 - 20)), "rock", (trip_x, 0.0, Z0 - 20, 26, 7)))
-    if i >= 2:
+    for tx in (trip_x or []):
+        items.append((cam.depth((tx, 0, Z0 - 20)), "rock", (tx, 0.0, Z0 - 20, 30, 7)))
+    if i >= 4:
         items.append((cam.depth((SIGN + 30, 0, 220)), "sign", None))
     items.append((cam.depth(dp["hip"]), "dad", (dp, DADC, de, True)))
     items.append((cam.depth(kp["hip"]), "kid", (kp, KIDP if who == "P" else KIDT, ke, False)))
@@ -333,19 +397,22 @@ def panel(i, u, t):
                 broom(ImageDraw.Draw(st), cam, sp, sc)
             if dad and who == "P" and swept is None:
                 pass
-    # dust puff where he hits the ground
+    # dust where he hits the ground
     d = ImageDraw.Draw(st)
-    if trip_x is not None:
-        hit = {1: 0.9, 2: (SIGN - 140) / VW + 1.0, 3: (SIGN - 140) / VW + 1.0}.get(i)
-        if hit is not None:
-            v = u - hit - 0.55
-            if 0 <= v < 0.6:
-                for k_ in range(10):
-                    a = k_ * math.pi / 5
-                    px, py = cam.pt((trip_x - 20 + 60 * math.cos(a) * (1 + 3 * v), 10 + 40 * v, Z0 - 20 + 40 * math.sin(a) * (1 + 3 * v)))
-                    r = 14 * cam.scale_at((trip_x, 0, Z0)) * (1 + 2 * v)
-                    ell(d, px, py, r, r * 0.6, (150, 130, 110, int(160 * (1 - v / 0.6))))
+    for hit, tx in trip_times(i):
+        v = u - hit
+        if 0 <= v < 0.7:
+            dust(d, cam, tx + 60, Z0 - 20, v, 1.0)
+    # dust kicked up by the broom
+    if swept is not None and who == "P":
+        for kk in range(6):
+            v = (u + kk * 0.13) % 0.8
+            dust(d, cam, swept + 20 - 120 * v, Z0 + 40, v, 0.3)
     im = st.resize((W, H), Image.LANCZOS).crop((0, CROP, W, CROP + PANEL))
+    a = np.asarray(im.convert("RGB"), np.float32)          # vignette + film grain
+    a *= VIG
+    a += np.random.default_rng(int(t * 30) * 7 + i).normal(0, 5, a.shape[:2])[..., None]
+    im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).convert("RGBA")
     dd = ImageDraw.Draw(im)
     # HUD: which dad + this boy's FALLS
     col = KIDP if who == "P" else KIDT
@@ -357,10 +424,10 @@ def panel(i, u, t):
               (246, 246, 250, 255), 2)
     PW.spaced(dd, 890, 28, "FALLS", font("Inter-SemiBold.otf", 24), (200, 206, 224, 255), 5)
     PW.spaced(dd, 890, 52, str(falls), font("InterDisplay-Bold.otf", 64), ((240, 90, 80) if (who == "P" and falls) else GOLD) + (255,), 2)
-    if i == 4:
+    if i == 6:
         text(im, W / 2, 760, "HE NEVER FELL.", 72, a=smooth(prog(u, 0.2, 0.5)))
         text(im, W / 2, 850, "SO HE NEVER LEARNED TO GET UP.", 46, col=(240, 110, 100), a=smooth(prog(u, 0.9, 1.2)))
-    if i == 5:
+    if i == 7:
         text(im, W / 2, 760, "HE FELL 38 TIMES.", 72, a=smooth(prog(u, 1.4, 1.7)))
         text(im, W / 2, 850, "SO NOTHING STOPS HIM.", 56, col=GOLD, a=smooth(prog(u, 2.0, 2.3)))
     return im
@@ -377,15 +444,22 @@ def audio():
     vd = DUR / SPEED
     n = int(vd * SR)
     out = np.zeros((n, 2))
-    put(out, track(MUSIC, HIT - P0[2] / SPEED, vd), 0.0, 1.2, fin=0.3, fout=1.2)
-    for j in (0, 1):             # sweep swishes (top panel)
-        for k in range(int(PH[j][2] / 0.7)):
-            mix_in(out, noise(0.3, 4 + k, lo=800, hi=5000)[:int(0.3 * SR)] * env(int(0.3 * SR), 0.08, 0.15),
-                   (P0[j] + 0.3 + k * 0.7) / SPEED, 0.05, 0.0)
-    stop = (SIGN - 140) / VW
-    for th in (P0[0] + 0.9 + 0.55, P0[1] + stop + 1.55):
+    put(out, track(MUSIC, HIT - P0[3] / SPEED, vd), 0.0, 1.2, fin=0.3, fout=1.2)
+    for j in (0, 1, 2):          # the broom: swish + the rock it flicks away clatters
+        for k in range(int(PH[j][2] / 0.65)):
+            at = (P0[j] + 0.3 + k * 0.65) / SPEED
+            if j == 2 and k * 0.65 > (SIGN - 140) / VW:
+                break
+            mix_in(out, noise(0.3, 4 + k, lo=800, hi=5000)[:int(0.3 * SR)] * env(int(0.3 * SR), 0.08, 0.15), at, 0.07, 0.0)
+            mix_in(out, tone(900 + 90 * (k % 4), 0.08, (1, 2.4), a=0.001, d=0.05), at + 0.35, 0.05, 0.0)
+            mix_in(out, tone(1200 + 70 * (k % 3), 0.06, (1, 2.4), a=0.001, d=0.04), at + 0.45, 0.035, 0.0)
+    hits = []
+    for j, (top, bot, L) in enumerate(PH):
+        for sc_i in (top, bot):
+            hits += [P0[j] + th for th, _ in trip_times(sc_i)]
+    for th in hits:
         mix_in(out, tone(60, 0.4, (1, 0.5), a=0.001, d=0.2), th / SPEED, 0.6, 0.0)
-        mix_in(out, noise(0.25, 7, lo=100, hi=1500)[:int(0.25 * SR)] * env(int(0.25 * SR), 0.002, 0.15), th / SPEED, 0.3, 0.0)
+        mix_in(out, noise(0.3, 7, lo=100, hi=1500)[:int(0.3 * SR)] * env(int(0.3 * SR), 0.002, 0.18), th / SPEED, 0.35, 0.0)
     for j in range(1, len(PH)):
         mix_in(out, noise(0.3, 9, lo=500, hi=7000)[:int(0.3 * SR)] * env(int(0.3 * SR), 0.15, 0.1), P0[j] / SPEED - 0.15, 0.12, 0.0)
     tt = np.arange(n) / SR
@@ -398,7 +472,7 @@ def main():
     here = os.path.dirname(os.path.abspath(__file__))
     os.makedirs(os.path.join(here, "dads"), exist_ok=True)
     if "--stills" in sys.argv:
-        ts = [float(a) for a in sys.argv[2:]] or [0.5, 1.5, 2.6, 4.4, 5.6, 6.6, 7.8, 8.6, 9.6, 10.8, 11.6]
+        ts = [float(a) for a in sys.argv[2:]] or [0.8, 1.9, 3.0, 4.6, 6.9, 7.4, 9.6, 12.4, 13.8, 14.8, 16.8, 18.4, 20.6]
         cols = 7
         rows = math.ceil(len(ts) / cols)
         sheet = Image.new("RGB", (270 * cols, 480 * rows))
