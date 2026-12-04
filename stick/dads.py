@@ -282,7 +282,7 @@ def dust(d, cam, x, z, v, big):
         r0 = rng.uniform(20, 60) * big
         px, py = cam.pt((x + (r0 + 160 * v * big) * math.cos(a), 6 + 60 * v * big * math.sin(a), z + rng.uniform(-40, 40)))
         r = (10 + 26 * v) * big * cam.scale_at((x, 0, z))
-        ell(d, px, py, r, r * 0.75, (196, 200, 210, int(150 * max(0.0, 1 - v / 0.8) ** 1.5)))
+        ell(d, px, py, r, r * 0.75, (236, 240, 248, int(210 * max(0.0, 1 - v / 0.8) ** 1.3)))
 
 
 def broom(d, cam, p, sc):
@@ -397,17 +397,22 @@ def panel(i, u, t):
                 broom(ImageDraw.Draw(st), cam, sp, sc)
             if dad and who == "P" and swept is None:
                 pass
-    # dust where he hits the ground
-    d = ImageDraw.Draw(st)
+    # dust where he hits the ground (on its own layer, blended - drawing alpha straight onto st punches holes)
+    dov = Image.new("RGBA", st.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(dov)
     for hit, tx in trip_times(i):
         v = u - hit
         if 0 <= v < 0.7:
             dust(d, cam, tx + 60, Z0 - 20, v, 1.0)
     # dust kicked up by the broom
+    # (only where a rock is flicked away: a puff that stays where it rose and fades)
     if swept is not None and who == "P":
-        for kk in range(6):
-            v = (u + kk * 0.13) % 0.8
-            dust(d, cam, swept + 20 - 120 * v, Z0 + 40, v, 0.3)
+        for x, z, r, seed in ROCKS[i]:
+            hit = (x - 180) / VW
+            v = u - hit
+            if x < swept + 200 and hit >= 0 and 0 <= v < 0.8:
+                dust(d, cam, x, z, v, 0.45)
+    st.alpha_composite(dov)
     im = st.resize((W, H), Image.LANCZOS).crop((0, CROP, W, CROP + PANEL))
     a = np.asarray(im.convert("RGB"), np.float32)          # vignette + film grain
     a *= VIG
