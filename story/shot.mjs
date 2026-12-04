@@ -48,6 +48,15 @@ for (let t = 0; t < 3 && !shot; t++) {
     fs.mkdirSync('debug', { recursive: true }); await page.screenshot({ path: `debug/try${t}.png` }).catch(() => {});
     await page.waitForTimeout(20000); continue;
   }
+  // The TV channels block says «تعذر تحديد بلدك» to a runner abroad: left out of the shot.
+  await page.evaluate(() => {
+    for (const el of document.querySelectorAll('body *')) {
+      if (el.children.length || !/تعذ.?ر تحديد بلدك|موقعك المكتشف/.test(el.textContent || '')) continue;
+      let box = el; while (box.parentElement && !/قنوات البث/.test(box.parentElement.textContent || '')) box = box.parentElement;
+      (box.parentElement && box.parentElement !== document.body ? box.parentElement : box).style.display = 'none';
+    }
+  }).catch(() => {});
+  await page.waitForTimeout(500);
   shot = await page.screenshot({ type: 'png' });
 }
 if (!shot) { console.error('::error::the page did not load its data'); process.exit(1); }
