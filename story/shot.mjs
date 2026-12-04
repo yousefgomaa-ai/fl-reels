@@ -98,7 +98,7 @@ if (KIND === 'bigmatch') {
   if (shot) checks = ['صفحة أداة: من غير نتايج أو أرقام'];
 } else {
   // the games page itself, scrolled to its game cards: a game opened alone asks a visitor to log in first
-  f = { title: 'الألعاب اليومية', sub: 'العب كل يوم واجمع النقاط في قائمة المتصدرين' }; url = ar('/games'); shot = await shoot(url, null, 330);
+  f = { title: 'الألعاب اليومية', sub: 'العب كل يوم واجمع النقاط في قائمة المتصدرين' }; url = ar('/games'); shot = await shoot(url, null, 400);
   if (shot) checks = ['صفحة ألعاب: من غير نتايج أو أرقام'];
 }
 if (!shot) { console.error('::error::the shot or its check failed:', KIND); process.exit(1); }
