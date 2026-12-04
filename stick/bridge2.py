@@ -33,13 +33,15 @@ from money import put, track  # noqa
 from tryagain2 import clip, blend  # noqa
 
 FPS, SR = 30, 44100
+B.FLOOR = 790                       # lower deck: room above the heads in the close-ups
 PANEL, FLOOR = B.PANEL, B.FLOOR
 NP, PWD = 24, 35
 GAP = NP * PWD                       # 840
 HALF = 12
+EXT = 400
 REACH, SIT, JOY, HANG, IDLE, SAD, WALK = "013/13_10", "013/13_04", B.JOY, B.HANG, B.IDLE, B.SAD, B.WALK
 DUR = 37.0
-NF = int(round(DUR * FPS))
+NF = int(round(DUR / 1.15 * FPS))
 CARX = -260
 PILEX = -90
 HOUSEX = GAP + 190
@@ -67,18 +69,24 @@ def planks(p, t):
 
 
 # ---------------------------------------------------------------- camera: wide and still, with a few cut-ins
+CAMK = {   # (time, x, zoom): the camera holds, then moves fast (0.55 s) to the next framing
+    "T": [(0, 120, 2.5), (1.4, 250, 1.55), (4.6, 20, 1.45), (6.0, -40, 1.95), (7.8, 40, 1.6), (9.0, 320, 1.6), (9.8, 410, 2.3),
+          (11.2, 200, 1.55), (12.2, 60, 1.75), (13.0, 300, 1.7), (14.2, 405, 1.9), (20.4, 410, 1.9), (21.6, 560, 1.6),
+          (26.4, 860, 1.75), (28.0, 420, 1.1), (29.8, -60, 2.1), (31.2, 880, 2.3), (32.2, 850, 1.75), (33.4, 420, 1.1)],
+    "B": [(0, 120, 2.5), (1.4, 250, 1.55), (4.6, 20, 1.45), (6.0, -40, 1.95), (7.8, 10, 2.2), (9.6, 320, 1.55), (14.0, 555, 2.4),
+          (16.4, 540, 2.1), (17.6, 650, 1.55), (21.0, 900, 1.9), (25.0, 905, 2.3), (32.8, 980, 1.75), (34.0, 1030, 1.5)]}
+
+
 def cam(p, t):
-    if t < T_WIDE0:
-        return 120, 1.9
-    if p == "T":
-        if T_BREAK + 0.4 <= t < T_CLIMB + 0.6:
-            return HALF * PWD - 20, 1.7
-        if T_LOOK <= t < T_TORCH:
-            return GAP + 40, 1.9
-    else:
-        if B_SLIP + 0.2 <= t < B_SIT + 1.0:
-            return 16 * PWD - 30, 1.8
-    return GAP / 2 + 20, 0.9
+    ks = CAMK[p]
+    i = max(j for j in range(len(ks)) if ks[j][0] <= t)
+    if i == 0:
+        return ks[0][1], ks[0][2]
+    t0, x1, z1 = ks[i]
+    _, x0, z0 = ks[i - 1]
+    k = smooth(clamp((t - t0) / 0.55))
+    drift = 1 + 0.025 * smooth(clamp((t - t0) / 4.0))       # a slow push-in while it holds
+    return lerp(x0, x1, k), lerp(z0, z1, k) * drift
 
 
 def Xf(c):
@@ -264,10 +272,14 @@ def panel(p, t):
     X = Xf(c)
     z = c[1]
     sc = S * z * 0.9
-    st = B.background(p)
+    bg = B.background(p)
+    st = Image.new("RGBA", (W * K, (PANEL + EXT) * K), (8, 6, 8, 255))     # taller canvas: the camera can tilt under the deck
+    st.paste(bg, (0, 0))
     d = ImageDraw.Draw(st)
     B.cliff(d, -2000, 0, X, z)
     B.cliff(d, GAP, GAP + 2000, X, z, right=True)
+    d.rectangle((0, PANEL * K, max(0, X(0) - 40 * z) * K, (PANEL + EXT) * K), (52, 50, 58, 255))
+    d.rectangle((min(W, X(GAP) + 40 * z) * K, PANEL * K, W * K, (PANEL + EXT) * K), (52, 50, 58, 255))
     n = planks(p, t)
     fin = T_FIN if p == "T" else B_FIN
     lit = smooth(clamp((t - fin) / 1.0)) if t > fin else 0.0
@@ -457,7 +469,16 @@ def panel(p, t):
             hy = min(pts["hl"][1], pts["hr"][1])
             for k in range(-held):
                 rrect(dd, (hx - 40 * z, hy - (k + 1) * 10 * z, hx + 40 * z, hy - k * 10 * z), 2, (186, 140, 86, 255))
-    im = st.resize((W, PANEL), Image.LANCZOS)
+    im = st.resize((W, PANEL + EXT), Image.LANCZOS)
+    # the hanging scenes: tilt the camera down under the bridge
+    lift = 0.0
+    if p == "T":
+        lift = smooth(clamp((t - T_BREAK - 0.3) / 0.5)) * (1 - smooth(clamp((t - T_CLIMB - 0.4) / 0.6)))
+    else:
+        lift = smooth(clamp((t - B_SLIP - 0.25) / 0.4)) * (1 - smooth(clamp((t - B_UP - 0.2) / 0.5)))
+    dy = int(330 * lift)
+    im = im.crop((0, dy, W, dy + PANEL))
+    im = post(im, p, t)
     if p == "T" and T_BREAK + 0.2 <= t < T_KNEEL + 0.4:
         B.rain(im, t, smooth(clamp((t - T_BREAK - 0.2) / 0.6)) * (1 - smooth(clamp((t - T_KNEEL) / 0.4))))
     dd = ImageDraw.Draw(im)
@@ -467,9 +488,31 @@ def panel(p, t):
     for t0, t1, s, who in bubbles:
         if who in heads:
             hx, hy = heads[who]
-            R.bubble(lay_, t, t0, t1, s, min(W - 300, max(300, hx)), hy - 60 * z, 28)
+            R.bubble(lay_, t, t0, t1, s, min(W - 300, max(300, hx)), hy - dy - 60 * z, 28)
     im.alpha_composite(lay_.resize((W, PANEL), Image.LANCZOS))
     return im
+
+
+_yy, _xx = np.mgrid[0:PANEL, 0:W].astype(np.float32)
+VIG = np.clip(0.42 + 0.7 * np.exp(-(((_xx - 540) / 700) ** 2 + ((_yy - 520) / 560) ** 2)), 0, 1)[..., None]
+
+
+def post(im, p, t):
+    a = np.asarray(im.convert("RGB"), np.float32)
+    # bloom: the bright parts (figures, lights) glow
+    small = Image.fromarray(np.clip((a - 150) * 2.2, 0, 255).astype(np.uint8)).resize((W // 4, PANEL // 4), Image.BILINEAR)
+    glow = np.asarray(small.filter(ImageFilter.GaussianBlur(6)).resize((W, PANEL), Image.BILINEAR), np.float32)
+    a = a + glow * 0.55
+    # dust motes drifting in the light cone
+    rng = np.random.default_rng(9 if p == "T" else 10)
+    xs, ys, sp = rng.uniform(300, 780, 40), rng.uniform(0, 640, 40), rng.uniform(6, 18, 40)
+    for x, y, v in zip(xs, ys, sp):
+        yy = int((y + t * v) % 640)
+        xx = int(x + 10 * math.sin(t * 0.7 + y))
+        a[max(0, yy - 1):yy + 2, max(0, xx - 1):xx + 2] += 60
+    a *= VIG
+    a += np.random.default_rng(int(t * 30) * 3 + (p == "B")).normal(0, 6, a.shape[:2])[..., None]
+    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).convert("RGBA")
 
 
 def frame(t):
@@ -480,14 +523,23 @@ def frame(t):
     return np.asarray(im.convert("RGB"))
 
 
+SPEED = 1.15
+
+
 def render(i):
-    return frame(i / FPS).tobytes()
+    return frame(i * SPEED / FPS).tobytes()
 
 
 MUSIC, HIT = "Eternal Hope.mp3", 244.0
 
 
 def audio():
+    raw = _audio()
+    idx = np.round(np.arange(0, len(raw), SPEED)).astype(int)
+    return raw[idx[idx < len(raw)]]
+
+
+def _audio():
     n = int(DUR * SR)
     out = np.zeros((n, 2))
     put(out, track(MUSIC, HIT - B_FIN, DUR), 0.0, 1.1, fin=0.3, fout=1.5)
