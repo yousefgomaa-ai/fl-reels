@@ -71,7 +71,7 @@ if (KIND === 'bigmatch') {
         && v.scorers.every((g) => g.name && text.includes(g.name) && text.includes(g.minute));
       const events = () => page.evaluate(() => { const b = [...document.querySelectorAll('button, [role=tab], .tab, .match-tab')].find((x) => x.textContent.trim() === 'الأحداث'); if (b) b.click(); });
       url = ar(`/match/${LEAGUE}/${d}/${encodeURIComponent(MATCH)}`); shot = await shoot(url, goalsOn, 0, events);
-      if (shot) { checks = [...v.checks, ...(v.scorers.length ? [`الأهداف (${v.scorers.map((g) => `${g.name} ${g.minute}`).join('، ')}): مطابقة لـ ESPN`] : ['مفيش أهداف لسه، زي ESPN'])]; break; }
+      if (shot) { checks = [...v.checks, ...(v.scorers.length ? [`الأهداف (${v.scorers.map((g) => `${g.name} ${g.minute}`).join('، ')}): مطابقة لـ ESPN`] : ['مفيش أهداف لسه، زي ESPN'])]; unchecked = ['الكروت والتبديلات في تاب الأحداث (من ESPN نفسه، ماتراجعتش من مصدر تاني)']; break; }
     }
   }
 } else if (KIND === 'live') {
