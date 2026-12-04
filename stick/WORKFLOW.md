@@ -124,3 +124,9 @@ push-ups, precise hand-object work), don't propose it.
 - Grip from the first second to the last: fast motion at second one, straight into the story, adventures on the way,
   "this one made it, that one didn't", smooth motion for each player, a flashback for each one in the middle.
 - After the lighthouse reel: no more race formats. Move to other ideas.
+
+## Data, Dec 4: "Two Dads. Same Rocks. Different Sons." (stick/dads.py)
+First hour: 800+ views, **67.0% stayed**, average view 0:20 of 21.4 s (~93%). Second best after the track race (69.9%).
+Recipe: split screen (top/bottom, same moment), one contrast you get in a second (clears every rock vs lets him fall),
+real mocap, ages jumping 6 -> 12 -> 18, one FALLS counter, the payoff = both boys fall at 18 in the same instant,
+ONE ending line only (no second line under the other panel), moonlit pale path, clear rocks, dust puffs, grain.
