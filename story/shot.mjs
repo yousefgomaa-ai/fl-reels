@@ -24,7 +24,7 @@ const pageText = async () => pageTextCache = String(await page.evaluate(() => do
 // A page that failed to load its data is never posted.
 // (not «تعذر تحديد بلدك»: the runner is abroad, the TV channels tab says so)
 // a login wall is never a Story either (owner, 2026-12-04: the game page showed «سجّل دخول عشان تلعب»: «بالعقل دي ستوري تنزل»)
-const BAD = /Couldn't load|could not be refreshed|تعذر (تحميل|تحديث|جلب|حساب)|مقدرناش|لم نتمكن|حدث خطأ|No news yet|لا توجد أخبار|سجل دخول عشان|سجل الدخول عشان تلعب/i;
+const BAD = /Couldn't load|could not be refreshed|تعذر (تحميل|تحديث|جلب|حساب)|مقدرناش|لم نتمكن|حدث خطأ|No news yet|لا توجد أخبار|سجل دخول عشان تلعب|سجل الدخول عشان تلعب/i;
 // Opens the page and checks what it shows against the checked facts (domCheck); answers the screenshot or null.
 async function shoot(url, domCheck, scroll = 0, act = null) {
   for (let t = 0; t < 3; t++) {
