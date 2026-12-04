@@ -26,7 +26,7 @@ const pageText = async () => pageTextCache = String(await page.evaluate(() => do
 // a login wall is never a Story either (owner, 2026-12-04: the game page showed «سجّل دخول عشان تلعب»: «بالعقل دي ستوري تنزل»)
 const BAD = /Couldn't load|could not be refreshed|تعذر (تحميل|تحديث|جلب|حساب)|مقدرناش|لم نتمكن|حدث خطأ|No news yet|لا توجد أخبار|سجل دخول عشان|سجل الدخول عشان تلعب/i;
 // Opens the page and checks what it shows against the checked facts (domCheck); answers the screenshot or null.
-async function shoot(url, domCheck, scroll = 0) {
+async function shoot(url, domCheck, scroll = 0, act = null) {
   for (let t = 0; t < 3; t++) {
     const res = await page.goto(url, { waitUntil: 'networkidle', timeout: 60000 }).catch(() => null);
     await page.waitForTimeout(6000);
@@ -38,7 +38,9 @@ async function shoot(url, domCheck, scroll = 0) {
       fs.mkdirSync('debug', { recursive: true }); await page.screenshot({ path: `debug/try${t}.png` }).catch(() => {});
       await page.waitForTimeout(20000); continue;
     }
-    if (domCheck && !domCheck(text)) { console.log('the page does not show the checked facts:', url); fs.mkdirSync('debug', { recursive: true }); await page.screenshot({ path: 'debug/mismatch.png' }).catch(() => {}); return null; }
+    let shown = text;
+    if (act) { await act().catch(() => {}); await page.waitForTimeout(5000); shown = await pageText(); }
+    if (domCheck && !domCheck(shown)) { console.log('the page does not show the checked facts:', url); fs.mkdirSync('debug', { recursive: true }); await page.screenshot({ path: 'debug/mismatch.png' }).catch(() => {}); return null; }
     // The TV channels block says «تعذر تحديد بلدك» to a runner abroad: left out of the shot.
     await page.evaluate(() => {
       for (const el of document.querySelectorAll('body *')) {
@@ -63,7 +65,13 @@ if (KIND === 'bigmatch') {
   if (v) {
     f = { title: 'ماتش القمة لايف الآن', sub: `${v.names[0]} ضد ${v.names[1]}` };
     for (const d of [cairoYmd(Date.parse(KICKOFF)), new Date(Date.parse(KICKOFF)).toISOString().slice(0, 10).replace(/-/g, '')]) {
-      url = ar(`/match/${LEAGUE}/${d}/${encodeURIComponent(MATCH)}`); shot = await shoot(url, scoreOn(v.goals)); if (shot) { checks = v.checks; break; }
+      // the events tab (owner, 2026-12-04: «هات مثلا الاحداث بدل نظرة عامة اللي مش جايبة معلومات»): every ESPN goal, its
+      // scorer and minute, must be on it, and the score in the header
+      const goalsOn = (text) => scoreOn(v.goals)(text) && v.scorers.length === v.goals[0] + v.goals[1]
+        && v.scorers.every((g) => g.name && text.includes(g.name) && text.includes(g.minute));
+      const events = () => page.evaluate(() => { const b = [...document.querySelectorAll('button, [role=tab], .tab, .match-tab')].find((x) => x.textContent.trim() === 'الأحداث'); if (b) b.click(); });
+      url = ar(`/match/${LEAGUE}/${d}/${encodeURIComponent(MATCH)}`); shot = await shoot(url, goalsOn, 0, events);
+      if (shot) { checks = [...v.checks, ...(v.scorers.length ? [`الأهداف (${v.scorers.map((g) => `${g.name} ${g.minute}`).join('، ')}): مطابقة لـ ESPN`] : ['مفيش أهداف لسه، زي ESPN'])]; break; }
     }
   }
 } else if (KIND === 'live') {

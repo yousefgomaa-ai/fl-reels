@@ -94,11 +94,15 @@ const nm = (t) => t?.nameAr || t?.name || '';
 export async function verifyLiveMatch(id, kickoff) {
   for (let t = 0; t < 3; t++) {
     const e = await ourEvent(id, kickoff);
-    if (!e || e.fixture?.status?.state !== 'in') { console.log('big match not on:', e?.fixture?.status); return null; }
+    // STORY_ALLOW_POST: a test run on a finished match (never set by the API)
+    const want = process.env.STORY_ALLOW_POST ? ['in', 'post'] : ['in'];
+    if (!e || !want.includes(e.fixture?.status?.state)) { console.log('big match not on:', e?.fixture?.status); return null; }
     const tw = await espnTwin(e);
     if (!tw) { console.log('big match not on ESPN'); return null; }
-    if (tw.ev.status?.type?.state === 'in' && Number(tw.h.score) === Number(e.goals.home) && Number(tw.a.score) === Number(e.goals.away))
+    if (want.includes(tw.ev.status?.type?.state) && Number(tw.h.score) === Number(e.goals.home) && Number(tw.a.score) === Number(e.goals.away))
       return { e, goals: [Number(e.goals.home), Number(e.goals.away)], names: [nm(e.teams.home), nm(e.teams.away)],
+        // ESPN's goals (scorer and minute), for the events tab the shot shows
+        scorers: (tw.ev.competitions?.[0]?.details || []).filter((d) => d.scoringPlay).map((d) => ({ name: d.athletesInvolved?.[0]?.displayName || '', minute: d.clock?.displayValue || '' })),
         checks: [`${e.teams.home.name} ${e.goals.home}-${e.goals.away} ${e.teams.away.name}: الماتش شغال والنتيجة مطابقة لـ ESPN وقت التصوير`] };
     console.log('live score differs:', e.goals, '| ESPN', tw.h.score, tw.a.score, tw.ev.status?.type?.state);
     await new Promise((r) => setTimeout(r, 60000));
