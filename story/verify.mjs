@@ -120,14 +120,19 @@ export async function verifyLivePage(now) {
     for (const d of days) for (const e of (await get(`${API}/matches?date=${d}`))?.events || []) if (e.fixture?.status?.state === 'in' && !live.some((x) => x.id === e.id)) live.push(e);
     const ours = live.filter((e) => CHECK_LEAGUES.includes(e.leagueSlug)), rest = live.length - ours.length;
     if (!ours.length) { console.log('no live match to check'); return null; }
-    let bad = null;
+    // a different score stops the shot; a match ESPN does not list under that league is named as not checked
+    let bad = null, ok = 0;
+    const missing = [];
     for (const e of ours) {
       const tw = await espnTwin(e);
-      if (!tw || Number(tw.h.score) !== Number(e.goals.home) || Number(tw.a.score) !== Number(e.goals.away)) { bad = e; break; }
+      if (!tw) { missing.push(`${e.teams.home.name} × ${e.teams.away.name}`); continue; }
+      if (Number(tw.h.score) !== Number(e.goals.home) || Number(tw.a.score) !== Number(e.goals.away)) { bad = [e, tw]; break; }
+      ok++;
     }
-    if (!bad) return { checks: [`${ours.length} ماتش لايف في الدوريات الكبيرة: النتايج مطابقة لـ ESPN وقت التصوير`],
-      unchecked: rest ? [`${rest} ماتش لايف تاني (دوريات مش على ESPN)`] : [] };
-    console.log('live score differs:', bad.teams.home.name, bad.teams.away.name);
+    if (!bad && ok) return { checks: [`${ok} ماتش لايف: النتايج مطابقة لـ ESPN وقت التصوير`],
+      unchecked: [...(missing.length ? [`مش لاقيه على ESPN: ${missing.join('، ')}`] : []), ...(rest ? [`${rest} ماتش لايف تاني (دوريات مش على ESPN)`] : [])] };
+    if (bad) console.log('live score differs:', bad[0].leagueSlug, bad[0].teams.home.name, bad[0].goals.home, '-', bad[0].goals.away, bad[0].teams.away.name, '| ESPN', bad[1].h.score, '-', bad[1].a.score, bad[1].ev.status?.type?.detail);
+    else console.log('no live match found on ESPN:', missing.join(', '));
     await new Promise((r) => setTimeout(r, 60000));
   }
   return null;
