@@ -9,8 +9,6 @@ const SITE = 'https://football-legend.com';
 // The kind comes from the server (owner, 2026-12-04: «ماتش قمة شغال او لايف ماتشات او كارت الواجهة او لعبة من الالعاب
 // ... فنتازي و قيم تشكيلة»), with the day's big match for the live kinds. Every fact the shot shows is checked first
 // (verify.mjs); what cannot be checked is listed for the owner, who approves the Story on Telegram.
-const GAMES = [['/games/guess-footballer', 'من هو اللاعب؟'], ['/games/career-path', 'مسار المسيرة'], ['/games/hidden-stars', 'النجم الخفي'], ['/games/penalty-shootout', 'ركلات الترجيح'],
-  ['/games/historic-score', 'خمّن النتيجة التاريخية'], ['/games/higher-lower', 'أعلى ولا أقل؟'], ['/games/daily-quiz', 'المسابقة اليومية'], ['/games/football-grid', 'شبكة الكورة']];
 const KIND = process.env.STORY_KIND || 'game', MATCH = process.env.STORY_MATCH || '', LEAGUE = process.env.STORY_LEAGUE || '', KICKOFF = process.env.STORY_KICKOFF || '';
 const now = Date.now(), day = process.env.STORY_DAY || new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date(now));
 const dayN = Math.floor(Date.parse(day + 'T00:00:00Z') / 86400000);
@@ -25,9 +23,10 @@ let pageTextCache = '';
 const pageText = async () => pageTextCache = String(await page.evaluate(() => document.body.innerText).catch(() => '')).replace(/[\u064B-\u0652]/g, '');
 // A page that failed to load its data is never posted.
 // (not «تعذر تحديد بلدك»: the runner is abroad, the TV channels tab says so)
-const BAD = /Couldn't load|could not be refreshed|تعذر (تحميل|تحديث|جلب)|مقدرناش|لم نتمكن|حدث خطأ|No news yet|لا توجد أخبار/i;
+// a login wall is never a Story either (owner, 2026-12-04: the game page showed «سجّل دخول عشان تلعب»: «بالعقل دي ستوري تنزل»)
+const BAD = /Couldn't load|could not be refreshed|تعذر (تحميل|تحديث|جلب|حساب)|مقدرناش|لم نتمكن|حدث خطأ|No news yet|لا توجد أخبار|سجل دخول عشان|سجل الدخول عشان تلعب/i;
 // Opens the page and checks what it shows against the checked facts (domCheck); answers the screenshot or null.
-async function shoot(url, domCheck) {
+async function shoot(url, domCheck, scroll = 0) {
   for (let t = 0; t < 3; t++) {
     const res = await page.goto(url, { waitUntil: 'networkidle', timeout: 60000 }).catch(() => null);
     await page.waitForTimeout(6000);
@@ -50,7 +49,8 @@ async function shoot(url, domCheck) {
       // the floating buttons (my team, chat, games) sat over the table's numbers
       for (const el of document.querySelectorAll('#myteam-fab, #chat-fab, #games-fab, .tour-offer')) el.style.display = 'none';
     }).catch(() => {});
-    await page.waitForTimeout(500);
+    if (scroll) await page.evaluate((y) => window.scrollBy(0, y), scroll).catch(() => {});
+    await page.waitForTimeout(scroll ? 1500 : 500);
     return page.screenshot({ type: 'png' });
   }
   return null;
@@ -89,9 +89,9 @@ if (KIND === 'bigmatch') {
   f = { title: 'قيّم تشكيلتك في الفانتازي', sub: 'درجة لتشكيلتك من 100 والكابتن الأنسب' }; url = ar('/fantasy/analyze'); shot = await shoot(url, null);
   if (shot) checks = ['صفحة أداة: من غير نتايج أو أرقام'];
 } else {
-  const [path, name] = GAMES[dayN % GAMES.length];
-  f = { title: `لعبة اليوم: ${name}`, sub: 'لعبة كرة جديدة كل يوم ونقاطك تتجمع' }; url = ar(path); shot = await shoot(url, null);
-  if (shot) checks = ['صفحة لعبة: من غير نتايج أو أرقام'];
+  // the games page itself, scrolled to its game cards: a game opened alone asks a visitor to log in first
+  f = { title: 'الألعاب اليومية', sub: 'العب كل يوم واجمع النقاط في قائمة المتصدرين' }; url = ar('/games'); shot = await shoot(url, null, 330);
+  if (shot) checks = ['صفحة ألعاب: من غير نتايج أو أرقام'];
 }
 if (!shot) { console.error('::error::the shot or its check failed:', KIND); process.exit(1); }
 await browser.close();
