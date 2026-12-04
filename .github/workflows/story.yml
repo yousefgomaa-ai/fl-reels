@@ -1,0 +1,40 @@
+# The site's daily Story (owner, 2026-12-04: «عايز صور حيه من داخل الموقع»): a real phone screenshot of one of
+# football-legend.com's pages a day, framed by story/shot.mjs, committed to stories/; the API posts it from 2pm Cairo
+# to the Arabic Facebook page and Instagram. No secret is used.
+name: Site story
+on:
+  schedule:
+    - cron: '17 10 * * *'   # 12:17pm Cairo (UTC+2)
+  workflow_dispatch:
+    inputs:
+      index: { description: 'feature number (empty = today in turn)', default: '' }
+permissions:
+  contents: write
+concurrency: { group: site-story, cancel-in-progress: false }
+jobs:
+  shot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: |
+          npm i --no-save --no-audit --no-fund playwright@1.48.2
+          c=$(command -v google-chrome || command -v google-chrome-stable || true)
+          if [ -n "$c" ]; then echo "PW_CHROME=$c" >> "$GITHUB_ENV"; else timeout 300 npx playwright install --with-deps chromium; fi
+      - env:
+          STORY_INDEX: ${{ inputs.index }}
+        run: |
+          if [ -z "$STORY_INDEX" ]; then unset STORY_INDEX; fi
+          node story/shot.mjs
+      - run: |
+          # keep two weeks of stories (by the day in the name: a checkout gives every file today's time)
+          old=$(date -u -d '14 days ago' +%F)
+          for f in stories/20*.jpg; do d=$(basename "$f" .jpg); if [[ "$d" < "$old" ]]; then git rm -q "$f"; fi; done
+          git config user.name "fl-reels bot"; git config user.email "actions@users.noreply.github.com"
+          git add stories
+          git diff --cached --quiet && exit 0
+          git commit -m "Site story $(TZ=Africa/Cairo date +%F)"
+          for i in 1 2 3 4; do git pull --rebase -q origin main && git push -q origin HEAD:main && exit 0; sleep $((i*5)); done
+          exit 1
