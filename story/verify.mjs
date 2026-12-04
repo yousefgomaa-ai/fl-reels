@@ -102,7 +102,8 @@ export async function verifyLiveMatch(id, kickoff) {
     if (want.includes(tw.ev.status?.type?.state) && Number(tw.h.score) === Number(e.goals.home) && Number(tw.a.score) === Number(e.goals.away))
       return { e, goals: [Number(e.goals.home), Number(e.goals.away)], names: [nm(e.teams.home), nm(e.teams.away)],
         // ESPN's goals (scorer and minute), for the events tab the shot shows
-        scorers: (tw.ev.competitions?.[0]?.details || []).filter((d) => d.scoringPlay).map((d) => ({ name: d.athletesInvolved?.[0]?.displayName || '', minute: d.clock?.displayValue || '' })),
+        clock: tw.ev.status?.type?.state === 'post' ? 'انتهت' : (tw.ev.status?.displayClock || ''),
+        scorers: (tw.ev.competitions?.[0]?.details || []).filter((d) => d.scoringPlay).map((d) => ({ name: d.athletesInvolved?.[0]?.displayName || '', minute: d.clock?.displayValue || '', away: String(d.team?.id || '') === String(tw.a.team?.id || '') })),
         checks: [`${e.teams.home.name} ${e.goals.home}-${e.goals.away} ${e.teams.away.name}: الماتش شغال والنتيجة مطابقة لـ ESPN وقت التصوير`] };
     console.log('live score differs:', e.goals, '| ESPN', tw.h.score, tw.a.score, tw.ev.status?.type?.state);
     await new Promise((r) => setTimeout(r, 60000));
@@ -127,14 +128,15 @@ export async function verifyLivePage(now) {
     if (!ours.length) { console.log('no live match to check'); return null; }
     // a different score stops the shot; a match ESPN does not list under that league is named as not checked
     let bad = null, ok = 0;
+    const good = [];
     const missing = [];
     for (const e of ours) {
       const tw = await espnTwin(e);
       if (!tw) { missing.push(`${e.teams.home.name} × ${e.teams.away.name}`); continue; }
       if (Number(tw.h.score) !== Number(e.goals.home) || Number(tw.a.score) !== Number(e.goals.away)) { bad = [e, tw]; break; }
-      ok++;
+      ok++; good.push({ e, clock: tw.ev.status?.displayClock || '' });
     }
-    if (!bad && ok) return { checks: [`${ok} ماتش لايف: النتايج مطابقة لـ ESPN وقت التصوير`],
+    if (!bad && ok) return { matches: good, checks: [`${ok} ماتش لايف: النتايج مطابقة لـ ESPN وقت التصوير`],
       unchecked: [...(missing.length ? [`مش لاقيه على ESPN: ${missing.join('، ')}`] : []), ...(rest ? [`${rest} ماتش لايف تاني (دوريات مش على ESPN)`] : [])] };
     if (bad) console.log('live score differs:', bad[0].leagueSlug, bad[0].teams.home.name, bad[0].goals.home, '-', bad[0].goals.away, bad[0].teams.away.name, '| ESPN', bad[1].h.score, '-', bad[1].a.score, bad[1].ev.status?.type?.detail);
     else console.log('no live match found on ESPN:', missing.join(', '));
