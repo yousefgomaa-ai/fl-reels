@@ -4,7 +4,8 @@
 const API = 'https://api.football-legend.com';
 const ESPN = 'https://site.api.espn.com/apis';
 // Leagues ESPN carries under the same slug as ours.
-export const CHECK_LEAGUES = ['uefa.champions', 'eng.1', 'esp.1', 'ita.1', 'ger.1', 'fra.1', 'uefa.europa', 'ksa.1', 'por.1', 'ned.1', 'tur.1'];
+export const CHECK_LEAGUES = ['uefa.champions', 'eng.1', 'esp.1', 'ita.1', 'ger.1', 'fra.1', 'uefa.europa', 'uefa.europa.conf', 'ksa.1', 'por.1', 'ned.1', 'tur.1',
+  'eng.2', 'eng.3', 'esp.2', 'ita.2', 'ger.2', 'fra.2', 'sco.1', 'bel.1', 'usa.1', 'mex.1', 'bra.1', 'arg.1', 'eng.fa', 'eng.league_cup', 'esp.copa_del_rey', 'ita.coppa_italia', 'ger.dfb_pokal', 'fra.coupe_de_france'];
 async function get(u) {
   for (let i = 0; i < 3; i++) {
     try { const r = await fetch(u, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(30000) }); if (r.ok) return await r.json(); } catch (e) { /* again */ }
