@@ -432,9 +432,6 @@ def panel(i, u, t):
     if i == 6:
         text(im, W / 2, 760, "HE NEVER FELL.", 72, a=smooth(prog(u, 0.2, 0.5)))
         text(im, W / 2, 850, "SO HE NEVER LEARNED TO GET UP.", 46, col=(240, 110, 100), a=smooth(prog(u, 0.9, 1.2)))
-    if i == 7:
-        text(im, W / 2, 760, "HE FELL 38 TIMES.", 72, a=smooth(prog(u, 1.4, 1.7)))
-        text(im, W / 2, 850, "SO NOTHING STOPS HIM.", 56, col=GOLD, a=smooth(prog(u, 2.0, 2.3)))
     return im
 
 
