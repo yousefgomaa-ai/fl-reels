@@ -49,6 +49,8 @@ async function shoot(url, domCheck) {
         let box = el; while (box.parentElement && !/قنوات البث/.test(box.parentElement.textContent || '')) box = box.parentElement;
         (box.parentElement && box.parentElement !== document.body ? box.parentElement : box).style.display = 'none';
       }
+      // the floating buttons (my team, chat, games) sat over the table's numbers
+      for (const el of document.querySelectorAll('#myteam-fab, #chat-fab, #games-fab, .tour-offer')) el.style.display = 'none';
     }).catch(() => {});
     await page.waitForTimeout(500);
     return page.screenshot({ type: 'png' });
