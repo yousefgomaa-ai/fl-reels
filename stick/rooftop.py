@@ -122,8 +122,12 @@ def billboards(st, cam, t, score="0 - 0", who="EGO"):
     """two LED screens on towers behind the ring"""
     d = ImageDraw.Draw(st)
     for k, (x, z, txt) in enumerate(((-900, 2200, who), (1100, 2600, score))):
+        if cam.depth((x, 700, z)) < 200:        # behind the camera during an orbit
+            continue
         sx, sy = cam.pt((x, 700, z))
         sz = cam.scale_at((x, 700, z))
+        if sz < 0.05:
+            continue
         w, h = 520 * sz, 260 * sz
         if sx + w < -50 or sx - w > W + 50:
             continue
