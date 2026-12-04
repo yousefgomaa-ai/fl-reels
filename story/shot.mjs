@@ -41,7 +41,12 @@ for (let t = 0; t < 3 && !shot; t++) {
   await page.goto(url, { waitUntil: 'networkidle', timeout: 60000 }).catch(() => {});
   await page.waitForTimeout(6000);
   const text = String(await page.evaluate(() => document.body.innerText).catch(() => '')).replace(/[\u064B-\u0652]/g, '');
-  if (BAD.test(text) && !process.env.STORY_LOOSE) { console.log('page not ready:', (text.match(BAD) || [])[0]); await page.waitForTimeout(20000); continue; }
+  if (BAD.test(text) && !process.env.STORY_LOOSE) {
+    const at = text.search(BAD);
+    console.log('page not ready:', url, '|', text.slice(Math.max(0, at - 60), at + 120).replace(/\s+/g, ' '));
+    fs.mkdirSync('debug', { recursive: true }); await page.screenshot({ path: `debug/try${t}.png` }).catch(() => {});
+    await page.waitForTimeout(20000); continue;
+  }
   shot = await page.screenshot({ type: 'png' });
 }
 if (!shot) { console.error('::error::the page did not load its data'); process.exit(1); }
