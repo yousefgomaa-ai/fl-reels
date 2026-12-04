@@ -188,10 +188,27 @@ def bridge(d, p, t, X, z):
     return xe
 
 
-def pile(d, X, z, n_left):
+STACK0 = 6          # planks she holds at the start (he takes them one by one)
+
+
+def pile(d, X, z, n_left, x=-140):
+    """low stacks, 6 planks high, side by side going left (the last stack shrinks first)"""
     for k in range(n_left):
-        y = FLOOR - 2 - k * 7 * z
-        rrect(d, (X(-140) - 50 * z, y - 7 * z, X(-140) + 50 * z, y), 2, (172, 126, 76, 255))
+        col, row = divmod(k, 6)
+        cx = X(x - col * 112)
+        y = FLOOR - 2 - row * 9 * z
+        rrect(d, (cx - 50 * z, y - 9 * z, cx + 50 * z, y), 2, (172, 126, 76, 255))
+        line(d, [(cx - 48 * z, y - 2), (cx + 48 * z, y - 2)], (130, 90, 52, 255), 1)
+
+
+def stack_left(p, t):
+    """planks still in her arms (taken one per plank laid until T_MONT)"""
+    return max(0, STACK0 + 2 - int(planks(p, min(t, T_MONT))))
+
+
+def pile_left(p, t):
+    n = int(planks(p, t))
+    return max(0, NP - max(n, 8))
 
 
 def house(st, X, z, glow):
@@ -268,10 +285,13 @@ def person(st, pts, sc, kind, expr, t, f=1):
         line(d, [(hx - 36 * z, hy - 10 * z), (hx + 36 * z, hy - 10 * z)], (200, 150, 20, 255), 5 * z)
 
 
-def held_plank(d, pts, z, f):
+def held_plank(d, pts, z, f, n=1):
     a, b = pts["hl"], pts["hr"]
     mx, my = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
-    rrect(d, (mx - 70 * z, my - 10 * z, mx + 70 * z, my + 2 * z), 2, (186, 140, 86, 255))
+    for k in range(n):
+        y = my - k * 9 * z
+        rrect(d, (mx - 50 * z, y - 8 * z, mx + 50 * z, y), 2, (186, 140, 86, 255))
+        line(d, [(mx - 48 * z, y - 1), (mx + 48 * z, y - 1)], (130, 90, 52, 255), 1)
 
 
 # ---------------------------------------------------------------- one panel
@@ -289,7 +309,9 @@ def panel(p, t):
         lit = smooth(clamp((t - T_DONE[p] - 1.0) / 1.0))
     house(st, X, z, lit if p == "B" else lit * 0.55)
     d = ImageDraw.Draw(st)
-    pile(d, X, z, 8)
+    pile(d, X, z, pile_left(p, t))
+    if p == "T" and t >= T_ANS:          # she dropped what was left in her arms at the edge
+        pile(d, X, z, stack_left(p, t), x=-20)
     xe = bridge(d, p, t, X, z)
     people = []         # (pose, kind, expr, facing, holds plank)
     hands = []          # the builder holding the next plank
@@ -311,11 +333,21 @@ def panel(p, t):
         people.append((fall_pose(t, X, xe, z, sc), "man", ("shocked" if t < FALL[2] - 1.5 else "determined"), 1, False))
     elif t < done:
         n = planks(p, t)
-        ph = n - int(n)                     # one squat per plank: down with it, set it at the slot, up
-        lp = lay_pose(X(int(n) * PWD - 44), ph, sc)
-        people.append((lp, "man", "determined", 1, False))
-        if ph < 0.52:                       # the plank is in his hands until it touches the deck
-            hands.append(lp)
+        ph = n - int(n)
+        slot = int(n) * PWD - 44
+        alone = p == "T" and t >= T_MONT and stack_left(p, t) == 0
+        if alone and ph < 0.35:             # back from the pile with the next plank
+            hx = lerp(slot - 420, slot, ph / 0.35)
+            people.append((carry_pose(X(hx), t * 2, sc, 1, 1.4), "man", "tired", 1, 1))
+        elif alone and ph > 0.8:            # off to the pile for another
+            hx = lerp(slot, slot - 420, (ph - 0.8) / 0.2)
+            people.append((walk_pose(X(hx), t * 2, sc, -1), "man", "tired", -1, False))
+        else:
+            q = clamp((ph - 0.35) / 0.45) if alone else ph
+            lp = lay_pose(X(slot), q, sc)       # one squat per plank: down with it, set it at the slot, up
+            people.append((lp, "man", "determined", 1, False))
+            if q < 0.52:                        # the plank is in his hands until it touches the deck
+                hands.append(lp)
     else:
         v = t - done
         hx = min(xe + 60 + 200 * v, GAP + 160)
@@ -327,17 +359,19 @@ def panel(p, t):
             people.append((idle_pose(X(GAP + 160), v, sc, -1, SAD, 1.0 + (v * 0.6) % 3), "man", "sad", -1, False))
     # her
     if p == "B" or t < T_ANS:
+        sl = stack_left(p, t)
         if t < T_ASK:
-            people.append((carry_pose(X(xe - 170), 0, sc, 1, 0) if False else idle_pose(X(xe - 170), t, sc), "her", "happy", 1, True))
+            people.append((carry_pose(X(xe - 150), 0, sc, 1, 0.0), "her", "happy", 1, sl))
         elif t < T_MONT:
             ex = "shocked" if t < T_ANS else ("determined" if p == "B" else "nervous")
-            people.append((idle_pose(X(xe - 170), t, sc, -1 if t < T_CAR_OUT else 1), "her", ex, -1 if t < T_CAR_OUT else 1, p == "B" and t > T_ANS))
+            f_ = -1 if t < T_CAR_OUT else 1
+            people.append((carry_pose(X(xe - 150), 0, sc, f_, 0.0), "her", ex, f_, sl))
         elif t < done:            # she carries planks to him
             per = 1.0
             v = (t - T_MONT) % per / per
             if v < 0.5:
                 hx = lerp(xe - 330, xe - 110, v / 0.5)
-                people.append((carry_pose(X(hx), t, sc, 1, 1.6), "her", "determined", 1, True))
+                people.append((carry_pose(X(hx), t, sc, 1, 1.6), "her", "determined", 1, 1))
             else:
                 hx = lerp(xe - 110, xe - 330, (v - 0.5) / 0.5)
                 people.append((walk_pose(X(hx), t * 1.6, sc, -1), "her", "happy", -1, False))
@@ -366,7 +400,7 @@ def panel(p, t):
     for pts, kind, ex, f, plank in people:
         person(st, pts, sc, kind, ex, t, f)
         if plank:
-            held_plank(ImageDraw.Draw(st), pts, z, f)
+            held_plank(ImageDraw.Draw(st), pts, z, f, int(plank))
     for pts in hands:
         a, b = pts["hl"], pts["hr"]
         hx_ = max(a[0], b[0])
