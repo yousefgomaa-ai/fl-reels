@@ -28,6 +28,9 @@ jobs:
         run: |
           if [ -z "$STORY_INDEX" ]; then unset STORY_INDEX; fi
           node story/shot.mjs
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: debug, path: debug/, retention-days: 3 }
       - run: |
           # keep two weeks of stories (by the day in the name: a checkout gives every file today's time)
           old=$(date -u -d '14 days ago' +%F)
