@@ -36,11 +36,12 @@ GAP = NP * PWD                    # the chasm
 DUR = 27.0
 NF = int(round(DUR * FPS))
 T_CAR_IN, T_ASK, T_ANS, T_CAR_OUT, T_MONT = 3.6, 4.6, 6.3, 8.0, 9.0
-T_DONE = {"B": 17.0, "T": 22.8}
+T_DONE = {"B": 17.0, "T": 23.0}
 T_WIDE = 24.4
 HANG = "001/01_09"
-T_FALL = 13.2                       # top: alone, he slips off the unfinished end
-FALL = (T_FALL, T_FALL + 0.45, T_FALL + 3.2, T_FALL + 4.1)     # slip, hang from, pull up from, back on the deck
+T_FALL = 12.6                       # top: alone, with a heavy stack on his shoulder, he slips off the unfinished end
+FALL = (T_FALL, T_FALL + 0.5, T_FALL + 4.6, T_FALL + 6.0)     # slip, hang (one hand, the stack pushed up), climb, back to work
+T_RAIN = (T_FALL + 0.3, T_FALL + 6.6)
 PAUSE = FALL[3] - FALL[0]
 MAN, HER, RICH = (196, 150, 96), (214, 44, 60), (28, 28, 34)
 SKY = {"T": ((26, 8, 12), (8, 6, 10), (220, 50, 50)), "B": ((30, 22, 8), (10, 8, 6), (255, 200, 110))}
@@ -100,7 +101,7 @@ def carry_pose(x, u, sc, f=1, speed=1.0):
 
 
 def fall_pose(t, X, xe, z, sc):
-    """slips off the end, catches the last plank, hangs (CMU 01_09), pulls himself back up"""
+    """slips off the end, catches the deck edge, hangs there in the rain (CMU 01_09), climbs back up and kneels to work"""
     from track import TRIP
     edge = (X(xe), FLOOR)
     if t < FALL[1]:
@@ -108,21 +109,38 @@ def fall_pose(t, X, xe, z, sc):
         p = clip(TRIP).pts(lerp(0.62, 1.05, u), x0=0, floor=FLOOR, scale=sc, x_lock=X(xe - 30 + 40 * u))
         return {j: (x, y + 120 * z * u * u) for j, (x, y) in p.items()}
     if t < FALL[2]:
-        ct = 9.7 + (t - FALL[1]) * 0.8 % 1.8
+        ct = 9.7 + ((t - FALL[1]) * 0.6) % 1.8
         hp = clip(HANG).pts(ct, x0=0, floor=FLOOR, scale=sc, x_lock=0)
+        shake = 3 * z * math.sin(t * 31)
     else:
         u = (t - FALL[2]) / (FALL[3] - FALL[2])
-        hp = clip(HANG).pts(lerp(8.4, 7.4, u), x0=0, floor=FLOOR, scale=sc, x_lock=0)
+        hp = clip(HANG).pts(lerp(8.4, 7.4, min(1, u * 1.5)), x0=0, floor=FLOOR, scale=sc, x_lock=0)
+        shake = 0
     hx = (hp["hl"][0] + hp["hr"][0]) / 2
     hy = min(hp["hl"][1], hp["hr"][1])
-    dx, dy = edge[0] - hx, edge[1] - hy
-    if t >= FALL[2]:
-        dy -= 150 * z * smooth(clamp((t - FALL[2]) / (FALL[3] - FALL[2])))
+    dx, dy = edge[0] - hx + shake, edge[1] - hy
     out = {j: (x + dx, y + dy) for j, (x, y) in hp.items()}
     if t < FALL[2]:
         for s_ in ("hl", "hr"):
             out[s_] = (edge[0] + (-6 if s_ == "hl" else 6) * z, edge[1] + 4 * z)
-    return out
+        return out
+    # climbing: the body rises over the edge, then he kneels on the deck (the laying crouch)
+    u = (t - FALL[2]) / (FALL[3] - FALL[2])
+    up = 190 * z * smooth(clamp(u / 0.6))
+    out = {j: (x, y - up) for j, (x, y) in out.items()}
+    k = smooth(clamp((u - 0.55) / 0.45))
+    crouch = lay_pose(X(xe - 44), 0.5, sc)
+    return blend(out, crouch, k)
+
+
+def rain(im, t, a):
+    if a <= 0:
+        return
+    d = ImageDraw.Draw(im)
+    rng = np.random.default_rng(int(t * 30))
+    for _ in range(160):
+        x, y = rng.uniform(-40, W), rng.uniform(0, PANEL)
+        d.line([(x, y), (x + 7, y + 34)], fill=(200, 200, 220, int(110 * a)), width=2)
 
 
 def walk_pose(x, u, sc, f=1):
@@ -330,15 +348,19 @@ def panel(p, t):
             people.append((idle_pose(X(-300), t, sc, 1), "rich", "smug", 1, False))
     # the builder
     if p == "T" and FALL[0] <= t < FALL[3]:
-        people.append((fall_pose(t, X, xe, z, sc), "man", ("shocked" if t < FALL[2] - 1.5 else "determined"), 1, False))
+        people.append((fall_pose(t, X, xe, z, sc), "man", ("shocked" if t < FALL[1] + 1.2 else ("cry" if t < FALL[2] else "determined")), 1, False))
+        sp_ = FALL[1] + 0.15                 # the stack he carried: pushed up onto the deck, slides back in place
+        if t >= sp_:
+            pile(d, X, z, 5, x=xe - 70)
     elif t < done:
         n = planks(p, t)
         ph = n - int(n)
         slot = int(n) * PWD - 44
         alone = p == "T" and t >= T_MONT and stack_left(p, t) == 0
-        if alone and ph < 0.35:             # back from the pile with the next plank
+        if alone and ph < 0.35:             # back from the pile with the next plank (a heavy load before the slip)
             hx = lerp(slot - 420, slot, ph / 0.35)
-            people.append((carry_pose(X(hx), t * 2, sc, 1, 1.4), "man", "tired", 1, 1))
+            load = 5 if T_FALL - 1.2 < t < T_FALL else 1
+            people.append((carry_pose(X(hx), t * 2, sc, 1, 1.4 if load == 1 else 0.8), "man", "tired", 1, load))
         elif alone and ph > 0.8:            # off to the pile for another
             hx = lerp(slot, slot - 420, (ph - 0.8) / 0.2)
             people.append((walk_pose(X(hx), t * 2, sc, -1), "man", "tired", -1, False))
@@ -409,8 +431,10 @@ def panel(p, t):
               (186, 140, 86, 255))
     im = st.resize((W, PANEL), Image.LANCZOS)
     dd = ImageDraw.Draw(im)
+    if p == "T":
+        rain(im, t, smooth(clamp((t - T_RAIN[0]) / 0.5)) * (1 - smooth(clamp((t - T_RAIN[1]) / 0.6))))
     # time-lapse flicker in the montage
-    if T_MONT <= t < done and int(t * 12) % 2 == 0:
+    if T_MONT <= t < done and int(t * 12) % 2 == 0 and not (p == "T" and FALL[0] - 0.3 <= t < FALL[3]):
         im.alpha_composite(Image.new("RGBA", im.size, (255, 255, 255, 10)))
     # HUD
     col = (230, 70, 70) if p == "T" else GOLD
