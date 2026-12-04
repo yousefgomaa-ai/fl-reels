@@ -29,7 +29,7 @@ from failfast import whip  # noqa
 from orbit3d import pose3, blend3, shift3, to_floor, PCam  # noqa
 
 FPS, SR = 30, 44100
-SPEED = 1.1
+SPEED = 1.0
 WALK, SWEEP, RUN, TRIP, DIVE, GETUP, SAD, IDLE = ("007/07_01", "013/13_23", T.RUN, T.TRIP, T.DIVE, T.GETUP, "079/79_71",
                                                  "079/79_73")
 DADC, KIDP, KIDT = (70, 78, 96), (70, 130, 210), (230, 130, 50)
@@ -255,8 +255,35 @@ def person(st, cam, p, col, expr, dad=False):
     return sp, sc
 
 
+PH = [(0, 1, 3.8), (2, 3, 4.4), (4, 5, 3.6)]     # split screen: (top scene, bottom scene, length)
+P0 = [sum(p[2] for p in PH[:j]) for j in range(len(PH))]
+DUR = sum(p[2] for p in PH)
+NF = int(round(DUR / SPEED * FPS))
+PANEL = 952
+CROP = 700
+
+
+def phase(t):
+    j = max(k for k in range(len(PH)) if P0[k] <= t) if t < DUR else len(PH) - 1
+    return j, t - P0[j]
+
+
 def frame_story(t):
-    i, u = chap(t)
+    j, u = phase(t)
+    top = panel(PH[j][0], u, t)
+    bot = panel(PH[j][1], u, t)
+    im = Image.new("RGBA", (W, H), (0, 0, 0, 255))
+    im.paste(top, (0, 0))
+    im.paste(bot, (0, H - PANEL))
+    dd = ImageDraw.Draw(im)
+    dd.rectangle((0, PANEL, W, H - PANEL), fill=(236, 230, 214, 255))
+    for k in range(1, len(PH)):
+        if abs(t - P0[k]) < 0.1:
+            im = whip(im, 1 - abs(t - P0[k]) / 0.1)
+    return np.asarray(im.convert("RGB"))
+
+
+def panel(i, u, t):
     who, age, k, dur = SC[i]
     dp, kp, ke, de, falls, swept, trip_x = scene(i, u)
     cx = (dp["hip"][0] + kp["hip"][0]) / 2 + 30
@@ -265,7 +292,7 @@ def frame_story(t):
     if i == 4:
         cx = kp["hip"][0] - 60
     yaw = 0.22 + 0.05 * math.sin(t * 0.5)
-    cam = PCam((cx, 80, 0.0), yaw, 0.3, 820, 1500, W, H, 0.62)
+    cam = PCam((cx, 80, 0.0), yaw, 0.3, 1050, 1500, W, H, 0.62)
     st = Image.new("RGBA", (W * K, H * K), (0, 0, 0, 255))
     ground(st, cam, t)
     items = []
@@ -294,8 +321,8 @@ def frame_story(t):
             draw_rock(d, cam, *data)
         elif kind == "sign":       # a roadside board facing the camera
             bx, by = cam.pt((SIGN + 30, 0, 220))
-            tx, ty = cam.pt((SIGN + 30, 240, 220))
-            sz = cam.scale_at((SIGN + 30, 240, 220))
+            tx, ty = cam.pt((SIGN + 30, 175, 220))
+            sz = cam.scale_at((SIGN + 30, 175, 220))
             line(d, [(bx, by), (tx, ty)], (120, 100, 80, 255), 8 * sz)
             rrect(d, (tx - 62 * sz, ty - 56 * sz, tx + 62 * sz, ty + 44 * sz), 8, (236, 230, 214, 255))
             PW.spaced(d, tx * K, (ty - 48 * sz) * K, "18", font("InterDisplay-Bold.otf", int(72 * sz * K)), (40, 40, 50, 255), 2 * K)
@@ -318,30 +345,25 @@ def frame_story(t):
                     px, py = cam.pt((trip_x - 20 + 60 * math.cos(a) * (1 + 3 * v), 10 + 40 * v, Z0 - 20 + 40 * math.sin(a) * (1 + 3 * v)))
                     r = 14 * cam.scale_at((trip_x, 0, Z0)) * (1 + 2 * v)
                     ell(d, px, py, r, r * 0.6, (150, 130, 110, int(160 * (1 - v / 0.6))))
-    im = st.resize((W, H), Image.LANCZOS)
+    im = st.resize((W, H), Image.LANCZOS).crop((0, CROP, W, CROP + PANEL))
     dd = ImageDraw.Draw(im)
     # HUD: which dad + this boy's FALLS
     col = KIDP if who == "P" else KIDT
-    dd.rounded_rectangle((30, 40, W - 30, 160), 20, fill=(8, 12, 26, 255))
-    dd.rounded_rectangle((46, 60, 64, 140), 6, fill=col + (255,))
-    PW.spaced(dd, 410, 52, "DAD 1" if who == "P" else "DAD 2", font("Inter-SemiBold.otf", 28), (200, 206, 224, 255), 5)
-    PW.spaced(dd, 410, 88, "CLEARS EVERY ROCK" if who == "P" else "LETS HIM FALL", font("InterDisplay-Bold.otf", 46),
+    dd.rounded_rectangle((24, 20, W - 24, 122), 18, fill=(8, 12, 26, 235))
+    dd.rounded_rectangle((40, 36, 56, 106), 6, fill=col + (255,))
+    PW.spaced(dd, 400, 28, ("DAD 1" if who == "P" else "DAD 2") + ("   " + age if age else ""), font("Inter-SemiBold.otf", 26),
+              (200, 206, 224, 255), 5)
+    PW.spaced(dd, 400, 60, "CLEARS EVERY ROCK" if who == "P" else "LETS HIM FALL", font("InterDisplay-Bold.otf", 44),
               (246, 246, 250, 255), 2)
-    PW.spaced(dd, 880, 52, "FALLS", font("Inter-SemiBold.otf", 26), (200, 206, 224, 255), 5)
-    PW.spaced(dd, 880, 80, str(falls), font("InterDisplay-Bold.otf", 70), ((240, 90, 80) if (who == "P" and falls) else GOLD) + (255,), 2)
-    if age:
-        PW.spaced(dd, W / 2, 200, age, font("InterDisplay-Bold.otf", 80), (246, 246, 250, 255), 6)
+    PW.spaced(dd, 890, 28, "FALLS", font("Inter-SemiBold.otf", 24), (200, 206, 224, 255), 5)
+    PW.spaced(dd, 890, 52, str(falls), font("InterDisplay-Bold.otf", 64), ((240, 90, 80) if (who == "P" and falls) else GOLD) + (255,), 2)
     if i == 4:
-        text(im, W / 2, 360, "HE NEVER FELL.", 84, a=smooth(prog(u, 0.2, 0.5)))
-        text(im, W / 2, 470, "SO HE NEVER LEARNED", 64, a=smooth(prog(u, 0.9, 1.2)))
-        text(im, W / 2, 550, "TO GET UP.", 64, col=(240, 90, 80), a=smooth(prog(u, 0.9, 1.2)))
+        text(im, W / 2, 760, "HE NEVER FELL.", 72, a=smooth(prog(u, 0.2, 0.5)))
+        text(im, W / 2, 850, "SO HE NEVER LEARNED TO GET UP.", 46, col=(240, 110, 100), a=smooth(prog(u, 0.9, 1.2)))
     if i == 5:
-        text(im, W / 2, 360, "HE FELL 38 TIMES.", 80, a=smooth(prog(u, 0.2, 0.5)))
-        text(im, W / 2, 470, "SO NOTHING STOPS HIM.", 72, col=GOLD, a=smooth(prog(u, 0.9, 1.2)))
-    for j in range(1, len(SC)):
-        if abs(t - C0[j]) < 0.1:
-            im = whip(im, 1 - abs(t - C0[j]) / 0.1)
-    return np.asarray(im.convert("RGB"))
+        text(im, W / 2, 760, "HE FELL 38 TIMES.", 72, a=smooth(prog(u, 1.4, 1.7)))
+        text(im, W / 2, 850, "SO NOTHING STOPS HIM.", 56, col=GOLD, a=smooth(prog(u, 2.0, 2.3)))
+    return im
 
 
 def render(i):
@@ -355,19 +377,17 @@ def audio():
     vd = DUR / SPEED
     n = int(vd * SR)
     out = np.zeros((n, 2))
-    payoff = C0[4] / SPEED
-    put(out, track(MUSIC, HIT - payoff, vd), 0.0, 1.2, fin=0.3, fout=1.2)
-    for i in (0, 2):             # sweep swishes
-        for k in range(int(SC[i][3] / 0.7)):
+    put(out, track(MUSIC, HIT - P0[2] / SPEED, vd), 0.0, 1.2, fin=0.3, fout=1.2)
+    for j in (0, 1):             # sweep swishes (top panel)
+        for k in range(int(PH[j][2] / 0.7)):
             mix_in(out, noise(0.3, 4 + k, lo=800, hi=5000)[:int(0.3 * SR)] * env(int(0.3 * SR), 0.08, 0.15),
-                   (C0[i] + 0.3 + k * 0.7) / SPEED, 0.05, 0.0)
+                   (P0[j] + 0.3 + k * 0.7) / SPEED, 0.05, 0.0)
     stop = (SIGN - 140) / VW
-    thuds = [C0[1] + 0.9 + 0.55, C0[2] + stop + 1.55, C0[3] + stop + 1.55]
-    for th in thuds:
+    for th in (P0[0] + 0.9 + 0.55, P0[1] + stop + 1.55):
         mix_in(out, tone(60, 0.4, (1, 0.5), a=0.001, d=0.2), th / SPEED, 0.6, 0.0)
         mix_in(out, noise(0.25, 7, lo=100, hi=1500)[:int(0.25 * SR)] * env(int(0.25 * SR), 0.002, 0.15), th / SPEED, 0.3, 0.0)
-    for j in range(1, len(SC)):
-        mix_in(out, noise(0.3, 9, lo=500, hi=7000)[:int(0.3 * SR)] * env(int(0.3 * SR), 0.15, 0.1), C0[j] / SPEED - 0.15, 0.12, 0.0)
+    for j in range(1, len(PH)):
+        mix_in(out, noise(0.3, 9, lo=500, hi=7000)[:int(0.3 * SR)] * env(int(0.3 * SR), 0.15, 0.1), P0[j] / SPEED - 0.15, 0.12, 0.0)
     tt = np.arange(n) / SR
     out *= np.clip((vd - tt) / 0.6, 0.0, 1)[:, None]
     out /= max(1.0, np.abs(out).max() / 0.9)
@@ -378,7 +398,7 @@ def main():
     here = os.path.dirname(os.path.abspath(__file__))
     os.makedirs(os.path.join(here, "dads"), exist_ok=True)
     if "--stills" in sys.argv:
-        ts = [float(a) for a in sys.argv[2:]] or [0.6, 2.4, 4.4, 5.0, 6.2, 7.6, 9.6, 10.6, 11.8, 13.6, 14.6, 16.2, 17.8, 18.8]
+        ts = [float(a) for a in sys.argv[2:]] or [0.5, 1.5, 2.6, 4.4, 5.6, 6.6, 7.8, 8.6, 9.6, 10.8, 11.6]
         cols = 7
         rows = math.ceil(len(ts) / cols)
         sheet = Image.new("RGB", (270 * cols, 480 * rows))
@@ -386,7 +406,7 @@ def main():
             sheet.paste(Image.fromarray(frame_story(t)).resize((270, 480), Image.LANCZOS), ((j % cols) * 270, (j // cols) * 480))
         p = os.path.join(here, "dads", "stills.png")
         sheet.save(p)
-        print(p, "story", round(DUR, 1), "video", round(DUR / SPEED, 1), C0)
+        print(p, "video", round(DUR / SPEED, 1), P0)
         return
     out = sys.argv[1]
     wav = out + ".wav"
