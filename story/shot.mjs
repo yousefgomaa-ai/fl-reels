@@ -1,22 +1,19 @@
 // The site's daily Story (owner, 2026-12-04: «عايز صور حيه من داخل الموقع»): a real screenshot of one of
-// football-legend.com's pages on a phone, one feature a day in turn, framed in 1080x1920 with an MSA title.
-// Writes stories/<Cairo day>.jpg and stories/today.json; the API posts it to the Arabic Facebook page and Instagram.
+// football-legend.com's pages on a phone, framed in 1080x1920 with an MSA title. Started by the API (story.yml inputs);
+// writes stories/<day>-<kind>-<n>.jpg and stories/today.json; the owner approves it on Telegram before it is posted.
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
-import { pickVerifiedMatch, verifyStandings } from './verify.mjs';
+import { verifyLiveMatch, verifyUpcoming, verifyLivePage } from './verify.mjs';
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
 const SITE = 'https://football-legend.com';
-// Only pages whose facts can be checked (owner, 2026-12-04: «اهم شي يكون في الية للتاكد من المعلومة»): a finished match
-// and the Premier League table, each checked against ESPN (verify.mjs), and the games page (no facts). The live pages
-// (home, live, predict) change after the shot, the TV channels need the viewer's country, and news has no second feed.
-const FEATURES = [
-  { path: 'match', title: 'صفحة كاملة لكل مباراة', sub: 'النتيجة والإحصائيات والتشكيلة والأحداث' },
-  { path: 'standings', title: 'ترتيب الدوريات محدثًا', sub: 'جداول الدوريات كلها في مكان واحد' },
-  { path: 'match', title: 'كل مباراة بالأرقام', sub: 'الإحصائيات والتشكيلة والأحداث في مكان واحد' },
-  { path: '/games', title: 'ألعاب كرة قدم يومية', sub: 'لعبة جديدة كل يوم ونقاطك تتجمع' },
-];
-const now = Date.now(), day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date(now));
-const k0 = Number(process.env.STORY_INDEX ?? (Math.floor(Date.parse(day + 'T00:00:00Z') / 86400000) % FEATURES.length));
+// The kind comes from the server (owner, 2026-12-04: «ماتش قمة شغال او لايف ماتشات او كارت الواجهة او لعبة من الالعاب
+// ... فنتازي و قيم تشكيلة»), with the day's big match for the live kinds. Every fact the shot shows is checked first
+// (verify.mjs); what cannot be checked is listed for the owner, who approves the Story on Telegram.
+const GAMES = [['/games/guess-footballer', 'من هو اللاعب؟'], ['/games/career-path', 'مسار المسيرة'], ['/games/hidden-stars', 'النجم الخفي'], ['/games/penalty-shootout', 'ركلات الترجيح'],
+  ['/games/historic-score', 'خمّن النتيجة التاريخية'], ['/games/higher-lower', 'أعلى ولا أقل؟'], ['/games/daily-quiz', 'المسابقة اليومية'], ['/games/football-grid', 'شبكة الكورة']];
+const KIND = process.env.STORY_KIND || 'game', MATCH = process.env.STORY_MATCH || '', LEAGUE = process.env.STORY_LEAGUE || '', KICKOFF = process.env.STORY_KICKOFF || '';
+const now = Date.now(), day = process.env.STORY_DAY || new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date(now));
+const dayN = Math.floor(Date.parse(day + 'T00:00:00Z') / 86400000);
 const browser = await chromium.launch(process.env.PW_CHROME ? { executablePath: process.env.PW_CHROME } : {});
 const ctx = await browser.newContext({ ...devices['iPhone 13'], locale: 'ar-EG', timezoneId: 'Africa/Cairo' });
 // Arabic always (the server picks the visitor's country's language, and the runner is abroad), no first-visit tour.
@@ -24,7 +21,8 @@ await ctx.addCookies([{ name: 'fl_lang', value: 'ar', domain: 'football-legend.c
 await ctx.addInitScript(() => { try { localStorage.setItem('fl_tour_seen', '1'); localStorage.setItem('ftm_lang', 'ar'); } catch (e) { /* */ } });
 const page = await ctx.newPage();
 const ar = (u) => { const x = new URL(u, SITE); x.searchParams.set('lang', 'ar'); return x.href; };
-const pageText = async () => String(await page.evaluate(() => document.body.innerText).catch(() => '')).replace(/[\u064B-\u0652]/g, '');
+let pageTextCache = '';
+const pageText = async () => pageTextCache = String(await page.evaluate(() => document.body.innerText).catch(() => '')).replace(/[\u064B-\u0652]/g, '');
 // A page that failed to load its data is never posted.
 // (not «تعذر تحديد بلدك»: the runner is abroad, the TV channels tab says so)
 const BAD = /Couldn't load|could not be refreshed|تعذر (تحميل|تحديث|جلب)|مقدرناش|لم نتمكن|حدث خطأ|No news yet|لا توجد أخبار/i;
@@ -57,29 +55,48 @@ async function shoot(url, domCheck) {
   }
   return null;
 }
-// The day's feature first; when its facts cannot be confirmed, the next one (the games page last of all).
-let shot = null, f = null, k = k0, url = '', checks = [];
-for (let i = 0; i < FEATURES.length && !shot; i++) {
-  k = (k0 + i) % FEATURES.length; f = FEATURES[k];
-  if (f.path === 'match') {
-    const tried = new Set();
-    for (let n = 0; n < 4 && !shot; n++) {
-      const m = await pickVerifiedMatch(now, tried);
-      if (!m) break;
-      tried.add(m.id);
-      // the page must show the same score (either way round: the page is right to left)
-      const [g1, g2] = m.goals, dom = (text) => new RegExp(`(^|\\D)(${g1}\\s*[:\\-]\\s*${g2}|${g2}\\s*[:\\-]\\s*${g1})(\\D|$)`).test(text);
-      for (const u of [m.url, m.alt]) { url = ar(u); shot = await shoot(url, dom); if (shot) { checks = m.checks; break; } }
+let shot = null, url = '', checks = [], unchecked = [], f = null;
+const cairoYmd = (ms) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date(ms)).replace(/-/g, '');
+const scoreOn = ([g1, g2]) => (text) => new RegExp(`(^|\\D)(${g1}\\s*[:\\-]\\s*${g2}|${g2}\\s*[:\\-]\\s*${g1})(\\D|$)`).test(text);
+if (KIND === 'bigmatch') {
+  const v = await verifyLiveMatch(MATCH, KICKOFF);
+  if (v) {
+    f = { title: 'ماتش القمة لايف الآن', sub: `${v.names[0]} ضد ${v.names[1]}` };
+    for (const d of [cairoYmd(Date.parse(KICKOFF)), new Date(Date.parse(KICKOFF)).toISOString().slice(0, 10).replace(/-/g, '')]) {
+      url = ar(`/match/${LEAGUE}/${d}/${encodeURIComponent(MATCH)}`); shot = await shoot(url, scoreOn(v.goals)); if (shot) { checks = v.checks; break; }
     }
-  } else if (f.path === 'standings') {
-    const v = await verifyStandings('eng.1');
-    if (v) { url = ar('/standings'); shot = await shoot(url, (text) => /الدوري الإنجليزي|Premier League/.test(text) && text.includes(String(v.leader.points))); if (shot) checks = v.checks; }
-  } else { url = ar(f.path); shot = await shoot(url, null); if (shot) checks = ['صفحة بلا أرقام أو نتائج'];
   }
-  if (!shot) console.log('feature', k, 'not used today');
+} else if (KIND === 'live') {
+  const v = await verifyLivePage(now);
+  if (v) { f = { title: 'المباريات المباشرة الآن', sub: 'النتيجة لحظة بلحظة' }; url = ar('/live'); shot = await shoot(url, null); if (shot) { checks = v.checks; unchecked = v.unchecked; } }
+} else if (KIND === 'hero') {
+  const v = await verifyUpcoming(MATCH, KICKOFF);
+  if (v) {
+    f = { title: 'ماتش اليوم على واجهة الموقع', sub: `${v.names[0]} ضد ${v.names[1]}` };
+    url = ar('/'); shot = await shoot(url, v.goals ? scoreOn(v.goals) : null);
+    if (shot) {
+      checks = v.checks;
+      // the card shows the owner's pick or the biggest match: said when it is not this one
+      const onCard = await page.evaluate((id) => !![...document.querySelectorAll('a[href*="/match/"]')].slice(0, 3).find((a) => a.href.includes(id)), MATCH).catch(() => false);
+      const named = v.names.every((n) => n && (pageTextCache || '').includes(n));
+      if (!onCard && !named) unchecked.push('مش متأكد إن كارت الواجهة بيعرض نفس الماتش ده');
+    }
+  }
+} else if (KIND === 'fantasy') {
+  f = { title: 'فانتازي الدوري الإنجليزي', sub: 'الأسعار والنقاط والامتلاك وتشكيلة الجولة' }; url = ar('/fantasy/epl'); shot = await shoot(url, null);
+  if (shot) { checks = ['الصفحة حمّلت بياناتها كاملة']; unchecked = ['أرقام الفانتازي (الأسعار والنقاط) زي ما الموقع بيقراها من موقع الدوري الإنجليزي الرسمي']; }
+} else if (KIND === 'analyze') {
+  f = { title: 'قيّم تشكيلتك في الفانتازي', sub: 'درجة لتشكيلتك من 100 والكابتن الأنسب' }; url = ar('/fantasy/analyze'); shot = await shoot(url, null);
+  if (shot) checks = ['صفحة أداة: من غير نتايج أو أرقام'];
+} else {
+  const [path, name] = GAMES[dayN % GAMES.length];
+  f = { title: `لعبة اليوم: ${name}`, sub: 'لعبة كرة جديدة كل يوم ونقاطك تتجمع' }; url = ar(path); shot = await shoot(url, null);
+  if (shot) checks = ['صفحة لعبة: من غير نتايج أو أرقام'];
 }
-if (!shot) { console.error('::error::no page could be checked today'); process.exit(1); }
+if (!shot) { console.error('::error::the shot or its check failed:', KIND); process.exit(1); }
 await browser.close();
+const live = KIND === 'bigmatch' || KIND === 'live' || (KIND === 'hero' && checks.some((c) => c.includes('شغال')));
+const clock = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', hour: 'numeric', minute: '2-digit' }).format(new Date(now));
 const dayAr = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(now));
 // The frame: the screenshot in a phone outline between the title and the address, kept off the top and bottom 250px.
 const b2 = await chromium.launch(process.env.PW_CHROME ? { executablePath: process.env.PW_CHROME } : {});
@@ -97,11 +114,12 @@ await p2.setContent(`<!doctype html><html dir="rtl"><head><meta charset="utf-8">
 .dt{position:absolute;top:1692px;width:100%;text-align:center;font:500 28px/1 Tajawal;color:#9aa3c7}
 .url{position:absolute;top:1745px;left:50%;transform:translateX(-50%);background:#fff;color:#0a0e22;font:800 46px/1 Tajawal;padding:22px 54px;border-radius:60px;direction:ltr;white-space:nowrap}</style></head>
 <body><div class="brand">FOOTBALL LEGENDS</div><div class="hd"><div class="t">${esc(f.title)}</div><div class="s">${esc(f.sub)}</div></div>
-<div class="ph"><img src="data:image/png;base64,${shot.toString('base64')}"></div><div class="live">لقطة حية من الموقع</div><div class="dt">${esc(dayAr)}</div><div class="url">football-legend.com</div></body></html>`, { waitUntil: 'networkidle' });
+<div class="ph"><img src="data:image/png;base64,${shot.toString('base64')}"></div><div class="live">لقطة حية من الموقع</div><div class="dt">${esc(live ? `${dayAr} • ${clock} بتوقيت القاهرة` : dayAr)}</div><div class="url">football-legend.com</div></body></html>`, { waitUntil: 'networkidle' });
 await p2.evaluate(() => document.fonts.ready);
 fs.mkdirSync('stories', { recursive: true });
-await p2.screenshot({ path: `stories/${day}.jpg`, type: 'jpeg', quality: 88 });
+const file = `stories/${day}-${KIND}-${now % 100000}.jpg`;
+await p2.screenshot({ path: file, type: 'jpeg', quality: 88 });
 await b2.close();
-// verified: the API posts only a story whose facts were checked; checks go to the owner with the post.
-fs.writeFileSync('stories/today.json', JSON.stringify({ day, feature: k, path: f.path, url, title: f.title, file: `stories/${day}.jpg`, at: now, verified: true, checks }) + '\n');
-console.log('story', day, k, url, checks);
+// verified: the API asks the owner only for a shot whose facts were checked; checks and unchecked go with it.
+fs.writeFileSync('stories/today.json', JSON.stringify({ day, kind: KIND, url, title: f.title, file, at: now, verified: true, checks, unchecked }) + '\n');
+console.log('story', day, KIND, url, checks, unchecked);

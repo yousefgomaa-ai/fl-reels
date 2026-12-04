@@ -1,13 +1,16 @@
 # The site's daily Story (owner, 2026-12-04: «عايز صور حيه من داخل الموقع»): a real phone screenshot of one of
-# football-legend.com's pages a day, framed by story/shot.mjs, committed to stories/; the API posts it from 2pm Cairo
-# to the Arabic Facebook page and Instagram. No secret is used.
+# football-legend.com's pages, its facts checked against ESPN, framed by story/shot.mjs and committed to stories/; the
+# API asks the owner on Telegram and posts it to the Arabic Facebook page and Instagram. No secret is used.
 name: Site story
 on:
-  schedule:
-    - cron: '17 10 * * *'   # 12:17pm Cairo (UTC+2)
+  # started by the API (runSiteStory) with the day's kind and, for the live kinds, the big match
   workflow_dispatch:
     inputs:
-      index: { description: 'feature number (empty = today in turn)', default: '' }
+      kind: { description: 'bigmatch | live | hero | game | fantasy | analyze', default: 'game' }
+      match: { description: 'match id (live kinds)', default: '' }
+      league: { description: 'league slug (live kinds)', default: '' }
+      kickoff: { description: 'kick-off ISO (live kinds)', default: '' }
+      day: { description: 'Cairo day', default: '' }
 permissions:
   contents: write
 concurrency: { group: site-story, cancel-in-progress: false }
@@ -24,9 +27,13 @@ jobs:
           c=$(command -v google-chrome || command -v google-chrome-stable || true)
           if [ -n "$c" ]; then echo "PW_CHROME=$c" >> "$GITHUB_ENV"; else timeout 300 npx playwright install --with-deps chromium; fi
       - env:
-          STORY_INDEX: ${{ inputs.index }}
+          STORY_KIND: ${{ inputs.kind }}
+          STORY_MATCH: ${{ inputs.match }}
+          STORY_LEAGUE: ${{ inputs.league }}
+          STORY_KICKOFF: ${{ inputs.kickoff }}
+          STORY_DAY: ${{ inputs.day }}
         run: |
-          if [ -z "$STORY_INDEX" ]; then unset STORY_INDEX; fi
+          if [ -z "$STORY_DAY" ]; then unset STORY_DAY; fi
           node story/shot.mjs
       - if: failure()
         uses: actions/upload-artifact@v4

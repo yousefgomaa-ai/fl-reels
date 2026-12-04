@@ -64,3 +64,71 @@ export async function verifyStandings(slug) {
   }
   return { leader: rows[0], checks: [`الترتيب كاملًا (${rows.length} فريقًا): المباريات والنقاط مطابقة لـ ESPN`] };
 }
+// ---- Live checks (owner, 2026-12-04: «ماتش قمة شغال او لايف ماتشات او كارت الواجهة») ----
+// ESPN's event for one of ours: same league, same teams (either way round); answers [event, swapped] or null.
+async function espnTwin(e) {
+  const ko = Date.parse(e.fixture.date);
+  for (const dd of new Set([ymd(ko), ymd(ko - 86400000)])) {
+    const sb = await get(`${ESPN}/site/v2/sports/soccer/${e.leagueSlug}/scoreboard?dates=${dd}`);
+    for (const ev of sb?.events || []) {
+      const cs = ev.competitions?.[0]?.competitors || [], h = cs.find((c) => c.homeAway === 'home'), a = cs.find((c) => c.homeAway === 'away');
+      if (!h || !a) continue;
+      if (sim(e.teams.home.name, h.team.displayName) >= 0.5 && sim(e.teams.away.name, a.team.displayName) >= 0.5) return { ev, h, a };
+      if (sim(e.teams.home.name, a.team.displayName) >= 0.5 && sim(e.teams.away.name, h.team.displayName) >= 0.5) return { ev, h: a, a: h };
+    }
+  }
+  return null;
+}
+async function ourEvent(id, kickoff) {
+  const ko = Date.parse(kickoff);
+  for (const d of new Set([ymd(ko), ymd(ko + 3 * 3600000), ymd(ko - 3 * 3600000)])) {
+    const e = (await get(`${API}/matches?date=${d}`))?.events?.find((x) => String(x.id) === String(id));
+    if (e) return e;
+  }
+  return null;
+}
+const nm = (t) => t?.nameAr || t?.name || '';
+// The day's big match while it is on: on, and the same score, on both sides (a goal can reach one feed a little before
+// the other: three looks a minute apart).
+export async function verifyLiveMatch(id, kickoff) {
+  for (let t = 0; t < 3; t++) {
+    const e = await ourEvent(id, kickoff);
+    if (!e || e.fixture?.status?.state !== 'in') { console.log('big match not on:', e?.fixture?.status); return null; }
+    const tw = await espnTwin(e);
+    if (!tw) { console.log('big match not on ESPN'); return null; }
+    if (tw.ev.status?.type?.state === 'in' && Number(tw.h.score) === Number(e.goals.home) && Number(tw.a.score) === Number(e.goals.away))
+      return { e, goals: [Number(e.goals.home), Number(e.goals.away)], names: [nm(e.teams.home), nm(e.teams.away)],
+        checks: [`${e.teams.home.name} ${e.goals.home}-${e.goals.away} ${e.teams.away.name}: الماتش شغال والنتيجة مطابقة لـ ESPN وقت التصوير`] };
+    console.log('live score differs:', e.goals, '| ESPN', tw.h.score, tw.a.score, tw.ev.status?.type?.state);
+    await new Promise((r) => setTimeout(r, 60000));
+  }
+  return null;
+}
+// The day's big match before it starts (the hero card): the same teams and kick-off as ESPN (two minutes either way).
+export async function verifyUpcoming(id, kickoff) {
+  const e = await ourEvent(id, kickoff);
+  if (!e) return null;
+  if (e.fixture?.status?.state === 'in') return verifyLiveMatch(id, kickoff);
+  const tw = await espnTwin(e);
+  if (!tw || Math.abs(Date.parse(tw.ev.date) - Date.parse(e.fixture.date)) > 2 * 60000) { console.log('kick-off differs or not on ESPN', e.fixture.date, tw?.ev?.date); return null; }
+  return { e, names: [nm(e.teams.home), nm(e.teams.away)], checks: [`${e.teams.home.name} × ${e.teams.away.name}: الفريقين وميعاد الماتش مطابقين لـ ESPN`] };
+}
+// The live page: every match on in a league ESPN carries has ESPN's score; the others are named as not checked.
+export async function verifyLivePage(now) {
+  for (let t = 0; t < 3; t++) {
+    const days = new Set([ymd(now), ymd(now - 6 * 3600000)]), live = [];
+    for (const d of days) for (const e of (await get(`${API}/matches?date=${d}`))?.events || []) if (e.fixture?.status?.state === 'in' && !live.some((x) => x.id === e.id)) live.push(e);
+    const ours = live.filter((e) => CHECK_LEAGUES.includes(e.leagueSlug)), rest = live.length - ours.length;
+    if (!ours.length) { console.log('no live match to check'); return null; }
+    let bad = null;
+    for (const e of ours) {
+      const tw = await espnTwin(e);
+      if (!tw || Number(tw.h.score) !== Number(e.goals.home) || Number(tw.a.score) !== Number(e.goals.away)) { bad = e; break; }
+    }
+    if (!bad) return { checks: [`${ours.length} ماتش لايف في الدوريات الكبيرة: النتايج مطابقة لـ ESPN وقت التصوير`],
+      unchecked: rest ? [`${rest} ماتش لايف تاني (دوريات مش على ESPN)`] : [] };
+    console.log('live score differs:', bad.teams.home.name, bad.teams.away.name);
+    await new Promise((r) => setTimeout(r, 60000));
+  }
+  return null;
+}
