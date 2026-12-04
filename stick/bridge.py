@@ -36,8 +36,12 @@ GAP = NP * PWD                    # the chasm
 DUR = 27.0
 NF = int(round(DUR * FPS))
 T_CAR_IN, T_ASK, T_ANS, T_CAR_OUT, T_MONT = 3.6, 4.6, 6.3, 8.0, 9.0
-T_DONE = {"B": 17.0, "T": 22.4}
+T_DONE = {"B": 17.0, "T": 22.8}
 T_WIDE = 24.4
+HANG = "001/01_09"
+T_FALL = 13.2                       # top: alone, he slips off the unfinished end
+FALL = (T_FALL, T_FALL + 0.45, T_FALL + 3.2, T_FALL + 4.1)     # slip, hang from, pull up from, back on the deck
+PAUSE = FALL[3] - FALL[0]
 MAN, HER, RICH = (196, 150, 96), (214, 44, 60), (28, 28, 34)
 SKY = {"T": ((26, 8, 12), (8, 6, 10), (220, 50, 50)), "B": ((30, 22, 8), (10, 8, 6), (255, 200, 110))}
 
@@ -45,6 +49,9 @@ SKY = {"T": ((26, 8, 12), (8, 6, 10), (220, 50, 50)), "B": ((30, 22, 8), (10, 8,
 def planks(p, t):
     if t < T_MONT:
         return lerp(2, 8, t / T_MONT)
+    if p == "T":            # no planks while he is hanging there
+        te = t - clamp(t - FALL[0], 0, PAUSE)
+        return min(NP, lerp(8, NP, clamp((te - T_MONT) / (T_DONE[p] - PAUSE - T_MONT))))
     return min(NP, lerp(8, NP, clamp((t - T_MONT) / (T_DONE[p] - T_MONT))))
 
 
@@ -90,6 +97,32 @@ def carry_pose(x, u, sc, f=1, speed=1.0):
         dy = arms[j][1] - arms["neck"][1]
         p[j] = (legs["neck"][0] + f * dx, legs["neck"][1] + dy)
     return p
+
+
+def fall_pose(t, X, xe, z, sc):
+    """slips off the end, catches the last plank, hangs (CMU 01_09), pulls himself back up"""
+    from track import TRIP
+    edge = (X(xe), FLOOR)
+    if t < FALL[1]:
+        u = (t - FALL[0]) / (FALL[1] - FALL[0])
+        p = clip(TRIP).pts(lerp(0.62, 1.05, u), x0=0, floor=FLOOR, scale=sc, x_lock=X(xe - 30 + 40 * u))
+        return {j: (x, y + 120 * z * u * u) for j, (x, y) in p.items()}
+    if t < FALL[2]:
+        ct = 9.7 + (t - FALL[1]) * 0.8 % 1.8
+        hp = clip(HANG).pts(ct, x0=0, floor=FLOOR, scale=sc, x_lock=0)
+    else:
+        u = (t - FALL[2]) / (FALL[3] - FALL[2])
+        hp = clip(HANG).pts(lerp(8.4, 7.4, u), x0=0, floor=FLOOR, scale=sc, x_lock=0)
+    hx = (hp["hl"][0] + hp["hr"][0]) / 2
+    hy = min(hp["hl"][1], hp["hr"][1])
+    dx, dy = edge[0] - hx, edge[1] - hy
+    if t >= FALL[2]:
+        dy -= 150 * z * smooth(clamp((t - FALL[2]) / (FALL[3] - FALL[2])))
+    out = {j: (x + dx, y + dy) for j, (x, y) in hp.items()}
+    if t < FALL[2]:
+        for s_ in ("hl", "hr"):
+            out[s_] = (edge[0] + (-6 if s_ == "hl" else 6) * z, edge[1] + 4 * z)
+    return out
 
 
 def walk_pose(x, u, sc, f=1):
@@ -152,13 +185,6 @@ def bridge(d, p, t, X, z):
         line(d, [(X(x) + 2, FLOOR + sag + 3), (X(x + PWD) - 3, FLOOR + sag + 3)], (130, 90, 52, 255), 2)
         if k % 4 == 0:
             line(d, [(X(x), FLOOR + sag), (X(x), FLOOR - (70 + 18 * math.sin(math.pi * x / GAP)) * z)], (120, 86, 52, 255), 4)
-    # the plank being laid (slides into place)
-    fr = n - int(n)
-    if int(n) < NP and fr > 0.5:
-        k = int(n)
-        x = k * PWD
-        a = smooth(clamp((fr - 0.5) / 0.3))
-        rrect(d, (X(x) + 1, FLOOR - 40 * (1 - a) * z, X(x + PWD) - 2, FLOOR + (12 - 40 * (1 - a)) * z), 2, (186, 140, 86, int(255 * a)))
     return xe
 
 
@@ -212,15 +238,19 @@ def car(st, d, X, z, x, label=True):
 def person(st, pts, sc, kind, expr, t, f=1):
     z = sc / S
     d = ImageDraw.Draw(st)
-    if kind == "her":                       # ponytail behind the head
+    if kind == "her":                       # long hair down her back
         hx, hy = pts["head"]
-        ell(d, hx - f * 26 * z, hy - 4 * z, 12 * z, 18 * z, (40, 30, 30, 255))
+        nx, ny = pts["neck"]
+        poly(d, [(hx - f * 30 * z, hy - 10 * z), (hx + f * 6 * z, hy - 30 * z), (nx - f * 14 * z, ny + 40 * z),
+                 (nx - f * 34 * z, ny + 34 * z)], (70, 40, 30, 255))
     figure(st, pts, sc, light=(0.4, -0.9))
     d = ImageDraw.Draw(st)
     if kind == "her":                       # a red dress
         nx, ny = pts["neck"]
         hx_, hy_ = pts["hip"]
-        poly(d, [(nx - 12 * z, ny + 6 * z), (nx + 12 * z, ny + 6 * z), (hx_ + 30 * z, hy_ + 40 * z), (hx_ - 30 * z, hy_ + 40 * z)], HER + (255,))
+        poly(d, [(nx - 12 * z, ny + 6 * z), (nx + 12 * z, ny + 6 * z), (hx_ + 10 * z, hy_ - 4 * z), (hx_ + 42 * z, hy_ + 52 * z),
+                 (hx_ - 42 * z, hy_ + 52 * z), (hx_ - 10 * z, hy_ - 4 * z)], HER + (255,))
+        line(d, [(hx_ - 12 * z, hy_ - 6 * z), (hx_ + 12 * z, hy_ - 6 * z)], (150, 20, 30, 255), 4 * z)
     elif kind == "man":
         outfit(d, pts, MAN, f, legs=False)
     else:
@@ -229,11 +259,13 @@ def person(st, pts, sc, kind, expr, t, f=1):
         rrect(d, (hx - 4 * z - (34 * z if f < 0 else 0), hy - 10 * z, hx + (30 * z if f > 0 else 4 * z), hy + 2 * z), 4, (8, 8, 10, 255))
         nx, ny = pts["neck"]
         d.arc(((nx - 14 * z) * K, (ny - 4 * z) * K, (nx + 14 * z) * K, (ny + 16 * z) * K), 0, 180, fill=GOLD + (255,), width=int(3 * z * K))
-    face(d, pts, expr, f, t)
-    if kind == "her":
-        hx, hy = pts["head"]
-        for s_ in (-1, 1):
-            line(d, [(hx + f * 7 * z + s_ * 11 * z + 4 * z, hy - 6 * z), (hx + f * 7 * z + s_ * 11 * z + 8 * z, hy - 11 * z)], (28, 28, 34, 255), 2)
+    face(d, pts, expr, f, t, fem=(kind == "her"))
+    hx, hy = pts["head"]
+    if kind == "her":                       # hair on top of the head
+        d.pieslice(((hx - 31 * z) * K, (hy - 33 * z) * K, (hx + 31 * z) * K, (hy + 20 * z) * K), 180, 360, fill=(70, 40, 30, 255))
+    if kind == "man":                       # a builder's hard hat
+        d.pieslice(((hx - 30 * z) * K, (hy - 36 * z) * K, (hx + 30 * z) * K, (hy + 14 * z) * K), 180, 360, fill=(240, 190, 40, 255))
+        line(d, [(hx - 36 * z, hy - 10 * z), (hx + 36 * z, hy - 10 * z)], (200, 150, 20, 255), 5 * z)
 
 
 def held_plank(d, pts, z, f):
@@ -260,6 +292,7 @@ def panel(p, t):
     pile(d, X, z, 8)
     xe = bridge(d, p, t, X, z)
     people = []         # (pose, kind, expr, facing, holds plank)
+    hands = []          # the builder holding the next plank
     done = T_DONE[p]
     # the car
     if T_CAR_IN - 0.2 <= t < T_CAR_OUT + 1.2:
@@ -274,9 +307,15 @@ def panel(p, t):
         if T_CAR_IN + 0.8 <= t < T_CAR_OUT - 0.1:
             people.append((idle_pose(X(-300), t, sc, 1), "rich", "smug", 1, False))
     # the builder
-    if t < done:
-        ph = ((t * (0.9 if t < T_MONT else (2.4 if p == "B" else 1.6))) % 1.0)
-        people.append((lay_pose(X(xe - 40), ph, sc), "man", "determined", 1, False))
+    if p == "T" and FALL[0] <= t < FALL[3]:
+        people.append((fall_pose(t, X, xe, z, sc), "man", ("shocked" if t < FALL[2] - 1.5 else "determined"), 1, False))
+    elif t < done:
+        n = planks(p, t)
+        ph = n - int(n)                     # one squat per plank: down with it, set it at the slot, up
+        lp = lay_pose(X(int(n) * PWD - 44), ph, sc)
+        people.append((lp, "man", "determined", 1, False))
+        if ph < 0.52:                       # the plank is in his hands until it touches the deck
+            hands.append(lp)
     else:
         v = t - done
         hx = min(xe + 60 + 200 * v, GAP + 160)
@@ -328,6 +367,12 @@ def panel(p, t):
         person(st, pts, sc, kind, ex, t, f)
         if plank:
             held_plank(ImageDraw.Draw(st), pts, z, f)
+    for pts in hands:
+        a, b = pts["hl"], pts["hr"]
+        hx_ = max(a[0], b[0])
+        hy_ = max(a[1], b[1])
+        rrect(ImageDraw.Draw(st), (hx_ - PWD * z * 0.4, min(hy_, FLOOR) - 6 * z, hx_ + PWD * z * 0.6, min(hy_, FLOOR) + 8 * z), 2,
+              (186, 140, 86, 255))
     im = st.resize((W, PANEL), Image.LANCZOS)
     dd = ImageDraw.Draw(im)
     # time-lapse flicker in the montage
