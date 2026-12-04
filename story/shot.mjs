@@ -35,7 +35,8 @@ if (f.path === 'match') {
   url = href ? ar(href) : ar(SITE + '/');
 }
 // A page that failed to load its data is never posted: tried three times, then the run fails and nothing is written.
-const BAD = /Couldn't load|could not be refreshed|تعذر|مقدرناش|لم نتمكن|حدث خطأ|No news yet|لا توجد أخبار/i;
+// (not «تعذر تحديد بلدك»: the runner is abroad, the TV channels tab says so)
+const BAD = /Couldn't load|could not be refreshed|تعذر (تحميل|تحديث|جلب)|مقدرناش|لم نتمكن|حدث خطأ|No news yet|لا توجد أخبار/i;
 let shot = null;
 for (let t = 0; t < 3 && !shot; t++) {
   await page.goto(url, { waitUntil: 'networkidle', timeout: 60000 }).catch(() => {});
