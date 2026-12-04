@@ -11,6 +11,7 @@ on:
       league: { description: 'league slug (live kinds)', default: '' }
       kickoff: { description: 'kick-off ISO (live kinds)', default: '' }
       day: { description: 'Cairo day', default: '' }
+      test: { description: '1 = a test run (a finished match allowed)', default: '' }
 permissions:
   contents: write
 concurrency: { group: site-story, cancel-in-progress: false }
@@ -32,8 +33,10 @@ jobs:
           STORY_LEAGUE: ${{ inputs.league }}
           STORY_KICKOFF: ${{ inputs.kickoff }}
           STORY_DAY: ${{ inputs.day }}
+          STORY_ALLOW_POST: ${{ inputs.test }}
         run: |
           if [ -z "$STORY_DAY" ]; then unset STORY_DAY; fi
+          if [ -z "$STORY_ALLOW_POST" ]; then unset STORY_ALLOW_POST; fi
           node story/shot.mjs
       - if: failure()
         uses: actions/upload-artifact@v4
