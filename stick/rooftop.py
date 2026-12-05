@@ -240,25 +240,9 @@ def fighter(st, cam, nm, p, expr, f, t, aura=0.0, body=None, halo=0.0):
     sc = S * cam.scale_at(p["hip"]) * 1.0
     z = sc / S
     col, acc = FIGHTERS[nm]
-    if aura > 0:      # tall flame shards rising from the floor behind him
-        g = glow_layer(st.size)
-        gd = ImageDraw.Draw(g)
-        ac = NEON.get(nm, col)
-        hx, hy = sp["hip"]
-        fy = max(sp["fl"][1], sp["fr"][1]) + 6 * z
-        rng = np.random.default_rng(int(t * 24))
-        for k in range(34):
-            u = rng.uniform(-1, 1)
-            bx = hx + u * 95 * z
-            L = rng.uniform(140, 420) * z * (1 - 0.55 * abs(u))
-            w_ = rng.uniform(5, 13) * z
-            c_ = [ac, tuple(min(255, int(c * 0.6 + 110)) for c in ac), (255, 255, 255)][int(rng.uniform(0, 3)) if rng.uniform() < 0.8 else 2]
-            gd.polygon([((bx - w_) * K, fy * K), ((bx + w_) * K, fy * K), ((bx + rng.uniform(-6, 6) * z) * K, (fy - L) * K)],
-                       c_ + (int(200 * aura),))
-        g2 = g.filter(ImageFilter.GaussianBlur(10 * K))
-        st.alpha_composite(g2)
-        st.alpha_composite(g2)
-        st.alpha_composite(g)
+    if aura > 0:      # crackling lightning around him (auras.lightning)
+        import auras
+        auras.lightning(st, sp, z, t, NEON.get(nm, col), aura)
     if halo > 0:      # a soft white halo around the head
         g = glow_layer(st.size)
         hx_, hy_ = sp["head"]

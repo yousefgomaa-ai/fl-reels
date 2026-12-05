@@ -209,7 +209,8 @@ def lifter(st, cam, nm, p, expr, t, aura=0.0, glow=0.0, strain_=0.0):
                                       width=int(8 * z * K))
         st.alpha_composite(g.filter(ImageFilter.GaussianBlur(4 * K)))
         st.alpha_composite(g)
-        flames(st, sp, z, (255, 60, 50), aura, t)
+        import auras
+        auras.lightning(st, sp, z, t, (255, 50, 50), aura)
     if glow > 0:
         g = RT.glow_layer(st.size)
         hx, hy = sp["neck"]
