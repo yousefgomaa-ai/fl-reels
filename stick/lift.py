@@ -88,12 +88,12 @@ def hold(nm, s, x):
     neck = hip + np.array([tr * 0.3, 104 * S, 0])
     p["neck"] = neck
     p["head"] = neck + np.array([tr * 0.2, 44 * S, -4])
-    up_ = 74 * S * (1 - 0.22 * st_)
+    up_ = 128 * S * (1 - 0.12 * st_)              # long arms locked out well above the head (like the reference)
     bar_y = neck[1] + up_ + tr * 0.4
     for side, sx in (("l", -1), ("r", 1)):
-        hand = np.array([x + sx * 40 * S + tr, bar_y, -6.0])
+        hand = np.array([x + sx * 52 * S + tr, bar_y, -6.0])
         p["h" + side] = hand
-        e2 = ik((neck[0], -neck[1]), (hand[0], -hand[1]), 42 * S, 40 * S, -sx)
+        e2 = ik((neck[0], -neck[1]), (hand[0], -hand[1]), 68 * S, 66 * S, -sx)
         p["e" + side] = np.array([e2[0], -e2[1], -3.0])
     return p, bar_y, tr
 
