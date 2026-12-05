@@ -99,45 +99,78 @@ def hold(nm, s, x):
 
 
 # ---------------------------------------------------------------- drawing
+def _ring(cam, xp, y, z, r, n=28):
+    return [cam.pt((xp, y + r * math.cos(q), z + r * math.sin(q))) for q in np.linspace(0, 2 * math.pi, n, endpoint=False)]
+
+
+def plate(d, cam, xp, y, z, r, th, col, outward):
+    """a real disc: back face, the rim band, the visible face with rings + hub, a black outline"""
+    a = _ring(cam, xp - th / 2, y, z, r)
+    b = _ring(cam, xp + th / 2, y, z, r)
+    near, far = (a, b) if cam.depth((xp - th / 2, y, z)) < cam.depth((xp + th / 2, y, z)) else (b, a)
+    dark = tuple(int(c * 0.45) for c in col)
+    hull = far + near
+    pts = np.array(hull)
+    # band: the convex hull of both rims (painted dark), then the near face
+    from math import atan2
+    cxm, cym = pts[:, 0].mean(), pts[:, 1].mean()
+    hull = sorted(hull, key=lambda p: atan2(p[1] - cym, p[0] - cxm))
+    poly(d, hull, (14, 16, 22, 255))
+    poly(d, [(x_, y_) for x_, y_ in far], dark + (255,))
+    for k in range(len(near)):                     # the rim band: dark ridged edge
+        p0, p1, q0 = near[k], near[(k + 1) % len(near)], far[k]
+        poly(d, [p0, p1, far[(k + 1) % len(near)], q0], tuple(int(c * (0.55 + 0.12 * (k % 2))) for c in col) + (255,))
+    poly(d, near, col + (255,))
+    inner = _ring(cam, xp + (-th / 2 if near is a else th / 2), y, z, r * 0.78)
+    line(d, inner + [inner[0]], tuple(int(c * 0.7) for c in col) + (255,), 2)
+    hub = _ring(cam, xp + (-th / 2 if near is a else th / 2), y, z, r * 0.24, 16)
+    poly(d, hub, (30, 32, 40, 255))
+    line(d, near + [near[0]], (10, 10, 14, 255), 3)
+    hi = _ring(cam, xp + (-th / 2 if near is a else th / 2), y + r * 0.05, z - r * 0.05, r * 0.9, 28)[3:9]
+    line(d, hi, (255, 255, 255, 130), 3)
+
+
 def bar(st, cam, x, y, z, w, extra=0, tr=0.0, bend=0.0, tilt=0.0):
     if min(cam.depth((x - 130, y, z)), cam.depth((x + 130, y, z))) < 160:
         return
-    d = ImageDraw.Draw(st)
-    L = 125.0
-    n = 1 + int((w - 60) / 35) + extra
-    pts = []
-    for u in np.linspace(-1, 1, 21):
-        yy = y - bend * 34 * u * u + tilt * 30 * u
-        pts.append(cam.pt((x + u * L + tr, yy, z)))
-    line(d, pts, (215, 218, 228, 255), 7)
-    sz = cam.scale_at((x, y, z))
-    plates = []
-    for side in (-1, 1):
-        for k in range(n):
-            u = side * (0.62 + k * 0.075)
-            if abs(u) > 1.0:
-                break
-            yy = y - bend * 34 * u * u + tilt * 30 * u
-            cx, cy = cam.pt((x + u * L + tr, yy, z))
-            hh = (44 + 4 * (n - k)) * sz
-            gold = extra and k >= n - extra
-            plates.append((cx, cy, hh, (240, 190, 50) if gold else (40, 110, 240)))
-    xs = [p[0] for p in plates] + [pts[0][0], pts[-1][0]]
-    ys = [p[1] for p in plates]
-    pad = 60 * sz + 40
-    x0, x1 = int(min(xs) - pad), int(max(xs) + pad)
-    y0, y1 = int(min(ys) - 120 * sz - pad), int(max(ys) + 120 * sz + pad)
-    if x1 <= x0 or y1 <= y0 or x1 - x0 > W * 2 or y1 - y0 > H * 2:
+    sx = [cam.pt((x + u * 130, y, z))[0] for u in (-1, 1)]
+    if max(sx) < -300 or min(sx) > W + 300:
         return
-    g = Image.new("RGBA", ((x1 - x0) * K, (y1 - y0) * K), (0, 0, 0, 0))
-    gd = ImageDraw.Draw(g)
-    for cx, cy, hh, col in plates:
-        gd.rounded_rectangle(((cx - 7 * sz - x0) * K, (cy - hh - y0) * K, (cx + 7 * sz - x0) * K, (cy + hh - y0) * K), int(4 * K), fill=col + (120,))
-    st.alpha_composite(g.filter(ImageFilter.GaussianBlur(6 * K)), (x0 * K, y0 * K)) if x0 >= 0 and y0 >= 0 else None
     d = ImageDraw.Draw(st)
-    for cx, cy, hh, col in plates:
-        rrect(d, (cx - 6 * sz, cy - hh, cx + 6 * sz, cy + hh), 3, col + (255,))
-        line(d, [(cx - 2 * sz, cy - hh + 4), (cx - 2 * sz, cy + hh - 4)], tuple(min(255, c + 70) for c in col) + (255,), 2)
+    L = 130.0
+    n = 1 + int((w - 60) / 35) + extra
+    yb = lambda u: y - bend * 38 * u * u + tilt * 30 * u      # noqa
+    # the shaft: black outline under a steel bar, knurl marks
+    pts = [cam.pt((x + u * L + tr, yb(u), z)) for u in np.linspace(-1, 1, 25)]
+    line(d, pts, (10, 10, 14, 255), 12)
+    line(d, pts, (196, 200, 212, 255), 7)
+    line(d, [(p[0], p[1] - 2) for p in pts], (240, 242, 248, 255), 2)
+    # plates (inner = biggest), collars, sleeve ends
+    order = []
+    for side in (-1, 1):
+        u0 = side * 0.56
+        cx_, cy_ = cam.pt((x + u0 * L + tr, yb(u0), z))
+        order.append(("collar", side, u0))
+        for k in range(n):
+            u = side * (0.6 + k * 0.07)
+            if abs(u) > 0.97:
+                break
+            r = 50 - 3 * k
+            gold = extra and k >= n - extra
+            order.append(("plate", side, u, r, (240, 190, 50) if gold else (44, 116, 245)))
+    # far side first
+    order.sort(key=lambda o: -cam.depth((x + o[2] * L, y, z)))
+    for o in order:
+        u = o[2]
+        xp = x + u * L + tr
+        if o[0] == "collar":
+            plate(d, cam, xp, yb(u), z, 11, 6, (120, 124, 136), 1)
+        else:
+            plate(d, cam, xp, yb(u), z, o[3], 8, o[4], o[1])
+    for side in (-1, 1):
+        e0, e1 = cam.pt((x + side * L * 0.97 + tr, yb(side * 0.97), z)), cam.pt((x + side * L * 1.08 + tr, yb(side * 1.08), z))
+        line(d, [e0, e1], (10, 10, 14, 255), 11)
+        line(d, [e0, e1], (215, 218, 228, 255), 6)
 
 
 def flames(st, sp, z, col, amt, t):
@@ -158,7 +191,7 @@ def flames(st, sp, z, col, amt, t):
     st.alpha_composite(g)
 
 
-def lifter(st, cam, nm, p, expr, t, aura=0.0, glow=0.0):
+def lifter(st, cam, nm, p, expr, t, aura=0.0, glow=0.0, strain_=0.0):
     xs = [cam.pt(q)[0] for q in p.values()]
     if min(cam.depth(q) for q in p.values()) < 160 or max(xs) < -400 or min(xs) > W + 400:     # behind the lens / far off screen
         return cam.pose(p), 0.0
@@ -166,7 +199,16 @@ def lifter(st, cam, nm, p, expr, t, aura=0.0, glow=0.0):
     sc = S * cam.scale_at(p["hip"])
     z = sc / S
     x, body, lab = LIFTERS[nm]
-    if aura > 0:
+    if aura > 0:      # a pulsing red ring behind him + flames from the floor
+        g = RT.glow_layer(st.size)
+        hx, hy = sp["neck"]
+        for k in range(2):
+            ph = (t * 1.3 + k * 0.5) % 1.0
+            r = (120 + 120 * ph) * z
+            ImageDraw.Draw(g).ellipse(((hx - r) * K, (hy - r) * K, (hx + r) * K, (hy + r) * K), outline=(255, 40, 40, int(200 * aura * (1 - ph))),
+                                      width=int(8 * z * K))
+        st.alpha_composite(g.filter(ImageFilter.GaussianBlur(4 * K)))
+        st.alpha_composite(g)
         flames(st, sp, z, (255, 60, 50), aura, t)
     if glow > 0:
         g = RT.glow_layer(st.size)
@@ -181,11 +223,39 @@ def lifter(st, cam, nm, p, expr, t, aura=0.0, glow=0.0):
             ell(d, hx + s_ * 9 * z, hy + 2 * z, 4.5 * z, 5.5 * z, (245, 245, 250, 255))
     else:
         face(d, sp, expr, 1, t)
-    if nm == "ANGER" and aura > 0.3:        # veins
-        for a, b in (("neck", "el"), ("el", "hl"), ("neck", "er"), ("er", "hr")):
+    for f_ in ("fl", "fr"):          # shoes
+        fx, fy = sp[f_]
+        ell(d, fx, fy - 2 * z, 17 * z, 9 * z, (10, 10, 14, 255))
+        ell(d, fx, fy - 3 * z, 15 * z, 7 * z, (190, 192, 204, 255))
+    for h_ in ("hl", "hr"):          # fists around the bar
+        hx, hy = sp[h_]
+        ell(d, hx, hy, 12 * z, 12 * z, (10, 10, 14, 255))
+        ell(d, hx, hy, 10 * z, 10 * z, body + (255,))
+    if nm == "ANGER" and aura > 0.3:        # glowing veins
+        g = RT.glow_layer(st.size)
+        gd = ImageDraw.Draw(g)
+        for a, b in (("neck", "el"), ("el", "hl"), ("neck", "er"), ("er", "hr"), ("neck", "hip")):
             p0, p1 = sp[a], sp[b]
-            pts = [(lerp(p0[0], p1[0], k) + 3 * z * math.sin(k * 9 + t * 5), lerp(p0[1], p1[1], k)) for k in np.linspace(0.1, 0.9, 6)]
-            line(d, pts, (150, 10, 10, 255), 2.5)
+            pts = [((lerp(p0[0], p1[0], k) + 4 * z * math.sin(k * 11 + t * 6)) * K, lerp(p0[1], p1[1], k) * K) for k in np.linspace(0.08, 0.92, 9)]
+            gd.line(pts, fill=(255, 40, 30, 255), width=int(3 * z * K))
+        st.alpha_composite(g.filter(ImageFilter.GaussianBlur(5 * K)))
+        st.alpha_composite(g)
+    if strain_ > 0.5:                # sweat drops flying off the head
+        hx, hy = sp["head"]
+        rng = np.random.default_rng(len(nm))
+        for k in range(6):
+            ph = (t * 1.6 + k / 6) % 1.0
+            sx = rng.choice([-1, 1])
+            px = hx + sx * (20 + 90 * ph) * z
+            py = hy - 20 * z - 60 * ph * z + 160 * ph * ph * z
+            ell(d, px, py, 4 * z, 6 * z, (150, 200, 255, int(230 * (1 - ph))))
+    if strain_ > 0.35:               # strain dashes above the bar ends
+        hx, hy = sp["head"]
+        rng = np.random.default_rng(int(t * 8) + len(nm))
+        for k in range(5):
+            px = hx + rng.uniform(-150, 150) * z
+            py = hy - rng.uniform(70, 150) * z
+            line(d, [(px, py), (px + rng.uniform(-8, 8) * z, py - 18 * z)], (200, 200, 210, int(200 * strain_)), 3)
     return sp, sc
 
 
@@ -286,13 +356,13 @@ SLOWS = [(v - 0.05, 0.7, 0.3) for v in sorted(DROP.values())]
 
 def shot_target(sh, s):
     if sh == "wide":
-        return (0.0, 160, 0.0), 1500, 0.0
+        return (0.0, 160, 0.0), 1450, 0.18
     if sh == "end":
-        return (LIFTERS["???"][0], 190, 0.0), 760, 0.0
+        return (LIFTERS["???"][0], 200, 0.0), 640, 0.3
     if isinstance(sh, tuple):
         xs = [LIFTERS[n][0] for n in sh]
-        return (sum(xs) / 2, 170, 0.0), 1000, 0.0
-    return (LIFTERS[sh][0], 175, 0.0), 680, 0.0
+        return (sum(xs) / 2, 175, 0.0), 860, 0.25
+    return (LIFTERS[sh][0], 185, 0.0), 540, 0.32
 
 
 def camera(s):
@@ -382,7 +452,7 @@ def frame_story(s):
             bar(st, cam, bx, 48.0, -66.0, weight(td), 0, 0, 0, 0.24)
             tags.append((nm, cam.pose(p), False))
             continue
-        sp, sc = lifter(st, cam, nm, p, expr, s, aura, glow)
+        sp, sc = lifter(st, cam, nm, p, expr, s, aura, glow, strain(nm, s) if s < td else 0.0)
         bar(st, cam, bx, by, bz, w if s < td else weight(td), ego_plates(s) if nm == "EGO" else 0, tr, bend, tilt)
         if s >= td:
             v = s - td
