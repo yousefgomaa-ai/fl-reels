@@ -269,8 +269,15 @@ def fighter(st, cam, nm, p, expr, f, t, aura=0.0, body=None, halo=0.0):
     hx, hy = sp["hip"]
     nx, ny = sp["neck"]
     # shorts
-    poly(d, [(hx - 22 * z, hy - 10 * z), (hx + 22 * z, hy - 10 * z), (hx + 26 * z, hy + 30 * z), (hx - 26 * z, hy + 30 * z)], col + (255,))
-    line(d, [(hx - 22 * z, hy - 10 * z), (hx + 22 * z, hy - 10 * z)], (255, 255, 255, 255), 4 * z)
+    # boxing shorts that follow the thighs: a short tube down each leg + a waistband
+    for kk in ("kl", "kr"):
+        kx, ky = sp[kk]
+        ex, ey = hx + (kx - hx) * 0.55, hy + (ky - hy) * 0.55
+        line(d, [(hx, hy - 4 * z), (ex, ey)], col + (255,), 34 * z)
+        ell(d, ex, ey, 17 * z, 17 * z, col + (255,))
+        line(d, [(ex - (ky - hy) * 0.0, ey), (ex, ey)], col + (255,), 2)
+    ell(d, hx, hy - 4 * z, 20 * z, 14 * z, col + (255,))
+    line(d, [(hx - 18 * z, hy - 14 * z), (hx + 18 * z, hy - 14 * z)], (255, 255, 255, 255), 5 * z)
     face(d, sp, expr, f, t)
     hdx, hdy = sp["head"]
     if acc == "shades":
