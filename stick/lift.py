@@ -55,6 +55,77 @@ def weight(s):
     return float(np.interp(s, xs, ys))
 
 
+def _adds():
+    out, last = [], 60
+    for i in range(int(DUR * 100)):
+        t = i / 100
+        w = int(float(np.interp(t, *zip(*WKEYS))) // 10 * 10)
+        if w > last:
+            out.append(t)
+            last = w
+    return out
+
+
+ADDS = _adds()          # the moments a plate is added (+10 kg)
+
+
+def _shift_adds():
+    """keep every plate slam clear of a camera cut (else the whip-pan hides it)"""
+    cuts = [0.0, 2.4, 4.4, 6.4, 12.0, 13.0, 17.6, 20.4, 22.6, 25.0, 29.4]
+    out = []
+    for a in ADDS:
+        for c in cuts:
+            if -0.2 < a - c < 0.6:
+                a = c + 0.7
+        out.append(a)
+    return sorted(out)
+
+
+ADDS = _shift_adds()
+
+
+def wstep(s):
+    """the weight as shown: it jumps 10 kg at a time"""
+    return 60 + 10 * sum(1 for a in ADDS if a <= s)
+
+
+def dip(s):
+    """the bar (and the lifter) sinks when a plate lands, then pushes back up"""
+    d = 0.0
+    for a in ADDS:
+        tau = s - a
+        if 0 <= tau < 0.45:
+            d = max(d, 18 * math.sin(math.pi * min(1, tau / 0.3)) * (1 - tau / 0.45) + (6 * math.exp(-tau * 10)))
+    return d
+
+
+def flash(st, cam, x, y, z, tau):
+    """a plate slams on: a white flash at both ends + sparkle stars + dashes flying out"""
+    if not (0 <= tau < 0.35):
+        return
+    a = 1 - tau / 0.35
+    g = RT.glow_layer(st.size)
+    gd = ImageDraw.Draw(g)
+    for side in (-1, 1):
+        cx, cy = cam.pt((x + side * 105, y, z))
+        sz = cam.scale_at((x, y, z))
+        r = (34 + 30 * tau) * sz
+        gd.ellipse(((cx - r) * K, (cy - r * 1.3) * K, (cx + r) * K, (cy + r * 1.3) * K), fill=(200, 230, 255, int(220 * a)))
+        for k in range(4):                         # sparkle stars
+            q = k * math.pi / 2 + 0.4
+            sx, sy = cx + 34 * sz * math.cos(q + side), cy - 50 * sz + 20 * sz * math.sin(q)
+            L = 18 * sz * a
+            gd.line([((sx - L) * K, sy * K), ((sx + L) * K, sy * K)], fill=(255, 255, 255, int(255 * a)), width=int(3 * K))
+            gd.line([(sx * K, (sy - L) * K), (sx * K, (sy + L) * K)], fill=(255, 255, 255, int(255 * a)), width=int(3 * K))
+        for k in range(6):                         # dashes flying up and out
+            q = -math.pi / 2 + side * (0.3 + k * 0.18)
+            d0, d1 = (70 + 160 * tau) * sz, (100 + 230 * tau) * sz
+            gd.line([((cx + d0 * math.cos(q)) * K, (cy + d0 * math.sin(q)) * K), ((cx + d1 * math.cos(q)) * K, (cy + d1 * math.sin(q)) * K)],
+                    fill=(230, 235, 250, int(230 * a)), width=int(4 * K))
+    st.alpha_composite(g.filter(ImageFilter.GaussianBlur(6 * K)))
+    st.alpha_composite(g)
+
+
 def holding(s):
     return 4 - sum(1 for v in DROP.values() if s >= v)
 
@@ -398,7 +469,7 @@ def frame_story(s):
     cam, shake = camera(s)
     st = Image.new("RGBA", (W * K, H * K), (0, 0, 0, 255))
     RT.sky_and_city(st, cam, s)
-    RT.billboards(st, cam, s, f"{int(weight(s))} KG", "???" if s > 29 else "EGO")
+    RT.billboards(st, cam, s, f"{wstep(s)} KG", "???" if s > 29 else "EGO")
     roof(st, cam, s)
     w = weight(s)
     for nm in ORDER:
@@ -420,6 +491,13 @@ def frame_story(s):
         aura = smooth(clamp((s - 20.4) / 0.6)) if nm == "ANGER" and s < td + 0.3 else 0.0
         glow = 0.6 * smooth(clamp((s - 29.4) / 2)) if nm == "???" else 0.0
         bx, bz = x, -6.0
+        if s < td:                        # a plate lands: everything above the knees sinks, then pushes back
+            dp_ = dip(s)
+            for j in ("hip", "neck", "head", "el", "hl", "er", "hr"):
+                p[j] = p[j] - np.array([0, dp_, 0])
+            for j in ("kl", "kr"):
+                p[j] = p[j] - np.array([0, dp_ * 0.45, 0])
+            by -= dp_
         bend = clamp((w - 140) / 160) * (1.0 if nm == "???" else 0.6)
         tilt = 0.0
         if s >= td:                       # the drop
@@ -450,11 +528,14 @@ def frame_story(s):
             if 0.42 <= v < 0.55:
                 by += 14 * math.sin((v - 0.42) / 0.13 * math.pi)
         if nm == "FEAR" and s >= td + 3.0:
-            bar(st, cam, bx, 48.0, -66.0, weight(td), 0, 0, 0, 0.24)
+            bar(st, cam, bx, 48.0, -66.0, wstep(td), 0, 0, 0, 0.24)
             tags.append((nm, cam.pose(p), False))
             continue
         sp, sc = lifter(st, cam, nm, p, expr, s, aura, glow, strain(nm, s) if s < td else 0.0)
-        bar(st, cam, bx, by, bz, w if s < td else weight(td), ego_plates(s) if nm == "EGO" else 0, tr, bend, tilt)
+        bar(st, cam, bx, by, bz, wstep(s) if s < td else wstep(td), ego_plates(s) if nm == "EGO" else 0, tr, bend, tilt)
+        if s < td:
+            for a_ in ADDS:
+                flash(st, cam, bx, by, bz, s - a_)
         if s >= td:
             v = s - td
             ring(st, cam, x, v - 0.42)
@@ -519,7 +600,8 @@ def frame_story(s):
     # HUD: weight + holding + the line
     if s < END:
         d.rounded_rectangle((W / 2 - 170, 90, W / 2 + 170, 236), 22, fill=(10, 10, 16, 230), outline=(255, 255, 255, 60), width=2)
-        PW.spaced(d, W / 2, 100, f"{int(w)} KG", font("InterDisplay-Bold.otf", 84), (255, 255, 255, 255), 4)
+        pop = max([1 - (s - a_) / 0.2 for a_ in ADDS if 0 <= s - a_ < 0.2] + [0])
+        PW.spaced(d, W / 2, 100 - 6 * pop, f"{wstep(s)} KG", font("InterDisplay-Bold.otf", int(84 + 18 * pop)), (255, 255, 255 - int(80 * pop), 255), 4)
         PW.spaced(d, W / 2, 196, f"{holding(s)} HOLDING", font("Inter-SemiBold.otf", 26), (200, 205, 220, 255), 6)
         ln = [l for t0, l in LINES if s >= t0][-1]
         t0 = [t0 for t0, l in LINES if s >= t0][-1]
@@ -577,13 +659,10 @@ def audio():
     n = int(VDUR * SR)
     out = np.zeros((n, 2))
     put(out, track(MUSIC, HIT - v_of(END), VDUR), 0.0, 1.1, fin=0.05, fout=0.8)
-    last = 60
-    for i in range(int(DUR * 10)):            # a clank for every 10 kg added
-        s = i / 10
-        w = int(weight(s) // 10 * 10)
-        if w > last:
-            mix_in(out, tone(1400, 0.25, (1, 2.4, 5.1), a=0.001, d=0.18), v_of(s), 0.06, 0.0)
-            last = w
+    for a_ in ADDS:                            # a heavy clank + thud for every plate
+        at = v_of(a_)
+        mix_in(out, tone(1100, 0.3, (1, 2.4, 5.1), a=0.001, d=0.2), at, 0.08, 0.0)
+        mix_in(out, tone(70, 0.3, (1, 0.5), a=0.001, d=0.18), at, 0.35, 0.0)
     for nm, td in DROP.items():
         at = v_of(td + 0.42)
         mix_in(out, noise(1.0, 5, lo=60, hi=7000)[:SR] * env(SR, 0.002, 0.8), at, 0.8, 0.0)
