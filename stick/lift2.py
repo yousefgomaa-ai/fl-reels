@@ -231,6 +231,115 @@ def camera2(s):
 
 
 L.lifter = lifter
+
+
+# ---- athletic bodies instead of plain sticks: a V-shaped torso, tapered muscular limbs, shoulders, an oval head ----
+import compare as C  # noqa
+
+
+def _cap(md, Q, a, b, ra, rb):
+    (ax, ay), (bx, by) = Q(a), Q(b)
+    dx, dy = bx - ax, by - ay
+    n = math.hypot(dx, dy) or 1.0
+    px, py = -dy / n, dx / n
+    md.polygon([(ax + px * ra, ay + py * ra), (bx + px * rb, by + py * rb), (bx - px * rb, by - py * rb), (ax - px * ra, ay - py * ra)], fill=255)
+    md.ellipse([ax - ra, ay - ra, ax + ra, ay + ra], fill=255)
+    md.ellipse([bx - rb, by - rb, bx + rb, by + rb], fill=255)
+
+
+def figure2(layer, pts, s, light=(-0.6, -0.8), body=C.BODY, alpha=1.0, blur=0.0, **_):
+    hr = 30 * s
+    xs = [p[0] for p in pts.values()]
+    ys = [p[1] for p in pts.values()]
+    pad = hr + 40 * s + 20
+    x0, y0 = int(min(xs) - pad), int(min(ys) - pad)
+    x1, y1 = int(max(xs) + pad), int(max(ys) + pad)
+    w2, h2 = (x1 - x0) * K, (y1 - y0) * K
+    if w2 <= 4 or h2 <= 4:
+        return
+    m = Image.new("L", (w2, h2), 0)
+    md = ImageDraw.Draw(m)
+
+    def Q(p):
+        return ((p[0] - x0) * K, (p[1] - y0) * K)
+    k = s * K
+    # legs: thick thighs, calves tapering to the ankle
+    for kn, ft in (("kl", "fl"), ("kr", "fr")):
+        _cap(md, Q, pts["hip"], pts[kn], 17 * k, 11.5 * k)
+        _cap(md, Q, pts[kn], pts[ft], 11.5 * k, 7.5 * k)
+        kx, ky = Q(pts[kn])
+        fx, fy = Q(pts[ft])
+        cx, cy = kx + (fx - kx) * 0.3, ky + (fy - ky) * 0.3          # calf
+        md.ellipse([cx - 12.5 * k, cy - 12.5 * k, cx + 12.5 * k, cy + 12.5 * k], fill=255)
+    # torso: broad chest narrowing to the waist, then the hips
+    (nx, ny), (hx, hy) = Q(pts["neck"]), Q(pts["hip"])
+    dx, dy = hx - nx, hy - ny
+    n = math.hypot(dx, dy) or 1.0
+    px, py = -dy / n, dx / n
+    prof = [(0.0, 25), (0.12, 27), (0.38, 23), (0.72, 16), (0.9, 17), (1.0, 18)]
+    left = [(nx + dx * u + px * w * k, ny + dy * u + py * w * k) for u, w in prof]
+    right = [(nx + dx * u - px * w * k, ny + dy * u - py * w * k) for u, w in prof]
+    md.polygon(left + right[::-1], fill=255)
+    md.ellipse([hx - 17 * k, hy - 17 * k, hx + 17 * k, hy + 17 * k], fill=255)
+    # arms: shoulder ball, a big upper arm, the forearm tapering to the wrist
+    for el, hd in (("el", "hl"), ("er", "hr")):
+        _cap(md, Q, pts["neck"], pts[el], 13 * k, 9.5 * k)
+        _cap(md, Q, pts[el], pts[hd], 9.5 * k, 7 * k)
+        ex, ey = Q(pts[el])
+        sx, sy = Q(pts["neck"])
+        bx, by = sx + (ex - sx) * 0.5, sy + (ey - sy) * 0.5           # biceps
+        md.ellipse([bx - 12 * k, by - 12 * k, bx + 12 * k, by + 12 * k], fill=255)
+        wx, wy = Q(pts[hd])
+        fx_, fy_ = ex + (wx - ex) * 0.3, ey + (wy - ey) * 0.3         # forearm
+        md.ellipse([fx_ - 10 * k, fy_ - 10 * k, fx_ + 10 * k, fy_ + 10 * k], fill=255)
+    md.ellipse([nx - 20 * k, ny - 9 * k, nx + 20 * k, ny + 14 * k], fill=255)   # shoulders / traps
+    (qx, qy) = Q(pts["head"])
+    hm = Image.new("L", (w2, h2), 0)             # the head on its own mask, so it keeps its own outline
+    hd_ = ImageDraw.Draw(hm)
+    hd_.ellipse([qx - hr * 0.9 * K, qy - hr * 1.04 * K, qx + hr * 0.9 * K, qy + hr * 0.96 * K], fill=255)
+    _cap(md, Q, pts["neck"], (lerp(pts["neck"][0], pts["head"][0], 0.6), lerp(pts["neck"][1], pts["head"][1], 0.6)), 8 * k, 8 * k)
+
+    def shade(m):
+        a = np.asarray(m, np.float32) / 255
+        dd = 9 * s * K
+        lx, ly = light
+        toward = C._shift(a, -lx * dd, -ly * dd)
+        away = C._shift(a, lx * dd, ly * dd)
+        shadow = Image.fromarray((a * (1 - away) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(5 * s * K))
+        rim = Image.fromarray((a * (1 - toward) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(2.5 * s * K))
+        sh = np.asarray(shadow, np.float32)[..., None] / 255
+        rm = np.asarray(rim, np.float32)[..., None] / 255
+        yy = np.linspace(0, 1, h2, dtype=np.float32)[:, None, None]
+        col = np.array(body, np.float32)[None, None, :] * (1.06 - 0.18 * yy)
+        col = col * (1 - 0.55 * sh) + 44 * rm
+        rgb = np.clip(col * np.ones((h2, w2, 1), np.float32), 0, 255).astype(np.uint8)
+        fig = Image.fromarray(rgb, "RGB").convert("RGBA")
+        fig.putalpha(m)
+        o = Image.new("RGBA", m.size, C.INK + (255,))
+        o.putalpha(m.filter(ImageFilter.MaxFilter(int(2.4 * s * K) * 2 + 1)))
+        o.alpha_composite(fig)
+        return o
+    o = shade(m)
+    o.alpha_composite(shade(hm))
+    od = ImageDraw.Draw(o)                       # a few muscle lines (chest + abs), drawn dark and thin
+    ink = tuple(int(c * 0.55) for c in body) + (200,)
+    lw = max(1, int(1.6 * k))
+    for u0, u1, w in ((0.2, 0.3, 14), ):
+        pass
+    cxm, cym = nx + dx * 0.3, ny + dy * 0.3
+    od.line([(cxm - px * 17 * k, cym - py * 17 * k), (cxm + dx * 0.04, cym + dy * 0.04), (cxm + px * 17 * k, cym + py * 17 * k)], fill=ink, width=lw)
+    od.line([(nx + dx * 0.36, ny + dy * 0.36), (nx + dx * 0.7, ny + dy * 0.7)], fill=ink, width=lw)
+    for u in (0.48, 0.6):
+        cx_, cy_ = nx + dx * u, ny + dy * u
+        od.line([(cx_ - px * 10 * k, cy_ - py * 10 * k), (cx_ + px * 10 * k, cy_ + py * 10 * k)], fill=ink, width=lw)
+    if blur > 0:
+        o = o.filter(ImageFilter.GaussianBlur(blur * K))
+    if alpha < 0.999:
+        o.putalpha(o.split()[3].point(lambda v: int(v * alpha)))
+    layer.alpha_composite(o, (x0 * K, y0 * K))
+
+
+L.figure = figure2
 L.camera = camera2
 
 
