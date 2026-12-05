@@ -216,7 +216,7 @@ def ring(st, cam, t, neon=(255, 60, 70), front=False):
     d = ImageDraw.Draw(st)
     for x, z in corners:
         near = cam.depth((x, DECK, z)) < cam.depth((0, DECK, 0))
-        if near == front:
+        if near == front and cam.depth((x, DECK, z)) > 420:      # a post right at the lens would block the shot
             cube(d, cam, x - 12, x + 12, DECK, DECK + 240, z - 12, z + 12, (40, 40, 50))
             a = P((x, DECK + 240, z))
             ell(d, a[0], a[1], 9, 9, neon + (255,))
@@ -235,28 +235,36 @@ def smoke(st, cam, t):
     st.alpha_composite(g.filter(ImageFilter.GaussianBlur(20 * K)))
 
 
-def fighter(st, cam, nm, p, expr, f, t, aura=0.0):
+def fighter(st, cam, nm, p, expr, f, t, aura=0.0, body=None, halo=0.0):
     sp = cam.pose(p)
     sc = S * cam.scale_at(p["hip"]) * 1.0
     z = sc / S
     col, acc = FIGHTERS[nm]
-    if aura > 0:      # a fire / lightning aura behind him
+    if aura > 0:      # tall flame shards rising from the floor behind him
         g = glow_layer(st.size)
         gd = ImageDraw.Draw(g)
         ac = NEON.get(nm, col)
         hx, hy = sp["hip"]
-        fy = max(sp["fl"][1], sp["fr"][1])
-        for k in range(26):
-            u = (k + 0.5) / 26
-            bx = hx + (u - 0.5) * 120 * z
-            L = (170 + 110 * math.sin(t * 11 + k * 2.3) ** 2) * z * (1 - abs(u - 0.5))
-            w_ = 16 * z
-            for c_, s_ in ((ac, 1.0), (tuple(min(255, int(c + 120)) for c in ac), 0.55)):
-                gd.polygon([((bx - w_ * s_) * K, fy * K), ((bx + w_ * s_) * K, fy * K),
-                            ((bx + 10 * z * math.sin(t * 7 + k)) * K, (fy - L * (1.1 - 0.3 * (s_ < 1)) - 60 * z) * K)], c_ + (int(170 * aura),))
-        gd.ellipse(((hx - 110 * z) * K, (fy - 300 * z) * K, (hx + 110 * z) * K, (fy + 20 * z) * K), ac + (int(70 * aura),))
-        st.alpha_composite(g.filter(ImageFilter.GaussianBlur(5 * K)))
-    figure(st, sp, sc, light=(0.4, -0.9))
+        fy = max(sp["fl"][1], sp["fr"][1]) + 6 * z
+        rng = np.random.default_rng(int(t * 24))
+        for k in range(34):
+            u = rng.uniform(-1, 1)
+            bx = hx + u * 95 * z
+            L = rng.uniform(140, 420) * z * (1 - 0.55 * abs(u))
+            w_ = rng.uniform(5, 13) * z
+            c_ = [ac, tuple(min(255, int(c * 0.6 + 110)) for c in ac), (255, 255, 255)][int(rng.uniform(0, 3)) if rng.uniform() < 0.8 else 2]
+            gd.polygon([((bx - w_) * K, fy * K), ((bx + w_) * K, fy * K), ((bx + rng.uniform(-6, 6) * z) * K, (fy - L) * K)],
+                       c_ + (int(200 * aura),))
+        g2 = g.filter(ImageFilter.GaussianBlur(10 * K))
+        st.alpha_composite(g2)
+        st.alpha_composite(g2)
+        st.alpha_composite(g)
+    if halo > 0:      # a soft white halo around the head
+        g = glow_layer(st.size)
+        hx_, hy_ = sp["head"]
+        ImageDraw.Draw(g).ellipse(((hx_ - 60 * z) * K, (hy_ - 60 * z) * K, (hx_ + 60 * z) * K, (hy_ + 60 * z) * K), (255, 255, 255, int(110 * halo)))
+        st.alpha_composite(g.filter(ImageFilter.GaussianBlur(12 * K)))
+    figure(st, sp, sc, light=(0.4, -0.9), **({"body": body} if body else {}))
     d = ImageDraw.Draw(st)
     hx, hy = sp["hip"]
     nx, ny = sp["neck"]

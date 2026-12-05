@@ -144,11 +144,13 @@ def camera(s, b):
         k_ = b["ko_t"]
         if s >= k_ - 0.05:            # 360 around the knockout
             yaw += 2 * math.pi * smooth(clamp((s - k_ + 0.05) / 0.9))
-            dist = 820
+            dist = 620
         else:
-            dist = lerp(1150, 860, smooth(clamp(v / 1.0)))
+            dist = lerp(900, 640, smooth(clamp(v / 0.8)))
+            if b["name"] == "DISCIPLINE":
+                dist = lerp(640, 520, smooth(clamp((v - 0.5) / 2.5)))
     else:
-        dist = 900 if v < 6 else lerp(900, 640, smooth(clamp((v - 6) / 2.4)))
+        dist = 720 if v < 6 else lerp(720, 520, smooth(clamp((v - 6) / 2.4)))
     # camera shake on every hit
     shake = 0.0
     for h in b.get("hits", []):
@@ -193,6 +195,120 @@ def sparks(st, cam, pos, tau, col=(255, 200, 90), n=28, seed=0):
         p1 = np.array(pos) + v * max(0, tau - 0.03)
         a, b_ = cam.pt(p0), cam.pt(p1)
         line(d, [a, b_], col + (int(255 * (1 - tau / 0.6)),), 3)
+
+
+def starburst(st, cam, pos, tau, big=1.0, seed=0, col=(255, 255, 255)):
+    """the comic impact star: a white spiky burst that pops, holds, shrinks"""
+    if not (0 <= tau < 0.3):
+        return
+    sx, sy = cam.pt(pos)
+    sz = cam.scale_at(pos)
+    k = min(1.0, tau / 0.05) * (1 - smooth(clamp((tau - 0.14) / 0.16)))
+    rng = np.random.default_rng(seed)
+    n = 22
+    R = 150 * sz * big * k
+    pts = []
+    for i in range(n * 2):
+        a = i * math.pi / n + rng.uniform(-0.08, 0.08)
+        r = R * (rng.uniform(0.9, 1.6) if i % 2 == 0 else rng.uniform(0.38, 0.5))
+        pts.append(((sx + r * math.cos(a)) * K, (sy + r * math.sin(a) * 0.95) * K))
+    g = RT.glow_layer(st.size)
+    gd = ImageDraw.Draw(g)
+    gd.polygon(pts, col + (255,))
+    st.alpha_composite(g.filter(ImageFilter.GaussianBlur(8 * K)))
+    st.alpha_composite(g)
+    # thin ring around it
+    rr = R * (1.3 + 2.5 * tau)
+    gr = RT.glow_layer(st.size)
+    ImageDraw.Draw(gr).ellipse(((sx - rr) * K, (sy - rr) * K, (sx + rr) * K, (sy + rr) * K), outline=(255, 255, 255, int(200 * (1 - tau / 0.3))),
+                               width=int(5 * sz * K))
+    st.alpha_composite(gr)
+
+
+def blood(st, cam, pos, tau, n=22, seed=0):
+    if not (0 <= tau < 0.9):
+        return
+    d = ImageDraw.Draw(st)
+    rng = np.random.default_rng(seed + 5)
+    for _ in range(n):
+        v = np.array([rng.uniform(-1, 1), rng.uniform(0.0, 1.2), rng.uniform(-1, 1)]) * rng.uniform(150, 520)
+        p = np.array(pos) + v * tau + np.array([0, -1000 * tau * tau, 0])
+        if p[1] < DECK:
+            p[1] = DECK
+        sx, sy = cam.pt(p)
+        r = rng.uniform(2, 6) * cam.scale_at(p)
+        ell(d, sx, sy, r, r * (0.6 if p[1] <= DECK + 1 else 1), (170, 10, 20, int(230 * (1 - tau / 0.9) ** 0.5)))
+
+
+def floor_ring(st, cam, x, z, tau):
+    """the floor cracks where he lands: an expanding white ring + crack lines"""
+    if not (0 <= tau < 1.2):
+        return
+    g = RT.glow_layer(st.size)
+    gd = ImageDraw.Draw(g)
+    r = 60 + 360 * smooth(clamp(tau / 0.5))
+    a = int(255 * (1 - smooth(clamp((tau - 0.4) / 0.8))))
+    pts = [cam.pt((x + r * math.cos(q), DECK + 1, z + r * math.sin(q))) for q in np.linspace(0, 2 * math.pi, 48)]
+    gd.line([(px * K, py * K) for px, py in pts] + [(pts[0][0] * K, pts[0][1] * K)], fill=(255, 255, 255, a), width=int(10 * K))
+    rng = np.random.default_rng(abs(int(x)))
+    for k in range(12):
+        q = rng.uniform(0, 2 * math.pi)
+        L = rng.uniform(80, 260) * smooth(clamp(tau / 0.3))
+        p0, p1 = cam.pt((x, DECK + 1, z)), cam.pt((x + L * math.cos(q), DECK + 1, z + L * math.sin(q)))
+        gd.line([(p0[0] * K, p0[1] * K), (p1[0] * K, p1[1] * K)], fill=(30, 30, 36, 220), width=int(3 * K))
+    st.alpha_composite(g.filter(ImageFilter.GaussianBlur(3 * K)))
+    st.alpha_composite(g)
+
+
+def pillars(st, cam, t, pos, col, amt):
+    """a vertical light pillar behind a fighter + debris shards floating up"""
+    if amt <= 0:
+        return
+    sx, sy = cam.pt(pos)
+    sz = cam.scale_at(pos)
+    g = RT.glow_layer(st.size)
+    gd = ImageDraw.Draw(g)
+    w = 140 * sz
+    for k in range(18):
+        x = sx + (k / 17 - 0.5) * 2 * w
+        hgt = H * (0.6 + 0.4 * math.sin(t * 9 + k * 1.7) ** 2)
+        gd.line([(x * K, sy * K), (x * K, (sy - hgt) * K)], fill=col + (int(110 * amt),), width=int(rng_w(k) * sz * K))
+    st.alpha_composite(g.filter(ImageFilter.GaussianBlur(14 * K)))
+    st.alpha_composite(g.filter(ImageFilter.GaussianBlur(3 * K)))
+    d = ImageDraw.Draw(st)
+    rng = np.random.default_rng(3)
+    for k in range(26):
+        ph = (t * 0.6 + k / 26) % 1.0
+        x = sx + rng.uniform(-1, 1) * w * 1.4
+        y = sy - ph * 900 * sz
+        r = rng.uniform(5, 11) * sz
+        a0 = rng.uniform(0, 6.28) + t * 3
+        poly(d, [(x + r * math.cos(a0 + q * 2.09), y + r * math.sin(a0 + q * 2.09)) for q in range(3)], (20, 20, 26, int(230 * amt * (1 - ph))))
+
+
+def rng_w(k):
+    return 6 + 10 * ((k * 7) % 5) / 4
+
+
+def shards(im, tau):
+    """the final: the screen breaks into white shards with a blue/red crack down the middle"""
+    if tau < 0:
+        return im
+    d = ImageDraw.Draw(im)
+    rng = np.random.default_rng(11)
+    k = smooth(clamp(tau / 0.25))
+    cx, cy = W / 2, H * 0.55
+    for i in range(30):
+        a = rng.uniform(0, 2 * math.pi)
+        r0 = rng.uniform(0, 200)
+        L = rng.uniform(600, 1600) * k
+        w = rng.uniform(0.05, 0.16)
+        d.polygon([(cx + r0 * math.cos(a), cy + r0 * math.sin(a)), (cx + L * math.cos(a - w), cy + L * math.sin(a - w)),
+                   (cx + L * math.cos(a + w), cy + L * math.sin(a + w))], fill=(255, 255, 255, 255))
+    pts = [(cx + 30 * math.sin(y / 37) + rng.uniform(-14, 14), y) for y in range(0, H, 40)]
+    for dx, col in ((-12, (80, 150, 255)), (12, (255, 60, 70)), (0, (20, 20, 40))):
+        d.line([(x + dx, y) for x, y in pts], fill=col + (int(255 * k),), width=14 if dx else 8)
+    return im
 
 
 def label(d, cam, p, nm):
@@ -271,10 +387,16 @@ def frame_story(s):
             pos = (0.0, DECK + 230, 0.0)
             ko = h == b["ko_t"]
             if b.get("absorb") and h != b["ko_t"]:
+                starburst(st, cam, pos, tau, 0.45, int(h * 10))           # it lands... and does nothing
                 sparks(st, cam, pos, tau, (255, 120, 100), 10, int(h * 10))
             else:
+                starburst(st, cam, pos, tau, 1.5 if ko else 0.9, int(h * 10))
                 shockwave(st, cam, pos, tau, big=1.6 if ko else 0.8)
                 sparks(st, cam, pos, tau, n=40 if ko else 18, seed=int(h * 10))
+                blood(st, cam, pos, tau, 30 if ko else 12, int(h * 10))
+            if ko:
+                fx = (XL - 110) if b["ko"] == "L" else (XR + 110)
+                floor_ring(st, cam, fx, 0.0, tau - 0.55)
     else:                             # the final: OBSESSION walks in, DISCIPLINE waits
         dp = stance(v, XL, 1)
         aura_d = 0.5 + 0.5 * smooth(clamp((v - 4.5) / 0.6))
@@ -296,8 +418,19 @@ def frame_story(s):
         people.append((dp, "DISCIPLINE", "determined", 1, aura_d))
         people.append((op, "OBSESSION", "smug" if v < 3 else "determined", -1, aura_o))
     people.sort(key=lambda it: -cam.depth(it[0]["hip"]))
+    if b.get("final"):
+        v_ = s - b["t0"]
+        pillars(st, cam, s, (XL, DECK, 0.0), (80, 160, 255), smooth(clamp((v_ - 4.4) / 0.6)))
+        pillars(st, cam, s, (XR, DECK, 0.0), (255, 50, 70), smooth(clamp((v_ - 5.5) / 0.6)))
     for p, nm, expr, f, aura in people:
-        RT.fighter(st, cam, nm, p, expr, cam.facing(hd(f)), s, aura)
+        body = None
+        if expr == "tired":
+            body = (150, 150, 160)
+        if nm == "EGO" and aura > 0.3:
+            body = (215, 40, 45)
+        if nm == "OBSESSION" and aura > 0.3:
+            body = (235, 205, 205)
+        RT.fighter(st, cam, nm, p, expr, cam.facing(hd(f)), s, aura, body=body, halo=0.0 if expr == "tired" else 0.7)
     RT.ring(st, cam, s, neon, front=True)
     # final clash light
     if b.get("final"):
@@ -305,6 +438,15 @@ def frame_story(s):
         if tau >= 0:
             shockwave(st, cam, (0.0, DECK + 230, 0.0), tau, (220, 230, 255), 2.5)
     im = RT.post(st.resize((W, H), Image.LANCZOS))
+    grey = 0.0
+    for h in b.get("hits", []):
+        if 0 <= s - h < 0.22:
+            grey = max(grey, 1 - (s - h) / 0.22)
+    if grey > 0:
+        a = np.asarray(im.convert("RGB"), np.float32)
+        g_ = a.mean(axis=2, keepdims=True)
+        g_ = np.clip((g_ - 128) * 1.35 + 128, 0, 255)
+        im = Image.fromarray(np.clip(a * (1 - grey) + g_ * grey, 0, 255).astype(np.uint8)).convert("RGBA")
     if jit[0] or jit[1]:
         im = Image.fromarray(np.roll(np.asarray(im), (int(jit[1]), int(jit[0])), axis=(0, 1)))
     d = ImageDraw.Draw(im)
@@ -344,7 +486,9 @@ def frame_story(s):
         if 0 <= s - bb["ko_t"] < 0.12:
             im.alpha_composite(Image.new("RGBA", im.size, (255, 255, 255, int(200 * (1 - (s - bb["ko_t"]) / 0.12)))))
     if s >= FINAL_HIT:
-        im.alpha_composite(Image.new("RGBA", im.size, (255, 255, 255, int(255 * smooth(clamp((s - FINAL_HIT) / 0.35))))))
+        im = shards(im, s - FINAL_HIT)
+        if s - FINAL_HIT > 0.9:
+            im.alpha_composite(Image.new("RGBA", im.size, (255, 255, 255, int(255 * smooth(clamp((s - FINAL_HIT - 0.9) / 0.5))))))
     for bb in BOUTS[1:]:
         if abs(s - bb["t0"]) < 0.1:
             im = whip(im, 1 - abs(s - bb["t0"]) / 0.1)
