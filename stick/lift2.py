@@ -150,35 +150,88 @@ def drop_plate(st, cam, x, y, z, tau):
     d = ImageDraw.Draw(st)
     for side in (-1, 1):
         xp = x + side * (0.6 + k * 0.07) * 130
-        if tau < 0:                               # falling (gravity: slow, then fast)
+        if tau < 0:                               # falling (gravity): motion-blur ghosts trail above it
             u = (tau + FALL) / FALL
-            yy = y + 300 * (1 - u * u)
-            top = cam.pt((xp, yy + r, z))
-            g = RT.glow_layer(st.size)
-            gd = ImageDraw.Draw(g)
-            for j in (-0.7, 0.0, 0.7):            # speed streaks above it
-                sx = top[0] + j * r * sz
-                gd.line([(sx * K, (top[1] - 10 * sz) * K), (sx * K, (top[1] - (60 + 200 * u) * sz) * K)],
-                        fill=(255, 255, 255, int(150 * u)), width=int(4 * K))
-            st.alpha_composite(g.filter(ImageFilter.GaussianBlur(2 * K)))
-            L.plate(d, cam, xp, yy, z, r, 8, (44, 116, 245), side)
-        else:                                     # the slam: impact lines + a puff of chalk
+            fy = lambda uu: y + 300 * (1 - uu * uu)          # noqa
+            for gk, ga in ((3, 40), (2, 70), (1, 110)):
+                uu = max(0.0, u - gk * 0.06)
+                g = RT.glow_layer(st.size)
+                L.plate(ImageDraw.Draw(g), cam, xp, fy(uu), z, r, 8, (44, 116, 245), side)
+                arr = np.asarray(g).copy()
+                arr[..., 3] = (arr[..., 3].astype(np.float32) * ga / 255).astype(np.uint8)
+                st.alpha_composite(Image.fromarray(arr))
+            L.plate(d, cam, xp, fy(u), z, r, 8, (44, 116, 245), side)
+        else:                                     # the slam: a flat shockwave ring on the sleeve + sparks
             a = 1 - tau / 0.3
             cx, cy = cam.pt((xp, y, z))
             g = RT.glow_layer(st.size)
             gd = ImageDraw.Draw(g)
-            for q in range(8):
-                ang = -math.pi / 2 + (q - 3.5) * 0.32
-                d0, d1 = (r + 10 + 120 * tau) * sz, (r + 40 + 220 * tau) * sz
-                gd.line([((cx + d0 * math.cos(ang)) * K, (cy + d0 * math.sin(ang)) * K),
-                         ((cx + d1 * math.cos(ang)) * K, (cy + d1 * math.sin(ang)) * K)],
-                        fill=(255, 255, 255, int(240 * a)), width=int(5 * K))
-            for q in range(5):                    # chalk puff
-                px = cx + (q - 2) * 22 * sz + side * 40 * tau * sz
-                pr = (8 + 40 * tau) * sz
-                py = cy + r * sz * 0.6
-                gd.ellipse(((px - pr) * K, (py - pr) * K, (px + pr) * K, (py + pr) * K), fill=(235, 235, 240, int(70 * a)))
-            st.alpha_composite(g.filter(ImageFilter.GaussianBlur(3 * K)))
+            if tau < 0.12:                        # the plate's rim flashes white for a beat
+                rim = L._ring(cam, xp, y, z, r * 1.02)
+                gd.line([(px_ * K, py_ * K) for px_, py_ in rim + [rim[0]]], fill=(255, 255, 255, int(255 * (1 - tau / 0.12))),
+                        width=int(5 * sz * K))
+            rng = np.random.default_rng(abs(int(xp)) + 7)
+            for q in range(12):                   # hot sparks out of the contact
+                ang = rng.uniform(-math.pi, 0)
+                sp_ = rng.uniform(140, 320)
+                px = cx + math.cos(ang) * sp_ * tau * sz
+                py = cy + (math.sin(ang) * sp_ * tau + 900 * tau * tau) * sz
+                L_ = 14 * sz * a
+                gd.line([(px * K, py * K), ((px - math.cos(ang) * L_) * K, (py - math.sin(ang) * L_) * K)],
+                        fill=(255, 220, 150, int(255 * a)), width=int(3 * K))
+            st.alpha_composite(g.filter(ImageFilter.GaussianBlur(4 * K)))
+            st.alpha_composite(g)
+
+
+def scarf(st, sp, z, t):
+    """???'s red scarf: a wrap round the neck and two tails fluttering out to the side"""
+    d = ImageDraw.Draw(st)
+    nx, ny = sp["neck"]
+    hx, hy = sp["head"]
+    cx, cy = nx, ny + 4 * z
+    red, dark = (215, 30, 38, 255), (120, 10, 18, 255)
+    for k, (ln, ph) in enumerate(((125, 0.0), (100, 1.3))):
+        pts_t, pts_b = [], []
+        for j in range(13):
+            v = j / 12
+            px = cx + 10 * z + v * ln * z
+            wave = (10 + 16 * v) * z * math.sin(t * 11 - v * 7 + ph)
+            py = cy + 6 * z + v * (40 + 14 * k) * z + wave
+            wdt = (13 - 4 * v) * z
+            pts_t.append((px, py - wdt / 2))
+            pts_b.append((px, py + wdt / 2))
+        poly(d, pts_t + pts_b[::-1], (dark if k else red))
+        line(d, pts_t + pts_b[::-1] + [pts_t[0]], (12, 8, 10, 255), 3)
+        for j in (11, 12):                        # frayed ends
+            line(d, [pts_t[j], (pts_t[j][0] + 9 * z, pts_t[j][1] + 3 * z)], dark, 2)
+    ell(d, cx, cy, 19 * z, 9 * z, (12, 8, 10, 255))
+    ell(d, cx, cy, 16.5 * z, 6.5 * z, red)
+    line(d, [(cx - 16 * z, cy - 1 * z), (cx + 14 * z, cy - 4 * z)], (255, 120, 120, 200), 2)
+
+
+_lf = L.lifter
+
+
+def lifter(st, cam, nm, p, expr, t, *a, **k):
+    sp, sc = _lf(st, cam, nm, p, expr, t, *a, **k)
+    if nm == "???" and sc:
+        scarf(st, sp, sc / L.S, t)
+    return sp, sc
+
+
+_camf = L.camera
+
+
+def camera2(s):
+    cam, shake = _camf(s)
+    for a_ in L.ADDS:                             # a short kick on each slam
+        if 0 <= s - a_ < 0.12:
+            shake = max(shake, 0.5 * (1 - (s - a_) / 0.12))
+    return cam, shake
+
+
+L.lifter = lifter
+L.camera = camera2
 
 
 L.frame_story = frame_story
