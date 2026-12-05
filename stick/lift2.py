@@ -263,42 +263,15 @@ def figure2(layer, pts, s, light=(-0.6, -0.8), body=C.BODY, alpha=1.0, blur=0.0,
     def Q(p):
         return ((p[0] - x0) * K, (p[1] - y0) * K)
     k = s * K
-    # legs: thick thighs, calves tapering to the ankle
-    for kn, ft in (("kl", "fl"), ("kr", "fr")):
-        _cap(md, Q, pts["hip"], pts[kn], 17 * k, 11.5 * k)
-        _cap(md, Q, pts[kn], pts[ft], 11.5 * k, 7.5 * k)
-        kx, ky = Q(pts[kn])
-        fx, fy = Q(pts[ft])
-        cx, cy = kx + (fx - kx) * 0.3, ky + (fy - ky) * 0.3          # calf
-        md.ellipse([cx - 12.5 * k, cy - 12.5 * k, cx + 12.5 * k, cy + 12.5 * k], fill=255)
-    # torso: broad chest narrowing to the waist, then the hips
+    lw = 15 * k                                  # half-width: a thick, even limb (the reference look, a bit stronger)
+    for b0, b1 in (("hip", "kl"), ("kl", "fl"), ("hip", "kr"), ("kr", "fr"), ("neck", "el"), ("el", "hl"), ("neck", "er"), ("er", "hr")):
+        _cap(md, Q, pts[b0], pts[b1], lw, lw)
+    _cap(md, Q, pts["neck"], pts["hip"], 16.5 * k, 16.5 * k)
     (nx, ny), (hx, hy) = Q(pts["neck"]), Q(pts["hip"])
-    dx, dy = hx - nx, hy - ny
-    n = math.hypot(dx, dy) or 1.0
-    px, py = -dy / n, dx / n
-    prof = [(0.0, 25), (0.12, 27), (0.38, 23), (0.72, 16), (0.9, 17), (1.0, 18)]
-    left = [(nx + dx * u + px * w * k, ny + dy * u + py * w * k) for u, w in prof]
-    right = [(nx + dx * u - px * w * k, ny + dy * u - py * w * k) for u, w in prof]
-    md.polygon(left + right[::-1], fill=255)
-    md.ellipse([hx - 17 * k, hy - 17 * k, hx + 17 * k, hy + 17 * k], fill=255)
-    # arms: shoulder ball, a big upper arm, the forearm tapering to the wrist
-    for el, hd in (("el", "hl"), ("er", "hr")):
-        _cap(md, Q, pts["neck"], pts[el], 13 * k, 9.5 * k)
-        _cap(md, Q, pts[el], pts[hd], 9.5 * k, 7 * k)
-        ex, ey = Q(pts[el])
-        sx, sy = Q(pts["neck"])
-        bx, by = sx + (ex - sx) * 0.5, sy + (ey - sy) * 0.5           # biceps
-        md.ellipse([bx - 12 * k, by - 12 * k, bx + 12 * k, by + 12 * k], fill=255)
-        wx, wy = Q(pts[hd])
-        fx_, fy_ = ex + (wx - ex) * 0.3, ey + (wy - ey) * 0.3         # forearm
-        md.ellipse([fx_ - 10 * k, fy_ - 10 * k, fx_ + 10 * k, fy_ + 10 * k], fill=255)
-    md.ellipse([nx - 20 * k, ny - 9 * k, nx + 20 * k, ny + 14 * k], fill=255)   # shoulders / traps
     (qx, qy) = Q(pts["head"])
-    hm = Image.new("L", (w2, h2), 0)             # the head on its own mask, so it keeps its own outline
-    hd_ = ImageDraw.Draw(hm)
-    hd_.ellipse([qx - hr * 0.9 * K, qy - hr * 1.04 * K, qx + hr * 0.9 * K, qy + hr * 0.96 * K], fill=255)
-    _cap(md, Q, pts["neck"], (lerp(pts["neck"][0], pts["head"][0], 0.6), lerp(pts["neck"][1], pts["head"][1], 0.6)), 8 * k, 8 * k)
-
+    hr2 = 36 * s
+    hm = Image.new("L", (w2, h2), 0)
+    ImageDraw.Draw(hm).ellipse([qx - hr2 * K, qy - hr2 * K, qx + hr2 * K, qy + hr2 * K], fill=255)
     def shade(m):
         a = np.asarray(m, np.float32) / 255
         dd = 9 * s * K
@@ -321,17 +294,10 @@ def figure2(layer, pts, s, light=(-0.6, -0.8), body=C.BODY, alpha=1.0, blur=0.0,
         return o
     o = shade(m)
     o.alpha_composite(shade(hm))
-    od = ImageDraw.Draw(o)                       # a few muscle lines (chest + abs), drawn dark and thin
-    ink = tuple(int(c * 0.55) for c in body) + (200,)
-    lw = max(1, int(1.6 * k))
-    for u0, u1, w in ((0.2, 0.3, 14), ):
-        pass
-    cxm, cym = nx + dx * 0.3, ny + dy * 0.3
-    od.line([(cxm - px * 17 * k, cym - py * 17 * k), (cxm + dx * 0.04, cym + dy * 0.04), (cxm + px * 17 * k, cym + py * 17 * k)], fill=ink, width=lw)
-    od.line([(nx + dx * 0.36, ny + dy * 0.36), (nx + dx * 0.7, ny + dy * 0.7)], fill=ink, width=lw)
-    for u in (0.48, 0.6):
-        cx_, cy_ = nx + dx * u, ny + dy * u
-        od.line([(cx_ - px * 10 * k, cy_ - py * 10 * k), (cx_ + px * 10 * k, cy_ + py * 10 * k)], fill=ink, width=lw)
+    g = Image.new("RGBA", m.size, (0, 0, 0, 0))   # glossy highlight on the head
+    gx, gy = qx + hr2 * 0.38 * K, qy - hr2 * 0.42 * K
+    ImageDraw.Draw(g).ellipse([gx - hr2 * 0.3 * K, gy - hr2 * 0.22 * K, gx + hr2 * 0.3 * K, gy + hr2 * 0.22 * K], fill=(255, 255, 255, 140))
+    o.alpha_composite(g.filter(ImageFilter.GaussianBlur(4 * k)))
     if blur > 0:
         o = o.filter(ImageFilter.GaussianBlur(blur * K))
     if alpha < 0.999:
@@ -340,6 +306,43 @@ def figure2(layer, pts, s, light=(-0.6, -0.8), body=C.BODY, alpha=1.0, blur=0.0,
 
 
 L.figure = figure2
+
+
+# ---- the tremble: fast, uneven shaking of every part (not one smooth sway), growing with the strain ----
+def _jit(s, seed):
+    return (math.sin(s * 71 + seed) * 0.5 + math.sin(s * 113 + seed * 2.3) * 0.3 + math.sin(s * 167 + seed * 3.7) * 0.2)
+
+
+def hold2(nm, s, x):
+    st_ = L.strain(nm, s)
+    A = (1.0 + 11.0 * st_ ** 1.4) if nm != "???" else 0.5
+    sd = x * 0.013
+    p = L.pose3(L.SQ, 31.9 + 0.5 * st_, (x, 0.0), L.FACE, L.S)
+    low = min(p["fl"][1], p["fr"][1])
+    p = {j: q - np.array([0, low - 4, 0]) for j, q in p.items()}
+    for j, dx in (("kl", -24), ("fl", -30), ("kr", 24), ("fr", 30)):
+        p[j] = p[j] + np.array([dx * L.S, 0, 0])
+    for j, sg in (("kl", 1), ("kr", -1)):          # knees knock in and out
+        p[j] = p[j] + np.array([sg * 0.7 * A * _jit(s, sd + 5 + sg), 0.25 * A * _jit(s, sd + 9 + sg), 0])
+    p["hip"] = p["hip"] + np.array([0.35 * A * _jit(s, sd + 1), 0.3 * A * _jit(s, sd + 2), 0])
+    hip = p["hip"]
+    tx = A * _jit(s, sd + 3)
+    neck = hip + np.array([0.5 * tx, 104 * L.S + 0.4 * A * _jit(s, sd + 4), 0])
+    p["neck"] = neck
+    p["head"] = neck + np.array([0.6 * tx + 0.4 * A * _jit(s, sd + 6), 44 * L.S + 0.3 * A * _jit(s, sd + 7), -4])
+    up_ = 128 * L.S * (1 - 0.12 * st_)
+    by = 1.0 * A * _jit(s, sd + 8)                 # the bar bobs up and down
+    bar_y = neck[1] + up_ + by
+    tr = tx
+    for side, sx in (("l", -1), ("r", 1)):
+        hand = np.array([x + sx * 52 * L.S + tr, bar_y + sx * 0.5 * A * _jit(s, sd + 10), -6.0])
+        p["h" + side] = hand
+        e2 = L.ik((neck[0], -neck[1]), (hand[0], -hand[1]), 68 * L.S, 66 * L.S, -sx)
+        p["e" + side] = np.array([e2[0] + sx * 0.6 * A * _jit(s, sd + 12 + sx), -e2[1], -3.0])
+    return p, bar_y, tr
+
+
+L.hold = hold2
 L.camera = camera2
 
 
