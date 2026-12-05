@@ -166,10 +166,6 @@ def drop_plate(st, cam, x, y, z, tau):
             cx, cy = cam.pt((xp, y, z))
             g = RT.glow_layer(st.size)
             gd = ImageDraw.Draw(g)
-            if tau < 0.12:                        # the plate's rim flashes white for a beat
-                rim = L._ring(cam, xp, y, z, r * 1.02)
-                gd.line([(px_ * K, py_ * K) for px_, py_ in rim + [rim[0]]], fill=(255, 255, 255, int(255 * (1 - tau / 0.12))),
-                        width=int(5 * sz * K))
             rng = np.random.default_rng(abs(int(xp)) + 7)
             for q in range(12):                   # hot sparks out of the contact
                 ang = rng.uniform(-math.pi, 0)
