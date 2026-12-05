@@ -126,6 +126,79 @@ def camera(s):
 
 L.camera = camera
 
+# ---- a plate falls from above onto each sleeve (replaces the round light-blue flash) ----
+FALL = 0.36            # seconds of free fall before the slam
+_NOW = [0.0]
+_fs = L.frame_story
+
+
+def frame_story(s):
+    _NOW[0] = s
+    return _fs(s)
+
+
+def drop_plate(st, cam, x, y, z, tau):
+    if not (-FALL <= tau < 0.3):
+        return
+    w = L.wstep(_NOW[0] - tau)                    # the weight once this plate is on
+    n = 1 + int((w - 60) / 35)
+    k = n - 1
+    while k > 0 and 0.6 + k * 0.07 > 0.97:
+        k -= 1
+    r = 50 - 3 * k
+    sz = cam.scale_at((x, y, z))
+    d = ImageDraw.Draw(st)
+    for side in (-1, 1):
+        xp = x + side * (0.6 + k * 0.07) * 130
+        if tau < 0:                               # falling (gravity: slow, then fast)
+            u = (tau + FALL) / FALL
+            yy = y + 300 * (1 - u * u)
+            top = cam.pt((xp, yy + r, z))
+            g = RT.glow_layer(st.size)
+            gd = ImageDraw.Draw(g)
+            for j in (-0.7, 0.0, 0.7):            # speed streaks above it
+                sx = top[0] + j * r * sz
+                gd.line([(sx * K, (top[1] - 10 * sz) * K), (sx * K, (top[1] - (60 + 200 * u) * sz) * K)],
+                        fill=(255, 255, 255, int(150 * u)), width=int(4 * K))
+            st.alpha_composite(g.filter(ImageFilter.GaussianBlur(2 * K)))
+            L.plate(d, cam, xp, yy, z, r, 8, (44, 116, 245), side)
+        else:                                     # the slam: impact lines + a puff of chalk
+            a = 1 - tau / 0.3
+            cx, cy = cam.pt((xp, y, z))
+            g = RT.glow_layer(st.size)
+            gd = ImageDraw.Draw(g)
+            for q in range(8):
+                ang = -math.pi / 2 + (q - 3.5) * 0.32
+                d0, d1 = (r + 10 + 120 * tau) * sz, (r + 40 + 220 * tau) * sz
+                gd.line([((cx + d0 * math.cos(ang)) * K, (cy + d0 * math.sin(ang)) * K),
+                         ((cx + d1 * math.cos(ang)) * K, (cy + d1 * math.sin(ang)) * K)],
+                        fill=(255, 255, 255, int(240 * a)), width=int(5 * K))
+            for q in range(5):                    # chalk puff
+                px = cx + (q - 2) * 22 * sz + side * 40 * tau * sz
+                pr = (8 + 40 * tau) * sz
+                py = cy + r * sz * 0.6
+                gd.ellipse(((px - pr) * K, (py - pr) * K, (px + pr) * K, (py + pr) * K), fill=(235, 235, 240, int(70 * a)))
+            st.alpha_composite(g.filter(ImageFilter.GaussianBlur(3 * K)))
+
+
+L.frame_story = frame_story
+L.flash = drop_plate
+_au = L.audio
+
+
+def audio():
+    out = _au()
+    for a_ in L.ADDS:                             # a whoosh as each plate falls
+        n = int(FALL * L.SR)
+        at = L.v_of(a_ - FALL)
+        w = L.noise(FALL, 3, lo=300, hi=4000)[:n] * np.linspace(0, 1, n) ** 2
+        L.mix_in(out, w, at, 0.18, 0.0)
+    out /= max(1.0, np.abs(out).max() / 0.9)
+    return out
+
+
+L.audio = audio
+
 
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
