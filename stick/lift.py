@@ -581,7 +581,7 @@ def frame_story(s):
     for t0, t1, txt, who in ((7.2, 8.4, "MORE!", "EGO"), (8.6, 10.2, "LOOK AT ME!", "EGO"), (13.2, 14.4, "WHAT IF IT CRUSHES ME?", "FEAR"),
                              (20.6, 22.2, "AAAARGH!", "ANGER")):
         hx, hy = heads[who]
-        R.bubble(lay, s, t0, t1, txt, min(W - 260, max(260, hx)), hy - 80, 36)
+        R.bubble(lay, s, t0, t1, txt, min(W - 450, max(450, hx)), hy - 90, 58)
     im.alpha_composite(lay.resize((W, H), Image.LANCZOS))
     if 14.4 <= s < 15.6:          # FEAR imagines himself crushed under the bar
         hx, hy = heads["FEAR"]
