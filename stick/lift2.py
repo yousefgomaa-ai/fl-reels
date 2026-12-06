@@ -265,7 +265,7 @@ def figure2(layer, pts, s, light=(-0.6, -0.8), body=C.BODY, alpha=1.0, blur=0.0,
     _cap(md, Q, pts["neck"], pts["hip"], 16.5 * k, 16.5 * k)
     (nx, ny), (hx, hy) = Q(pts["neck"]), Q(pts["hip"])
     (qx, qy) = Q(pts["head"])
-    hr2 = 36 * s
+    hr2 = 36 * s * _.get("head", 1.0)
     hm = Image.new("L", (w2, h2), 0)
     ImageDraw.Draw(hm).ellipse([qx - hr2 * K, qy - hr2 * K, qx + hr2 * K, qy + hr2 * K], fill=255)
     def shade(m):
