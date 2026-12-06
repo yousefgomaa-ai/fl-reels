@@ -33,6 +33,7 @@ FPS, SR = 30, 44100
 SPEED = 1.1
 YELL, ARGUE, KNEEL, CRY, SCARED, SIT, WALK = ("018/18_10", "080/80_48", "023/23_03", "022/22_03", "079/79_73", "013/13_04",
                                              "007/07_01")
+HI5_KID, HI5_DAD = "020/20_11", "021/21_11"     # a real two-person high five
 PH = 930                         # panel height; the strip between the panels is 60 px
 TOP_Y, BOT_Y = 0, PH + 60
 RIGHT, LEFT = 0.0, math.pi       # headings
@@ -49,22 +50,23 @@ SCENES = [   # name, start, age label, the son's quote in the strip, son scale
 ]
 END = 30.2
 DUR = 33.2
-TRUST = {"top": [(0, 60), (3.0, 40), (11.0, 22), (19.0, 6), (26.0, 0)],
-         "bot": [(0, 60), (3.6, 78), (13.0, 90), (20.5, 100), (26.0, 100)]}
+TRUST = {"top": [(0, 100), (2.6, 100), (3.4, 72), (9.8, 70), (10.6, 44), (16.8, 42), (17.6, 18), (24.0, 16), (25.0, 0)],
+         "bot": [(0, 100), (0.6, 84), (2.6, 84), (3.6, 100), (8.2, 100), (8.6, 82), (12.8, 86), (13.4, 100), (15.8, 100),
+                 (16.2, 80), (19.5, 84), (20.8, 100), (30, 100)]}
 CAPS = {   # panel -> (from, text)
     "top": [(0.0, "TWO DADS."), (4.4, "DAD BROKE HIS HEART."), (8.0, ""), (11.2, "SO HE STOPPED\nSHOWING HIM THINGS."), (15.5, ""),
-            (18.6, "HE STOPPED\nTALKING TO HIM."), (23.0, ""), (26.4, "HE BECAME\nHIS FATHER.")],
+            (18.6, "HE STOPPED\nTALKING TO HIM."), (23.0, ""), (25.6, "HE BECAME\nHIS FATHER.")],
     "bot": [(0.0, "SAME SON."), (4.4, "DAD ASKED\nIF HE WAS OK."), (8.0, ""), (10.8, "THEY STUDIED\nTOGETHER."), (13.0, "NEXT TIME: B+."),
-            (15.5, ""), (18.8, "HE TOLD HIM\nEVERYTHING."), (23.0, ""), (26.4, "HE BECAME\nHIS FATHER.")],
+            (15.5, ""), (18.8, "HE TOLD HIM\nEVERYTHING."), (23.0, ""), (25.6, "HE BECAME\nHIS FATHER.")],
 }
 BUBBLES = {
     "top": [(2.3, 4.2, "WHAT DID YOU DO?!", "dad"), (9.6, 11.2, "USELESS!", "dad"), (17.0, 18.6, "MY CAR!!", "dad"),
-            (24.6, 26.4, "WHAT DID YOU DO?!", "son")],
+            (23.6, 25.4, "WHAT DID YOU DO?!", "son")],
     "bot": [(2.3, 4.2, "ARE YOU OK?", "dad"), (9.6, 10.8, "LET'S FIX IT.", "dad"),
-            (17.0, 18.8, "THE CAR CAN BE FIXED.\nYOU CAN'T.", "dad"), (24.6, 26.4, "ARE YOU OK?", "son")],
+            (17.0, 18.8, "THE CAR CAN BE FIXED.\nYOU CAN'T.", "dad"), (23.6, 25.4, "ARE YOU OK?", "son")],
 }
 CUTS = [s[1] for s in SCENES[1:]]
-BRICKS = [9.9, 10.5, 11.1, 11.7, 17.4, 17.9, 18.4, 18.9, 19.4, 19.9, 25.2, 25.7, 26.2, 26.7, 27.2]   # a row drops in
+BRICKS = [9.9, 10.5, 11.1, 11.7, 17.4, 17.9, 18.4, 18.9, 19.4, 19.9] + [24.0 + 0.42 * j for j in range(14)]   # a row drops in
 
 
 def scene_at(s):
@@ -101,12 +103,18 @@ from mocap import SEG  # noqa
 _PAIR_ORG = None
 
 
-def pose_shared(name, t, pos, heading, scale):
-    """like pose3, but both people of a two-person take keep their real recorded positions (22_03 + 23_03)"""
-    global _PAIR_ORG
+_ORGS = {}
+
+
+def pose_shared(name, t, pos, heading, scale, pair=None, tref=0.0):
+    """like pose3, but both people of a two-person take keep their real recorded positions"""
+    pair = pair or (CRY, KNEEL)
     c = _clip(name)
-    if _PAIR_ORG is None:
-        _PAIR_ORG = (_clip(CRY).J["hip"][0] + _clip(KNEEL).J["hip"][0]) / 2
+    key = (pair, tref)
+    if key not in _ORGS:
+        a_, b_ = _clip(pair[0]), _clip(pair[1])
+        _ORGS[key] = (a_.J["hip"][int(a_.frame(tref))] + b_.J["hip"][int(b_.frame(tref))]) / 2
+    _PAIR_ORG = _ORGS[key]
     f = c.frame(t)
     i = int(f)
     a = f - i
@@ -161,6 +169,7 @@ def cast(panel, s):
             dad = idle(DX, LEFT, 1.0, s)
             kid = idle(KX, RIGHT, ks, s, 1.3)
             yell = {"six": 2.3, "twelve": 9.6 - 8.0, "seventeen": 17.0 - 15.5}[nm]
+            yend = yell + 2.1
             if nm == "seventeen":         # the dad goes to the car first, hands on the head
                 dad = at(YELL, 4.2 + clamp((u - 0.8) / 2.0) * 0.6, DX + 40, RIGHT, 1.0)
                 if u > yell:
@@ -168,24 +177,41 @@ def cast(panel, s):
             elif u > yell:
                 clip_, a = (YELL, 10.4) if nm == "six" else (ARGUE, 5.9)
                 dad = mix(dad, at(clip_, a + min(1.7, (u - yell) * 0.9), DX, LEFT, 1.0), (u - yell) / 0.3)
+            if u > yend:                  # then he turns his back on him
+                dad = mix(dad, idle(DX + (40 if nm == "seventeen" else 0), RIGHT, 1.0, s), (u - yend) / 0.35)
             if u > yell + 0.2:            # the son shrinks: hides his face
                 kid = mix(kid, at(CRY, 1.4 + ((u - yell) * 0.7) % 2.6, KX, RIGHT, ks), (u - yell - 0.2) / 0.4)
-            yelling = yell <= u < yell + 2.0
-            dcol = tuple(int(lerp(c, r, 0.75 * smooth(clamp((u - yell) / 0.3)) * (1 - smooth(clamp((u - yell - 2.2) / 0.6)))))
+            w0 = yend + 0.2               # ... gets up, walks away to the corner, sits alone with his back to him
+            if u > w0:
+                k = smooth(clamp((u - w0) / 1.3))
+                wx = lerp(KX, KX - 105, k)
+                walk = at(WALK, 0.3 + ((u - w0) * 1.2) % 1.2, wx, LEFT, ks)
+                kid = mix(kid, walk, (u - w0) / 0.3)
+                if u > w0 + 1.2:
+                    kid = mix(kid, at(CRY, 1.4 + ((u - w0) * 0.5) % 2.6, KX - 105, LEFT, ks), (u - w0 - 1.2) / 0.4)
+            yelling = yell <= u < yend
+            dcol = tuple(int(lerp(c, r, 0.75 * smooth(clamp((u - yell) / 0.3)) * (1 - smooth(clamp((u - yend) / 0.5)))))
                          for c, r in zip(COLD_DAD, RED))
-            out += [("dad", dad, dcol, 1.0, -1, "angry" if yelling else "cold"),
-                    ("kid", kid, SON, ks, 1, "cry" if u > yell + 0.2 else "worried")]
+            out += [("dad", dad, dcol, 1.0, -1 if u < yend else 1, "angry" if yelling else "cold"),
+                    ("kid", kid, SON, ks, 1 if u < w0 else -1, "cry" if u > yell + 0.2 else "worried")]
         else:
             dad = idle(DX, LEFT, 1.0, s, 0.7)
             kid = idle(KX, RIGHT, ks, s, 1.9)
             care = {"six": 1.8, "twelve": 1.6, "seventeen": 1.5}[nm]
-            if nm == "twelve":            # side by side on stools, then the B+
+            if nm == "twelve":            # side by side on stools, then the B+ and a real high five (CMU 20_11 + 21_11)
                 if u > care:
                     k = (u - care) / 0.5
                     dad = mix(dad, at(SIT, 5.0 + (u % 1.0) * 0.3, 60, math.pi / 2, 1.0), k)
                     kid = mix(kid, at(SIT, 5.0 + (u % 1.0) * 0.3, KX - 20, -math.pi / 2, ks), k)
-                    dad = {j: v + np.array([0, 60 * smooth(clamp(k)), 0]) * 0 for j, v in dad.items()}
-                out += [("dad", dad, WARM_DAD, 1.0, -1, "warm"), ("kid", kid, SON, ks, 1, "happy" if u > 5.0 else "worried")]
+                if u > 5.0:
+                    tp = 0.55 + 0.5 * smooth(clamp((u - 5.0) / 0.55))
+                    tp = tp if u < 5.9 else 1.05 - 0.04 * math.sin((u - 5.9) * 3)
+                    hk = pose_shared(HI5_KID, tp, (-50.0, 0.0), 0.0, S * ks, (HI5_KID, HI5_DAD), 1.0)
+                    hd = pose_shared(HI5_DAD, tp, (-50.0, 0.0), 0.0, S, (HI5_KID, HI5_DAD), 1.0)
+                    kid = mix(kid, floor(hk), (u - 5.0) / 0.35)
+                    dad = mix(dad, floor(hd), (u - 5.0) / 0.35)
+                out += [("dad", dad, WARM_DAD, 1.0, -1, "happy" if u > 5.3 else "warm"),
+                        ("kid", kid, SON, ks, 1, "happy" if u > 5.0 else "worried")]
             elif nm == "seventeen":
                 son, dad, tp = pair17(u, ks)
                 out += [("dad", dad, WARM_DAD, 1.0, -1, "warm"), ("kid", son, SON, ks, 1, "happy" if tp > 4.8 else "cry")]
@@ -195,24 +221,33 @@ def cast(panel, s):
                     dad = mix(dad, at(KNEEL, min(3.9, 0.3 + (u - care) * 0.9), kx_, LEFT, 1.0), (u - care) / 0.5)
                 out += [("dad", dad, WARM_DAD, 1.0, -1, "warm"),
                         ("kid", kid, SON, ks, 1, "happy" if u > care + 2.6 else "worried")]
-    else:                                  # years later: the son is the dad now; the old dad watches from behind
-        GX, NX, OX = 40.0, -190.0, 240.0
-        old = idle(OX, LEFT, 0.98, s, 0.4)
+    else:                                  # years later: the son is the dad now; the old dad watches from the back
+        GX, NX, OX = 40.0, -190.0, -320.0
+        old = {j: v + np.array([0, 0, 260.0]) for j, v in idle(OX, RIGHT, 0.98, s, 0.4).items()}
         kid = idle(NX, RIGHT, 0.62, s, 1.1)
         if panel == "top":
             son = idle(GX, LEFT, 1.0, s, 2.0)
-            if u > 1.6:
-                son = mix(son, at(YELL, 10.4 + min(1.7, (u - 1.6) * 0.9), GX, LEFT, 1.0), (u - 1.6) / 0.3)
-                kid = mix(kid, at(CRY, 1.4 + ((u - 1.6) * 0.7) % 2.6, NX, RIGHT, 0.62), (u - 1.8) / 0.4)
-            scol = tuple(int(lerp(c, r, 0.75 * smooth(clamp((u - 1.6) / 0.3)))) for c, r in zip(SON, RED))
-            out += [("old", old, OLD, 0.98, -1, "cold"), ("son", son, scol, 1.0, -1, "angry" if u > 1.6 else "cold"),
-                    ("kid", kid, SON, 0.62, 1, "cry" if u > 1.8 else "worried")]
+            if u > 0.6:
+                son = mix(son, at(YELL, 10.4 + min(1.7, (u - 0.6) * 0.9), GX, LEFT, 1.0), (u - 0.6) / 0.3)
+                kid = mix(kid, at(CRY, 1.4 + ((u - 0.6) * 0.7) % 2.6, NX, RIGHT, 0.62), (u - 0.8) / 0.4)
+            if u > 3.0:                    # and turns his back, like his father did
+                son = mix(son, idle(GX, RIGHT, 1.0, s, 2.0), (u - 3.0) / 0.35)
+            red = 0.75 * smooth(clamp((u - 0.6) / 0.3)) * (1 - smooth(clamp((u - 3.0) / 0.5)))
+            scol = tuple(int(lerp(c, r, red)) for c, r in zip(SON, RED))
+            out += [("old", old, OLD, 0.98, 1, "cold"), ("son", son, scol, 1.0, -1 if u < 3.0 else 1, "angry" if 0.6 < u < 3.0 else "cold"),
+                    ("kid", kid, SON, 0.62, 1, "cry" if u > 0.8 else "worried")]
         else:
             son = idle(GX, LEFT, 1.0, s, 2.0)
-            if u > 1.6:
-                son = mix(son, at(KNEEL, min(3.9, 0.3 + (u - 1.6) * 0.9), GX, LEFT, 1.0), (u - 1.6) / 0.5)
-            out += [("old", old, (226, 214, 190), 0.98, -1, "warm"), ("son", son, SON, 1.0, -1, "warm"),
-                    ("kid", kid, SON, 0.62, 1, "happy" if u > 4.0 else "worried")]
+            if u > 0.6:
+                son = mix(son, at(KNEEL, min(3.9, 0.3 + (u - 0.6) * 0.9), GX, LEFT, 1.0), (u - 0.6) / 0.5)
+            if u > 3.0:                    # the boy walks into his arms
+                k = smooth(clamp((u - 3.0) / 1.3))
+                kx = lerp(NX, -55.0, k)
+                kid = mix(kid, at(WALK, 0.3 + ((u - 3.0) * 1.3) % 1.2, kx, RIGHT, 0.62), (u - 3.0) / 0.3)
+                if u > 4.2:
+                    kid = mix(kid, idle(-55.0, RIGHT, 0.62, s, 1.1), (u - 4.2) / 0.3)
+            out += [("old", old, (226, 214, 190), 0.98, 1, "happy" if u > 3.0 else "warm"), ("son", son, SON, 1.0, -1, "warm"),
+                    ("kid", kid, SON, 0.62, 1, "happy" if u > 3.0 else "worried")]
     return out
 
 
@@ -642,9 +677,11 @@ def panel(which, s):
             d = ImageDraw.Draw(st)
             hx_, hy_ = son_["hip"][0], max(10.0, son_["hip"][1] - 10)
             for zz in (-30, 30):
-                line(d, [cam.pt((hx_ - 60, hy_, zz)), cam.pt((hx_ + 50, hy_, zz))], (92, 60, 36, 255), 12)
-            for o in (-50, 40):
-                line(d, [cam.pt((hx_ + o, hy_, 0)), cam.pt((hx_ + o, 0, 0))], (70, 44, 26, 255), 9)
+                line(d, [cam.pt((hx_ - 80, hy_, zz)), cam.pt((hx_ + 70, hy_, zz))], (40, 24, 14, 255), 26)
+                line(d, [cam.pt((hx_ - 78, hy_, zz)), cam.pt((hx_ + 68, hy_, zz))], (176, 122, 70, 255), 20)
+            for o in (-66, 56):
+                line(d, [cam.pt((hx_ + o, hy_, 0)), cam.pt((hx_ + o, 0, 0))], (40, 24, 14, 255), 15)
+                line(d, [cam.pt((hx_ + o, hy_, 0)), cam.pt((hx_ + o, 0, 0))], (150, 100, 56, 255), 10)
     if nm == "twelve" and warm and u > 1.6:            # the study table
         d = ImageDraw.Draw(st)
         a, b = cam.pt((-140, 70, 40)), cam.pt((20, 70, 40))
@@ -654,13 +691,15 @@ def panel(which, s):
         for role, pp, *_ in cast("bot", s):          # stools under the two sitters
             if role in ("dad", "kid"):
                 hx_, hy_ = pp["hip"][0], max(10.0, pp["hip"][1] - 8)
-                line(d, [cam.pt((hx_ - 26, hy_, 10)), cam.pt((hx_ + 26, hy_, 10))], (70, 44, 26, 255), 12)
-                for o in (-20, 20):
-                    line(d, [cam.pt((hx_ + o, hy_, 10)), cam.pt((hx_ + o * 1.3, 0, 10))], (60, 38, 22, 255), 7)
+                line(d, [cam.pt((hx_ - 40, hy_, 10)), cam.pt((hx_ + 40, hy_, 10))], (40, 24, 14, 255), 22)
+                line(d, [cam.pt((hx_ - 38, hy_, 10)), cam.pt((hx_ + 38, hy_, 10))], (176, 122, 70, 255), 16)
+                for o in (-30, 30):
+                    line(d, [cam.pt((hx_ + o, hy_, 10)), cam.pt((hx_ + o * 1.25, 0, 10))], (40, 24, 14, 255), 13)
+                    line(d, [cam.pt((hx_ + o, hy_, 10)), cam.pt((hx_ + o * 1.25, 0, 10))], (150, 100, 56, 255), 9)
         bk = cam.pt((-60, 78, 40))
         poly(d, [(bk[0] - 40, bk[1]), (bk[0] + 40, bk[1]), (bk[0] + 34, bk[1] - 12), (bk[0] - 34, bk[1] - 12)], (80, 120, 200, 255))
     if not warm:
-        rows = bricks_at(s) if nm != "later" else sum(clamp((s - b) / 0.3) for b in BRICKS[10:])
+        rows = bricks_at(s) if nm != "later" else sum(clamp((s - (24.0 + 0.42 * j)) / 0.3) for j in range(14))
         if rows > 0:
             wall(st, cam, -10 if nm != "later" else -55, rows)
     # glow behind the warm pair
@@ -670,6 +709,19 @@ def panel(which, s):
         r = 300 * smooth(clamp((u - 1.6) / 1.0))
         ImageDraw.Draw(g).ellipse(((c[0] - r) * K, (c[1] - r * 0.8) * K, (c[0] + r) * K, (c[1] + r * 0.8) * K), fill=(255, 190, 100, 70))
         st.alpha_composite(g.filter(ImageFilter.GaussianBlur(50 * K)))
+    if warm and nm == "later" and s > END - 2.4:     # the payoff: the warm home fills with gold
+        k = smooth(clamp((s - (END - 2.4)) / 2.0))
+        g = Image.new("RGBA", st.size, (0, 0, 0, 0))
+        gd = ImageDraw.Draw(g)
+        c = cam.pt((-120, 110, 0))
+        for j in range(14):                                # soft rays
+            ang = j / 14 * 2 * math.pi + s * 0.25
+            L = 900 * k
+            gd.polygon([(c[0] * K, c[1] * K), ((c[0] + math.cos(ang - 0.07) * L) * K, (c[1] + math.sin(ang - 0.07) * L) * K),
+                        ((c[0] + math.cos(ang + 0.07) * L) * K, (c[1] + math.sin(ang + 0.07) * L) * K)], fill=(255, 210, 120, int(40 * k)))
+        r = 520 * k
+        gd.ellipse(((c[0] - r) * K, (c[1] - r * 0.8) * K, (c[0] + r) * K, (c[1] + r * 0.8) * K), fill=(255, 200, 110, int(90 * k)))
+        st.alpha_composite(g.filter(ImageFilter.GaussianBlur(40 * K)))
     heads = {}
     people = cast(which, s)
     for role, p, col, sc, fc, expr in sorted(people, key=lambda q: q[0] != "old"):
@@ -705,12 +757,13 @@ def panel(which, s):
         else:
             g = "F" if u < 5.0 else "B+"
             flip = abs(math.cos(math.pi * clamp((u - 4.8) / 0.4))) if 4.8 < u < 5.2 else 1.0
-            card(st, cam.pt((-30, 150, 40))[0], cam.pt((-30, 150, 40))[1] - 40, g, flip * smooth(clamp((u - 0.2) / 0.2)), -6,
+            card(st, cam.pt((-30, 150, 40))[0] + (-150 if u > 5.0 else 0), cam.pt((-30, 150, 40))[1] - 40 - (170 if u > 5.0 else 0) * smooth(clamp((u - 5.0) / 0.3)), g, flip * smooth(clamp((u - 0.2) / 0.2)), -6,
                  (210, 30, 30) if g == "F" else (30, 150, 60))
             if 5.0 <= u < 6.2:                        # sparkle on the B+
                 d = ImageDraw.Draw(st)
                 cx, cy = cam.pt((-30, 150, 40))
-                cy -= 40
+                cx -= 150
+                cy -= 40 + 170 * smooth(clamp((u - 5.0) / 0.3))
                 for k in range(8):
                     a = k * math.pi / 4 + u
                     r0, r1 = 80 + 60 * (u - 5), 100 + 90 * (u - 5)
