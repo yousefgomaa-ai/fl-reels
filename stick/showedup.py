@@ -56,11 +56,11 @@ BUBBLES = {   # panel -> (from, to, text, who)
     "top": [(0.7, 1.9, "RACE YOU, SON?", "dad"), (1.8, 3.0, "NOT NOW, DAD.", "kid"),
             (7.8, 8.9, "KICK IT, SON!", "dad"), (8.8, 9.9, "NOT NOW, DAD.", "kid"),
             (14.8, 15.9, "HELP ME, SON?", "dad"), (15.8, 16.9, "NOT NOW, DAD.", "kid"),
-            (23.2, 24.6, "DAD...?", "kid"), (26.2, 27.8, "I'M HERE, SON.", "dad")],
+            (22.7, 24.0, "DAD...?", "son"), (25.6, 27.2, "I'M HERE, SON.", "old")],
     "bot": [(0.7, 1.9, "RACE YOU, SON?", "dad"), (1.8, 2.8, "YES, DAD!", "kid"),
             (7.8, 8.9, "KICK IT, SON!", "dad"), (8.8, 9.7, "YES, DAD!", "kid"),
             (14.8, 15.9, "HELP ME, SON?", "dad"), (15.8, 16.7, "YES, DAD!", "kid"),
-            (22.6, 24.0, "HELP ME UP, SON?", "dad"), (24.0, 25.2, "ALWAYS, DAD.", "kid")],
+            (22.6, 24.0, "HELP ME UP, SON?", "old"), (24.0, 25.2, "ALWAYS, DAD.", "son")],
 }
 CAPS = {
     "top": [(0.0, "NOT NOW, DAD."), (4.0, "HE RAN ALONE."), (7.4, ""), (11.2, "HE PLAYED ALONE."), (14.4, ""),
@@ -85,9 +85,9 @@ def idle(x, heading, sc, s, off=0.0):
     return idle_(x, heading, sc, s, off)
 
 
-def run_pose(x, sc, heading=RIGHT):
+def run_pose(x, sc, heading=RIGHT, z=0.0):
     st = STRIDE * sc
-    return floor(pose3(RUN, RUN_A + ((x / st) % 1.0) * RUN_P, (x, 0.0), heading, S * sc))
+    return floor(pose3(RUN, RUN_A + ((x / st) % 1.0) * RUN_P, (x, z), heading, S * sc))
 
 
 def walk_pose(x, sc, heading, phase=0.0):
@@ -122,7 +122,7 @@ def trip_pose(u, x, sc):
 def pull(tp, pos, heading, sc_sit, sc_pull):
     a = D.pose_shared(PULL_A, tp, pos, heading, S * sc_sit, (PULL_A, PULL_B), 0.0)
     b = D.pose_shared(PULL_B, tp, pos, heading, S * sc_pull, (PULL_A, PULL_B), 0.0)
-    return floor(a) if tp > 2.4 else a, floor(b)
+    return floor(a), floor(b)
 
 
 # ------------------------------------------------------------------ who does what
@@ -161,8 +161,8 @@ def cast(panel, s):
             if u > 2.8:                              # GO: side by side, the camera follows
                 v = u - 2.8
                 x = v * 470
-                kid = mix(kid, run_pose(KX + x * 1.06 + 30, ks * 1.0, RIGHT), v / 0.25)
-                dad = mix(dad, run_pose(DX - 160 + x, 1.0, RIGHT), v / 0.25)
+                kid = mix(kid, run_pose(KX + x * 1.06 + 30, ks * 1.0, RIGHT, -90.0), v / 0.25)
+                dad = mix(dad, run_pose(DX - 160 + x, 1.0, RIGHT, 70.0), v / 0.25)
                 props["camx"] = smooth(clamp(v / 0.6)) * (x - 20)
                 props["finish"] = KX + 30 + 3.2 * 470 * 1.06 + 40
             if u > 6.1:                              # the boy wins: joy
@@ -189,9 +189,9 @@ def cast(panel, s):
                 if u > 3.4:
                     k = u - 3.4
                     props["ball"] = (KX + 900 * k, 160 * math.sin(min(1.0, k * 1.4) * math.pi) * (1 - k * 0.3))
-            if u > 4.6:
-                dad = mix(dad, at(SAD, 1.0 + (u - 4.6), 60, LEFT, 1.0), (u - 4.6) / 0.4)
-            out += [("dad", dad, 1.0, -1 if u < 2.4 or u > 4.6 else 1, "warm" if u < 4.6 else "sad"), ("kid", kid, ks, 1, "cold")]
+            if u > 4.3:                              # ... and walks off after it, alone
+                dad = mix(dad, walk_pose(KX + 40 + (u - 4.3) * 110, 1.0, RIGHT), (u - 4.3) / 0.4)
+            out += [("dad", dad, 1.0, -1 if u < 2.4 else 1, "warm" if u < 3.6 else "sad"), ("kid", kid, ks, 1, "cold")]
         else:
             kid = idle(KX, LEFT, ks, s, 1.3)
             if u > 2.4:                              # run-up and a real kick: the net bulges
@@ -227,7 +227,7 @@ def cast(panel, s):
         else:
             kid = idle(KX, RIGHT, ks, s, 1.3)
             if u > 2.3:                               # one bag each, side by side
-                x = (u - 2.3) * 120
+                x = min((u - 2.3) * 120, 150.0)
                 dad = mix(dad, carry_pose(DX + 40 - x, 1.0, LEFT, u), (u - 2.3) / 0.3)
                 kid = mix(kid, carry_pose(DX - 160 - x, ks, LEFT, u + 0.6), (u - 2.3) / 0.4)
                 props["bags"] = {"dad": 1, "kid": 1}
@@ -235,49 +235,37 @@ def cast(panel, s):
                                                                              "happy" if u > 1.0 else "warm")]
         props["car"] = True
     else:                                             # years later
-        if top:                                       # the son walks home in the rain ... and falls
-            SX = 60.0
-            sx = lerp(-300, SX, clamp(u / 1.7))
-            son = walk_pose(sx, 1.0, RIGHT)
-            if u > 1.7:
-                son = trip_pose(u - 1.7, SX + 60 * smooth(clamp((u - 1.7) / 0.6)), 1.0)
-            if u > 2.6:                               # pushes himself up to sitting on the curb
-                sitp, _ = pull(0.3, (SX + 40, 0.0), LEFT, 1.0, 1.0)
-                son = mix(son, sitp, (u - 2.6) / 0.6)
+        P0 = (40.0, 0.0)                              # the bench; A = the one sitting, B = the one who pulls
+        A0, B0 = pull(0.3, P0, LEFT, 1.0 if top else 0.97, 0.97 if top else 1.0)
+        ax, az, bx = A0["hip"][0], A0["hip"][2], B0["hip"][0]
+        props["bench"] = (ax - 10, A0["hip"][1] - 12, az)
+        tp = 0.3
+        if top:                                       # the son alone on a bench in the rain, face in his hands
+            son = floor(pose3(D.CRY, 1.4 + (u * 0.6) % 2.4, (ax, az), RIGHT, S))
             dad = None
-            if u > 3.6:                               # the dad runs in, from the dark
-                bx = pull(0.3, (SX + 40, 0.0), LEFT, 1.0, 0.97)[1]["hip"][0]
-                x = lerp(760, bx, smooth(clamp((u - 3.6) / 1.3)))
-                dad = run_pose(x, 0.97, LEFT)
-            tp = 0.3
-            if u > 4.9:                               # the real pull-up
-                tp = min(3.3, 0.3 + (u - 4.9) * 0.95)
-                a, b = pull(tp, (SX + 40, 0.0), LEFT, 1.0, 0.97)
-                son = mix(son, a, (u - 4.9) / 0.3)
-                dad = mix(dad, b, (u - 4.9) / 0.3) if dad is not None else b
-            props["curb"] = True
+            if u > 0.8:                               # the dad he always refused runs in from the dark
+                k = smooth(clamp((u - 0.8) / 1.5))
+                dad = run_pose(lerp(780, bx, k), 0.97, LEFT)
+                if u > 2.1:
+                    dad = mix(dad, B0, (u - 2.1) / 0.3)
+            if u > 2.7:                               # the real pull-up
+                tp = min(3.6, 0.3 + (u - 2.7) * 0.95)
+                a, b = pull(tp, P0, LEFT, 1.0, 0.97)
+                son = mix(son, a, (u - 2.7) / 0.45)
+                dad = mix(dad, b, (u - 2.7) / 0.2)
             if dad is not None:
-                out.append(("old", dad, 0.97, -1 if u < 4.9 else 1, "warm"))
-            out.append(("son", son, 1.0, 1 if u < 3.0 else -1, "sad" if u < 6.4 else "warm"))
-            props["pull_t"] = tp
+                out.append(("old", dad, 0.97, -1, "warm"))
+            out.append(("son", son, 1.0, 1, "cry" if u < 2.0 else ("worried" if u < 4.4 else "warm")))
         else:                                         # the old dad on the bench asks; the son pulls HIM up
-            OX, HB = 0.0, 0.52
-            old, b0 = pull(0.3, (OX, 0.0), HB, 0.97, 1.0)
-            bx = b0["hip"][0]
-            sx = lerp(-600, bx, smooth(clamp(u / 1.4)))
-            son = walk_pose(sx, 1.0, RIGHT) if u < 1.4 else b0
-            if u < 1.7:
-                son = mix(son, b0, (u - 1.3) / 0.4)
-            tp = 0.3
+            old = A0
+            son = walk_pose(lerp(700, bx, smooth(clamp(u / 1.5))), 1.0, LEFT)
+            if u > 1.3:
+                son = mix(son, B0, (u - 1.3) / 0.4)
             if u > 4.4:
-                tp = min(3.3, 0.3 + (u - 4.4) * 0.95)
-                a, b = pull(tp, (OX, 0.0), HB, 0.97, 1.0)
-                old = mix(old, a, (u - 4.4) / 0.01)
-                son = mix(son, b, (u - 4.4) / 0.3)
-            props["bench"] = True
-            props["pull_t"] = tp
-            props["bench_x"] = old["hip"][0] if u < 4.4 else pull(0.3, (OX, 0.0), HB, 0.97, 1.0)[0]["hip"][0]
-            out += [("old", old, 0.97, -1, "happy" if u > 3.2 else "warm"), ("son", son, 1.0, 1, "happy" if u > 3.2 else "warm")]
+                tp = min(3.6, 0.3 + (u - 4.4) * 0.95)
+                old, son = pull(tp, P0, LEFT, 0.97, 1.0)
+            out += [("old", old, 0.97, 1, "happy" if u > 3.2 else "warm"), ("son", son, 1.0, -1, "happy" if u > 3.2 else "warm")]
+        props["pull_t"] = tp
     return out, props
 
 
@@ -498,19 +486,22 @@ def car_(st, cam, x, mood):
         ell(d, c[0], c[1], r * 0.45, r * 0.45, (150, 150, 160, 255))
 
 
-def bench(st, cam, x, mood, curb=False):
+def bench(st, cam, x, mood, curb=False, hy=34.0, bz=0.0):
     d = ImageDraw.Draw(st)
     if curb:
         a, b = cam.pt((-600, 0, 40)), cam.pt((600, 30, 40))
         d.rectangle((0, b[1] * K, W * K, a[1] * K), fill=(58, 62, 74, 255))
         line(d, [(0, b[1]), (W, b[1])], (90, 96, 110, 255), 3)
         return
-    hy = 34
-    for zz in (-20, 20):
-        line(d, [cam.pt((x - 110, hy, zz)), cam.pt((x + 110, hy, zz))], (40, 24, 14, 255), 24)
-        line(d, [cam.pt((x - 108, hy, zz)), cam.pt((x + 108, hy, zz))], (176, 122, 70, 255), 18)
-    for o in (-90, 90):
-        line(d, [cam.pt((x + o, hy, 0)), cam.pt((x + o, 0, 0))], (40, 24, 14, 255), 14)
+    wood = (176, 122, 70, 255) if mood != "rain" else (120, 100, 90, 255)
+    for o in (-95, 95):                               # legs
+        line(d, [cam.pt((x + o, hy, bz)), cam.pt((x + o, 0, bz))], (30, 20, 14, 255), 16)
+    for k, zz in enumerate((bz + 50, bz + 25, bz)):    # back rest + seat slats
+        yy = hy + (70 - 26 * k if k < 2 else 0)
+        line(d, [cam.pt((x - 125, yy, zz)), cam.pt((x + 125, yy, zz))], (30, 20, 14, 255), 24)
+        line(d, [cam.pt((x - 123, yy, zz)), cam.pt((x + 123, yy, zz))], wood, 18)
+    line(d, [cam.pt((x - 95, hy, bz + 40)), cam.pt((x - 95, hy + 76, bz + 50))], (30, 20, 14, 255), 10)
+    line(d, [cam.pt((x + 95, hy, bz + 40)), cam.pt((x + 95, hy + 76, bz + 50))], (30, 20, 14, 255), 10)
 
 
 def ribbon(st, cam, x):
@@ -574,7 +565,8 @@ def panel(which, s):
     if "finish" in props:
         ribbon(st, cam, props["finish"])
     if props.get("bench"):
-        bench(st, cam, props.get("bench_x", 0.0), mood)
+        bx_, by_, bz_ = props["bench"]
+        bench(st, cam, bx_, mood, hy=by_, bz=bz_)
     if "seat" in props:                              # a low wooden step under the boy on his phone
         kp = [p for r, p, *_ in people if r == "kid"][0]
         x, sy = kp["hip"][0], max(14.0, kp["hip"][1] - 10)
@@ -584,8 +576,6 @@ def panel(which, s):
             line(d, [cam.pt((x - 68, sy, zz)), cam.pt((x + 68, sy, zz))], (110, 92, 110, 255), 16)
         for o in (-56, 56):
             line(d, [cam.pt((x + o, sy, 10)), cam.pt((x + o, 0, 10))], (30, 30, 40, 255), 12)
-    if props.get("curb"):
-        bench(st, cam, 0, mood, curb=True)
     if warm and nm != "later":                       # warm light behind them
         g = Image.new("RGBA", st.size, (0, 0, 0, 0))
         c = cam.pt((camx, 120, 0))
@@ -608,7 +598,7 @@ def panel(which, s):
         if role == "old":                            # grey hair: a little cap of grey
             hx_, hy_ = sp["head"]
             dd = ImageDraw.Draw(st)
-            dd.chord(((hx_ - hr) * K, (hy_ - hr) * K, (hx_ + hr) * K, (hy_ + hr) * K), 200, 340, fill=(190, 192, 200, 255),
+            dd.chord(((hx_ - hr) * K, (hy_ - hr) * K, (hx_ + hr) * K, (hy_ + hr) * K), 222, 318, fill=(205, 207, 214, 255),
                      outline=(14, 14, 18, 255), width=int(3 * K))
         e = expr if expr in ("cry", "angry", "worried", "warm", "happy", "cold") else ("worried" if expr in ("sad", "tired") else "warm")
         D.face(ImageDraw.Draw(st), sp, z * sc, fc, e, s, hr)
