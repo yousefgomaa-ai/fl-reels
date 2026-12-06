@@ -30,7 +30,7 @@ from failfast import whip  # noqa
 from orbit3d import pose3, blend3, PCam  # noqa
 
 FPS, SR = 30, 44100
-SPEED = 1.0
+SPEED = 1.1
 YELL, ARGUE, KNEEL, CRY, SCARED, SIT, WALK = ("018/18_10", "080/80_48", "023/23_03", "022/22_03", "079/79_73", "013/13_04",
                                              "007/07_01")
 PH = 930                         # panel height; the strip between the panels is 60 px
@@ -96,6 +96,60 @@ def mix(a, b, k):
     return blend3(a, b, smooth(clamp(k)))
 
 
+from tryagain2 import clip as _clip  # noqa
+from mocap import SEG  # noqa
+_PAIR_ORG = None
+
+
+def pose_shared(name, t, pos, heading, scale):
+    """like pose3, but both people of a two-person take keep their real recorded positions (22_03 + 23_03)"""
+    global _PAIR_ORG
+    c = _clip(name)
+    if _PAIR_ORG is None:
+        _PAIR_ORG = (_clip(CRY).J["hip"][0] + _clip(KNEEL).J["hip"][0]) / 2
+    f = c.frame(t)
+    i = int(f)
+    a = f - i
+    J = {k: c.J[k][i] * (1 - a) + c.J[k][i + 1] * a for k in c.J}
+    loc = lambda v: np.array([v[0], v[1], v[2]])  # noqa  (a shared axis for both)
+
+    def d(a_, b_):
+        v = loc(J[b_] - J[a_])
+        n = np.linalg.norm(v)
+        return v / n if n > 1e-6 else np.array([0.0, 1.0, 0.0])
+    k = c.px * scale
+    off = loc(J["hip"] - _PAIR_ORG) * k
+    hip = np.array([off[0], (J["hip"][1] - c.ground) * k, off[2]])
+    P = {"hip": hip}
+    P["neck"] = hip + d("hip", "neck") * SEG["neck"] * scale
+    P["head"] = P["neck"] + d("neck", "headtop") * SEG["head"] * scale
+    for sd in "lr":
+        P["e" + sd] = P["neck"] + d("sh" + sd, "e" + sd) * SEG["el"] * scale
+        P["h" + sd] = P["e" + sd] + d("e" + sd, "h" + sd) * SEG["hl"] * scale
+        P["k" + sd] = hip + d("hip" + sd, "k" + sd) * SEG["kl"] * scale
+        P["f" + sd] = P["k" + sd] + d("k" + sd, "f" + sd) * SEG["fl"] * scale
+    ch, sh = math.cos(heading), math.sin(heading)
+    return {kk: np.array([pos[0] + v[0] * ch - v[2] * sh, v[1], pos[1] + v[0] * sh + v[2] * ch]) for kk, v in P.items()}
+
+
+PAIR_POS, PAIR_HEAD = (-50.0, 0.0), -2.2
+
+
+def pair17(u, ks):
+    """the son sits, face in his hands; the dad walks in, kneels by him, they stand and hold each other"""
+    tp = min(6.05, 0.3 + max(0.0, u - 2.2) * 0.95)
+    son = pose_shared(CRY, tp, PAIR_POS, PAIR_HEAD, S * ks)
+    dad = pose_shared(KNEEL, tp, PAIR_POS, PAIR_HEAD, S)
+    if u < 2.2:                                   # walking in from the right
+        x0 = 170.0
+        x1 = dad["hip"][0]
+        k = smooth(clamp((u - 0.5) / 1.6))
+        wx = lerp(x0, x1, k)
+        walk = at(WALK, 0.3 + (u * 1.1) % 1.2, wx, LEFT, 1.0) if 0.5 < u < 2.1 else idle(lerp(x0, x1, k), LEFT, 1.0, u, 0.7)
+        dad = mix(walk, dad, (u - 1.9) / 0.3)
+    return son, dad, tp
+
+
 def cast(panel, s):
     """-> list of (name, pose, body colour, scale, facing, expression) for one panel at story time s"""
     nm, t0, _, _, ks = scene_at(s)
@@ -132,9 +186,10 @@ def cast(panel, s):
                     kid = mix(kid, at(SIT, 5.0 + (u % 1.0) * 0.3, KX - 20, -math.pi / 2, ks), k)
                     dad = {j: v + np.array([0, 60 * smooth(clamp(k)), 0]) * 0 for j, v in dad.items()}
                 out += [("dad", dad, WARM_DAD, 1.0, -1, "warm"), ("kid", kid, SON, ks, 1, "happy" if u > 5.0 else "worried")]
+            elif nm == "seventeen":
+                son, dad, tp = pair17(u, ks)
+                out += [("dad", dad, WARM_DAD, 1.0, -1, "warm"), ("kid", son, SON, ks, 1, "happy" if tp > 4.8 else "cry")]
             else:
-                if nm == "seventeen" and u > care:
-                    kid = mix(kid, at(CRY, 1.4 + ((u - care) * 0.6) % 2.6, KX, RIGHT, ks), (u - care) / 0.4)
                 if u > care:                # walks in, kneels to his level
                     kx_ = KX + 175
                     dad = mix(dad, at(KNEEL, min(3.9, 0.3 + (u - care) * 0.9), kx_, LEFT, 1.0), (u - care) / 0.5)
@@ -161,12 +216,123 @@ def cast(panel, s):
     return out
 
 
+# ------------------------------------------------------------------ clothes (drawn over the thick glossy body)
+OUTFITS = {   # role/panel -> shirt, pants, sleeve ('long'/'short'), extra
+    ("dad", "top"): ((46, 52, 66), (30, 32, 40), "long", "tie"),
+    ("dad", "bot"): ((214, 150, 70), (60, 80, 118), "long", "knit"),
+    ("kid", "top"): ((74, 128, 214), (44, 52, 72), "short", None),
+    ("kid", "bot"): ((74, 128, 214), (44, 52, 72), "short", None),
+    ("son", "top"): ((46, 52, 66), (30, 32, 40), "long", "tie"),
+    ("son", "bot"): ((214, 150, 70), (60, 80, 118), "long", "knit"),
+    ("old", "top"): ((40, 44, 54), (26, 28, 34), "long", None),
+    ("old", "bot"): ((180, 120, 60), (52, 66, 96), "long", None),
+}
+
+
+def dress(st, sp, s_, light, outfit, alpha=1.0, teen=False):
+    import lift2 as L2
+    shirt, pants, sleeve, extra = outfit
+    if teen:
+        sleeve = "long"
+    pad = 80 * s_
+    xs = [p[0] for p in sp.values()]
+    ys = [p[1] for p in sp.values()]
+    x0, y0 = int(min(xs) - pad), int(min(ys) - pad)
+    x1, y1 = int(max(xs) + pad), int(max(ys) + pad)
+    w2, h2 = (x1 - x0) * K, (y1 - y0) * K
+    if w2 < 8 or h2 < 8:
+        return
+
+    def Q(p):
+        return ((p[0] - x0) * K, (p[1] - y0) * K)
+    k = s_ * K
+    lw = 16.2 * k
+    layers = []
+    pm = Image.new("L", (w2, h2), 0)                # pants
+    pd = ImageDraw.Draw(pm)
+    for kn, ft in (("kl", "fl"), ("kr", "fr")):
+        L2._cap(pd, Q, sp["hip"], sp[kn], lw, lw)
+        fx = (sp[kn][0] * 0.12 + sp[ft][0] * 0.88, sp[kn][1] * 0.12 + sp[ft][1] * 0.88)
+        L2._cap(pd, Q, sp[kn], fx, lw, lw * 1.05)
+    L2._cap(pd, Q, sp["hip"], (sp["hip"][0] * 0.8 + sp["neck"][0] * 0.2, sp["hip"][1] * 0.8 + sp["neck"][1] * 0.2), 18 * k, 18 * k)
+    layers.append((pm, pants))
+    sm = Image.new("L", (w2, h2), 0)                # shirt
+    sd = ImageDraw.Draw(sm)
+    L2._cap(sd, Q, sp["neck"], (sp["hip"][0] * 0.9 + sp["neck"][0] * 0.1, sp["hip"][1] * 0.9 + sp["neck"][1] * 0.1), 18.5 * k, 18 * k)
+    for el, hd in (("el", "hl"), ("er", "hr")):
+        L2._cap(sd, Q, sp["neck"], sp[el], lw, lw)
+        if sleeve == "long":
+            wr = (sp[el][0] * 0.15 + sp[hd][0] * 0.85, sp[el][1] * 0.15 + sp[hd][1] * 0.85)
+            L2._cap(sd, Q, sp[el], wr, lw, lw)
+    layers.append((sm, shirt))
+    out = Image.new("RGBA", (w2, h2), (0, 0, 0, 0))
+    lx, ly = light
+    for m, col in layers:
+        a = np.asarray(m, np.float32) / 255
+        dd = 8 * s_ * K
+        away = np.roll(np.roll(a, int(lx * dd), 1), int(ly * dd), 0)
+        toward = np.roll(np.roll(a, int(-lx * dd), 1), int(-ly * dd), 0)
+        sh = np.asarray(Image.fromarray((a * (1 - away) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(5 * s_ * K)), np.float32)[..., None] / 255
+        rm = np.asarray(Image.fromarray((a * (1 - toward) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(2.5 * s_ * K)), np.float32)[..., None] / 255
+        yy = np.linspace(0, 1, h2, dtype=np.float32)[:, None, None]
+        c = np.array(col, np.float32)[None, None, :] * (1.08 - 0.16 * yy)
+        c = c * (1 - 0.5 * sh) + 40 * rm
+        rgb = Image.fromarray(np.clip(c * np.ones((h2, w2, 1), np.float32), 0, 255).astype(np.uint8), "RGB").convert("RGBA")
+        rgb.putalpha(m)
+        o = Image.new("RGBA", m.size, (14, 14, 18, 255))
+        o.putalpha(m.filter(ImageFilter.MaxFilter(int(2.2 * s_ * K) * 2 + 1)))
+        o.alpha_composite(rgb)
+        out.alpha_composite(o)
+    d = ImageDraw.Draw(out)
+    nx, ny = Q(sp["neck"])
+    hx, hy = Q(sp["hip"])
+    if extra == "tie":                               # a red tie down the chest
+        L_ = 0.42
+        tx, ty = nx + (hx - nx) * L_, ny + (hy - ny) * L_
+        w_ = 7 * k
+        d.polygon([(nx - w_ * 0.8, ny + 4 * k), (nx + w_ * 0.8, ny + 4 * k), (tx + w_, ty), (tx, ty + w_ * 1.6), (tx - w_, ty)],
+                  fill=(170, 30, 36, 255), outline=(14, 14, 18, 255))
+    if extra == "knit":                              # knit ribs at the hem
+        for j in range(3):
+            u = 0.78 + j * 0.05
+            cx, cy = nx + (hx - nx) * u, ny + (hy - ny) * u
+            d.line([(cx - 15 * k, cy), (cx + 15 * k, cy)], fill=tuple(int(v * 0.7) for v in shirt) + (255,), width=max(1, int(2 * k)))
+    if alpha < 0.999:
+        out.putalpha(out.split()[3].point(lambda v: int(v * alpha)))
+    st.alpha_composite(out, (x0 * K, y0 * K))
+
+
+def flush(st, sp, hr, amt):
+    """an angry red flush on the head + a vein"""
+    if amt <= 0.02:
+        return
+    g = Image.new("RGBA", st.size, (0, 0, 0, 0))
+    hx, hy = sp["head"]
+    ImageDraw.Draw(g).ellipse(((hx - hr) * K, (hy - hr) * K, (hx + hr) * K, (hy + hr) * K), fill=(230, 40, 40, int(150 * amt)))
+    st.alpha_composite(g)
+    d = ImageDraw.Draw(st)
+    vx, vy = hx - hr * 0.45, hy - hr * 0.55
+    for a in (0.3, 1.9, 3.5):
+        line(d, [(vx, vy), (vx + hr * 0.18 * math.cos(a), vy + hr * 0.18 * math.sin(a))], (150, 0, 10, int(255 * amt)), 3)
+
+
 # ------------------------------------------------------------------ drawing helpers
-def cam_for(s):
+def cam_for(s, which="top"):
     nm, t0, _, _, _ = scene_at(s)
     u = s - t0
     push = 1 - 0.07 * smooth(clamp(u / 6.5))
-    return PCam((20, 100, 0), 0.0, 0.03, 1050 * push, 1500, W, PH, 0.6)
+    tx, ty = 20.0, 100.0
+    for b0, b1, txt, who in BUBBLES[which]:          # a quick punch-in on every key line
+        if b0 <= s < b1 + 0.6:
+            k = smooth(clamp((s - b0) / 0.25)) * (1 - smooth(clamp((s - b1) / 0.6)))
+            push *= 1 - 0.16 * k
+            ty += 25 * k
+    if which == "bot" and nm == "seventeen":         # in close on the embrace
+        k = smooth(clamp((u - 4.0) / 1.5))
+        push *= 1 - 0.18 * k
+        tx = lerp(tx, -60, k)
+        ty += 20 * k
+    return PCam((tx, ty, 0), 0.0, 0.03, 1050 * push, 1500, W, PH, 0.6)
 
 
 def face(d, sp, z, facing, expr, t, hr):
@@ -455,7 +621,7 @@ def meter(im, y, val, warm):
 # ------------------------------------------------------------------ one panel
 def panel(which, s):
     warm = which == "bot"
-    cam = cam_for(s)
+    cam = cam_for(s, which)
     st = Image.new("RGBA", (W * K, PH * K), (0, 0, 0, 255))
     st.alpha_composite(room(warm))
     nm, t0, _, _, ks = scene_at(s)
@@ -471,6 +637,14 @@ def panel(which, s):
     # props
     if nm == "seventeen":
         car(st, cam, 300, 1.0, s, warm)
+        if warm:
+            son_, _, _ = pair17(u, ks)
+            d = ImageDraw.Draw(st)
+            hx_, hy_ = son_["hip"][0], max(10.0, son_["hip"][1] - 10)
+            for zz in (-30, 30):
+                line(d, [cam.pt((hx_ - 60, hy_, zz)), cam.pt((hx_ + 50, hy_, zz))], (92, 60, 36, 255), 12)
+            for o in (-50, 40):
+                line(d, [cam.pt((hx_ + o, hy_, 0)), cam.pt((hx_ + o, 0, 0))], (70, 44, 26, 255), 9)
     if nm == "twelve" and warm and u > 1.6:            # the study table
         d = ImageDraw.Draw(st)
         a, b = cam.pt((-140, 70, 40)), cam.pt((20, 70, 40))
@@ -507,8 +681,14 @@ def panel(which, s):
         fy = max(sp["fl"][1], sp["fr"][1])
         ell(sh_, fx, fy + 4, 70 * z * sc, 10 * z, (0, 0, 0, 120))
         alpha = 0.55 if role == "old" else 1.0
-        lift2.figure2(st, sp, S * z * sc, light=(0.5, -0.85) if warm else (-0.5, -0.85), body=col, alpha=alpha, head=hm)
+        light = (0.5, -0.85) if warm else (-0.5, -0.85)
+        skin = (238, 238, 244) if role != "old" else ((150, 150, 158) if not warm else (226, 214, 190))
+        lift2.figure2(st, sp, S * z * sc, light=light, body=skin, alpha=alpha, head=hm)
+        dress(st, sp, S * z * sc, light, OUTFITS[(role, which)], alpha, teen=(role == "kid" and sc > 0.9))
         hr = 36 * S * z * sc * hm
+        redness = 0.0 if col in (SON, WARM_DAD, COLD_DAD, OLD) else clamp((col[0] - col[2]) / 160)
+        if expr == "angry" or redness > 0:
+            flush(st, sp, hr, max(redness, 0.8 if expr == "angry" else 0))
         face(ImageDraw.Draw(st), sp, z * sc, fc, expr, s, hr)
         heads[role] = (sp["head"][0], sp["head"][1] - hr)
     # the F card (age 12): pops at the boy; top: slapped to the floor; bottom: flips to B+
