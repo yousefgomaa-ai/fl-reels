@@ -1,6 +1,6 @@
 import json, os, time, urllib.request, urllib.parse
 K = os.environ.get('REELS_KEY', '')
-time.sleep(30)
+time.sleep(5)
 def get(u):
     try:
         with urllib.request.urlopen(urllib.request.Request(u, headers={'User-Agent':'Mozilla/5.0'}), timeout=120) as r: return json.loads(r.read())
