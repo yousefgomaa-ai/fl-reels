@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""WHO IS ??? PART 2 - the hang. Same four (FEAR, EGO, ANGER, ???) on the same dark stage. They jump from crates, grab
-a high bar, the crates drop away and the clock runs. EGO lets go with one hand to wave at the crowd and slips (0:30).
-FEAR looks down, the floor stretches away, he slips (1:00). ANGER screams, burns hot and burns out (2:00). ??? shakes
-but holds. He is DISCIPLINE: a sepia flashback DAY 1 -> DAY 365. The bar bends. He doesn't.
-THE BAR CHANGED. / HE DIDN'T.
-Motion: jump 14_07, hanging legs 01_12, wave 141_16, landings 90_18 / 69_70, run 09_01, squat 13_29 (all CMU).
-Hands are locked on the bar (as in Part 1). The opener reuses four shots of Part 1 (stick/who-is-it.mp4).
+"""WHO IS ??? PART 2 - the hang, over a pool at night. FEAR, EGO, ANGER and ??? (our white stick figures in coloured
+shirts) jump from a platform, grab a steel bar, the platform drops into the water and the clock runs.
+EGO lets go with one hand to wave at the crowd and slips (0:30, splash). FEAR looks down at the water, slips (1:00).
+ANGER screams, burns hot and burns out (2:00). ??? shakes but holds: he is DISCIPLINE (sepia DAY 1 -> DAY 365).
+The bar bends. He doesn't. THE BAR CHANGED. / HE DIDN'T.
+Motion (all CMU): jump 14_07, hanging legs 01_12, wave 141_16, treading water 125_06. Hands locked on the bar.
+The opener reuses four shots of Part 1 (stick/who-is-it.mp4).
 
     python3 stick/hang.py --stills [t ...]   -> stick/hang/stills.png
     python3 stick/hang.py stick/who-is-it-2.mp4
@@ -20,30 +20,32 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import lift2  # noqa  (patches the Part 1 look into lift)
-import lift as L  # noqa
+import lift2  # noqa  (post(), VIG)
+import lift as L  # noqa  (ik, ring, sparks)
+import auras  # noqa
 import race as R  # noqa
 import perfect_wave as PW  # noqa
-from compare import ell, line, poly, K, W, H  # noqa
+from compare import ell, line, poly, figure, K, W, H  # noqa
 from perfect_wave import clamp, env, font, lerp, mix_in, noise, prog, smooth, tone, write_wav  # noqa
-from money_chars import GOLD  # noqa
+from money_chars import S, GOLD, face, outfit  # noqa
 from money import put, track, text  # noqa
 from orbit3d import pose3, blend3, PCam  # noqa
 from failfast import whip  # noqa
 
 FPS, SR = 30, 44100
 SPEED = 1.1
-S = L.S
 HERE = os.path.dirname(os.path.abspath(__file__))
-X = {nm: L.LIFTERS[nm][0] for nm in L.ORDER}
-COL = {nm: L.LIFTERS[nm][2] for nm in L.ORDER}
-HANGL, JUMP, WAVE = "001/01_12", "014/14_07", "141/141_16"
-KO, RUN, LAY, SQ = L.KO, L.RUN, L.LAY, L.SQ
-BAR = 760.0              # bar height
-BOX = 410.0              # crate top (they jump from here)
+ORDER = ["FEAR", "EGO", "???", "ANGER"]
+X = {"FEAR": -345.0, "EGO": -115.0, "???": 115.0, "ANGER": 345.0}
+SHIRT = {"FEAR": (150, 110, 235), "EGO": (240, 190, 40), "???": (26, 26, 32), "ANGER": (225, 60, 50)}
+TAG = {"FEAR": (190, 160, 255), "EGO": (255, 214, 90), "???": (220, 220, 230), "ANGER": (255, 110, 90)}
+FACE = -math.pi / 2
+HANGL, JUMP, WAVE, SWIM = "001/01_12", "014/14_07", "141/141_16", "125/125_06"
+BAR = 760.0              # bar height above the water
+BOX = 410.0              # the platform they jump from
 J0, J1 = 2.0, 2.95       # jump (story time) -> clip 12.55 .. 13.5
 GRAB = 2.95
-CRATE = 3.25             # the crates drop away
+CRATE = 3.25             # the platform drops into the pool
 TF = 0.42                # free fall time
 DROP = {"EGO": 7.6, "FEAR": 12.6, "ANGER": 17.6}
 REVEAL, FB0, FB1, END, DUR = 21.0, 22.0, 24.8, 27.2, 28.4
@@ -52,6 +54,10 @@ LINES = [(2.0, "PART 2. NO WEIGHTS."), (CRATE, "JUST HANG. LAST ONE WINS."), (4.
          (DROP["EGO"], "EGO: 0:30."), (8.8, "FEAR LOOKS DOWN."), (DROP["FEAR"], "FEAR: 1:00."), (13.8, "ANGER BURNS HOT..."),
          (15.8, "...AND BURNS OUT."), (DROP["ANGER"], "ANGER: 2:00."), (18.8, "??? IS SHAKING TOO."), (19.9, "BUT HE WON'T LET GO.")]
 RECAP = [("FEAR", 15.0), ("EGO", 7.0), ("ANGER", 24.1), ("???", 2.9)]       # Part 1 video times, 0.5 s each
+
+
+def _jit(s, seed):
+    return math.sin(s * 71 + seed) * 0.5 + math.sin(s * 113 + seed * 2.3) * 0.3 + math.sin(s * 167 + seed * 3.7) * 0.2
 
 
 def htime(s):
@@ -73,15 +79,12 @@ def hanging(s):
 
 
 def sag(s):
-    """the bar bends under ??? at the end"""
     return 70 * smooth(clamp((s - 24.9) / 0.9))
 
 
 def bar_y(x, s):
     k = sag(s)
-    if k <= 0:
-        return BAR
-    return BAR - k * math.exp(-((x - X["???"]) / 260) ** 2)
+    return BAR if k <= 0 else BAR - k * math.exp(-((x - X["???"]) / 260) ** 2)
 
 
 # ---------------------------------------------------------------- poses
@@ -91,28 +94,26 @@ def _pp(s, rate=1.0, ph=0.0):
 
 
 def hang(nm, s, A, bar=None, grip=52, rate=1.0, one=0.0, slide=0.0):
-    """hanging: legs from the capture (01_12) under the hip, hands locked on the bar, tremble A.
-    one = 0..1 how far the right hand has left the bar (EGO's wave, CMU 141_16)."""
+    """legs from the capture (01_12) under the hip, hands locked on the bar, tremble A; one = EGO's free hand (141_16)"""
     x = X[nm] if isinstance(nm, str) else nm
     sd = x * 0.013
-    src = pose3(HANGL, _pp(s, rate, sd), (0, 0.0), L.FACE, S)
+    src = pose3(HANGL, _pp(s, rate, sd), (0, 0.0), FACE, S)
     sw = 6 * math.sin(s * 1.7 + sd)
     hands = {}
     for side, sx in (("l", -1), ("r", 1)):
         hx = x + sx * (grip + slide) * S
-        hands[side] = np.array([hx + 0.3 * A * lift2._jit(s, sd + 10 + sx), (bar_y(hx, s) if bar is None else bar)
-                                + 0.4 * A * lift2._jit(s, sd + 14 + sx), -4.0])
+        hands[side] = np.array([hx + 0.3 * A * _jit(s, sd + 10 + sx), (bar_y(hx, s) if bar is None else bar) + 0.4 * A * _jit(s, sd + 14 + sx), -4.0])
     top = (hands["l"] + hands["r"]) / 2
-    tx = A * lift2._jit(s, sd + 3)
-    neck = np.array([x + sw * 0.3 + tx - one * 40 * S, top[1] - 118 * S + 0.4 * A * lift2._jit(s, sd + 4), 0.0])
+    tx = A * _jit(s, sd + 3)
+    neck = np.array([x + sw * 0.3 + tx - one * 40 * S, top[1] - 118 * S + 0.4 * A * _jit(s, sd + 4), 0.0])
     p = {"hl": hands["l"], "hr": hands["r"], "neck": neck}
-    p["head"] = neck + np.array([0.5 * A * lift2._jit(s, sd + 6) - one * 8, 40 * S, 6])
+    p["head"] = neck + np.array([0.5 * A * _jit(s, sd + 6) - one * 8, 40 * S, 6])
     hip = neck + np.array([sw - one * 14, -104 * S, 0])
     p["hip"] = hip
     for j in ("kl", "fl", "kr", "fr"):
-        p[j] = hip + (src[j] - src["hip"]) + np.array([sw * (1.6 if j[0] == "f" else 1.0) + 0.5 * A * lift2._jit(s, sd + len(j) + ord(j[1])), 0, 0])
-    if one > 0:                                   # the free hand waves (capture: hand relative to the neck)
-        wv = pose3(WAVE, 0.35 + (s * 1.0) % 1.15, (0, 0.0), L.FACE, S)
+        p[j] = hip + (src[j] - src["hip"]) + np.array([sw * (1.6 if j[0] == "f" else 1.0) + 0.5 * A * _jit(s, sd + ord(j[1])), 0, 0])
+    if one > 0:
+        wv = pose3(WAVE, 0.35 + s % 1.15, (0, 0.0), FACE, S)
         w_hr = neck + (wv["hr"] - wv["neck"]) * 1.25 + np.array([22, 46, 0])
         w_er = neck + (wv["er"] - wv["neck"]) * 1.25 + np.array([24, 18, 0])
         p["hr"] = p["hr"] * (1 - one) + w_hr * one
@@ -125,48 +126,39 @@ def hang(nm, s, A, bar=None, grip=52, rate=1.0, one=0.0, slide=0.0):
 
 
 def jump(nm, s):
-    """standing on the crate, the capture's jump (14_07); at the top the hands meet the bar"""
     x = X[nm]
     off = {"FEAR": 0.08, "EGO": -0.04, "???": 0.0, "ANGER": 0.04}[nm]
     u = clamp((s - J0 - off) / (J1 - J0))
-    q = pose3(JUMP, 12.55 + 0.95 * u, (x, 0.0), L.FACE, S)
+    q = pose3(JUMP, 12.55 + 0.95 * u, (x, 0.0), FACE, S)
     q = {j: a + np.array([0, BOX - 10, 0]) for j, a in q.items()}
-    if s >= J1 + off - 0.14:                      # grab
-        k = smooth(clamp((s - (J1 + off - 0.14)) / 0.18))
-        q = blend3(q, hang(nm, s, 1.0), k)
+    if s >= J1 + off - 0.14:
+        q = blend3(q, hang(nm, s, 1.0), smooth(clamp((s - (J1 + off - 0.14)) / 0.18)))
     return q
 
 
+def tread(x, s, depth=95.0):
+    """treading water: the capture's upright swim strokes (125_06), sunk to the shoulders"""
+    u = (s * 0.8 + x * 0.01) % 5.0
+    q = pose3(SWIM, 0.5 + (u if u < 2.5 else 5.0 - u), (x, 0.0), FACE, S)
+    return {j: a - np.array([0, q["hip"][1] + depth, 0]) for j, a in q.items()}
+
+
 def fallen(nm, s, td, pre):
-    """free fall from the bar, then a CMU landing: EGO knocked flat (90_18), FEAR crouch then runs (09_01),
-    ANGER folds (69_70)"""
+    """free fall, plunge under, then pop up treading water"""
     v = s - td
     x = X[nm]
-    if v < TF:
+    low = min(pre["fl"][1], pre["fr"][1])
+    if v < TF + 0.25:
         f = v / TF
-        dy = (min(pre["fl"][1], pre["fr"][1]) - 4) * f * f
+        dy = low * f * f if v < TF else low + 2 * low / TF * (v - TF)
         p = {j: a - np.array([0, dy, 0]) for j, a in pre.items()}
-        for h_, sx in (("hl", -1), ("hr", 1)):    # the arms fly up a little as he drops
-            p[h_] = p[h_] + np.array([sx * 18 * f, 20 * f, 0])
+        for h_, sx in (("hl", -1), ("hr", 1)):
+            p[h_] = p[h_] + np.array([sx * 18 * min(f, 1), 20 * min(f, 1), 0])
         return p, "shocked"
-    w = v - TF
-    base = {j: a - np.array([0, min(pre["fl"][1], pre["fr"][1]) - 4, 0]) for j, a in pre.items()}
-    if nm == "EGO":
-        q = pose3(KO, lerp(0.7, 1.45, clamp(w / 0.75)), (x + 30 * clamp(w / 0.75), 0.0), 0.3, S)
-        ex = "shocked" if w < 1.2 else "sad"
-    elif nm == "FEAR":
-        if w < 0.45:
-            q = pose3(SQ, 32.3, (x, 0.0), L.FACE, S)
-        else:
-            rx = x - 520 * min(w - 0.45, 3.0)
-            q = pose3(RUN, 0.3 + ((rx / 300) % 1.0) * 0.742, (rx, 40.0), math.pi, S)
-        ex = "shocked"
-    else:
-        q = pose3(LAY, lerp(2.5, 3.3, clamp(w / 0.6)), (x, 0.0), L.FACE, S)
-        ex = "sad"
-    low = min(q["fl"][1], q["fr"][1], q["hip"][1] - 30)
-    q = {j: a - np.array([0, max(0, low - 4) * (nm != "EGO"), 0]) for j, a in q.items()}
-    return blend3(base, q, smooth(clamp(w / 0.12))), ex
+    w = v - TF - 0.25
+    q = tread(x, s, 95 + 260 * (1 - smooth(clamp(w / 0.35))))
+    ex = {"EGO": "cry" if w < 2.5 else "sad", "FEAR": "shocked", "ANGER": "tired"}[nm]
+    return q, ex
 
 
 def tremble(nm, s):
@@ -181,30 +173,27 @@ def tremble(nm, s):
 
 
 def body(nm, s):
-    """pose, expression, alive"""
-    if s < J0 + 2:
-        if s < GRAB + 0.2:
-            return jump(nm, s), ("smug" if nm == "EGO" else "determined"), True
+    if s < GRAB + 0.2:
+        return jump(nm, s), ("smug" if nm == "EGO" else "determined"), True
     td = DROP.get(nm, 99)
     A = tremble(nm, s)
     if s < td:
         one, slide, rate = 0.0, 0.0, 1.0
-        ex = {"FEAR": "nervous", "EGO": "smug", "ANGER": "angry"}.get(nm, "neutral")
+        ex = {"FEAR": "nervous", "EGO": "smug", "ANGER": "angry"}.get(nm, "determined")
         if nm == "EGO":
             one = smooth(clamp((s - 5.2) / 0.25)) * (1 - smooth(clamp((s - 7.0) / 0.2)))
             slide = 14 * clamp((s - 7.1) / 0.5)
-            if s > 6.9:
-                ex = "nervous"
-            if s > 7.3:
-                ex = "shocked"
+            ex = "shocked" if s > 7.3 else ("nervous" if s > 6.9 else ("laugh" if one > 0.5 else "smug"))
         if nm == "FEAR":
             slide = 10 * clamp((s - 11.8) / 0.8)
             if s > 11.9:
                 ex = "shocked"
         if nm == "ANGER":
-            rate = 1.0 + 1.6 * clamp((s - 14.0) / 0.3) * (1 - 0.7 * clamp((s - 16.2) / 1.0))     # kicking legs
+            rate = 1.0 + 1.6 * clamp((s - 14.0) / 0.3) * (1 - 0.7 * clamp((s - 16.2) / 1.0))
             if s > 16.8:
                 ex = "tired"
+        if nm == "???" and 18.8 < s < REVEAL:
+            ex = "tired" if int(s * 2) % 3 == 0 else "determined"
         return hang(nm, s, A, rate=rate, one=one, slide=slide), ex, True
     pre = hang(nm, td, tremble(nm, td - 0.01), slide=14 if nm == "EGO" else (10 if nm == "FEAR" else 0))
     p, ex = fallen(nm, s, td, pre)
@@ -220,32 +209,31 @@ SHOTS = [(J0, "wide"), (4.0, "EGO"), (DROP["EGO"] - 0.05, ("fall", "EGO")), (8.8
 def shot(sh, s):
     """target, dist, yaw, pitch, f"""
     if sh == "wide":
-        return (0.0, 470, 0.0), 1560, 0.0, 0.05, 1500
-    if sh == "down":                              # FEAR looks down: a dolly-zoom, the floor falls away
+        k = smooth(clamp((s - J0) / 2.0))
+        return (0.0, 420, 0.0), lerp(1500, 1700, k), lerp(-0.35, 0.1, k), 0.12, 1500
+    if sh == "down":                              # FEAR looks down: a dolly-zoom, the water falls away
         k = smooth(clamp((s - 10.5) / 1.1))
-        x = X["FEAR"]
         dist = lerp(1380, 1080, k)
-        f = 1500 * (dist - 640) / (1380 - 640)
-        return (x + 20, 0.0, 60.0), dist, 0.12, 1.02, f
+        return (X["FEAR"] + 20, 0.0, 60.0), dist, 0.12, 1.02, 1500 * (dist - 640) / (1380 - 640)
     if sh == "reveal":
         return (X["???"], BAR - 210, 0.0), 560, 0.0, 0.04, 1500
     if sh == "end":
         k = smooth(clamp((s - FB1) / 2.0))
-        return (X["???"] * (1 - 0.4 * k), lerp(BAR - 230, 440, k), 0.0), lerp(700, 1500, k), 0.0, 0.05, 1500
+        return (X["???"] * (1 - 0.4 * k), lerp(BAR - 230, 420, k), 0.0), lerp(700, 1550, k), lerp(0.25, -0.15, k), 0.07, 1500
     if sh == "fb":
         return (X["???"], BAR - 230, 0.0), 700, 0.0, 0.05, 1500
-    if isinstance(sh, tuple):                     # follow the fall down, orbiting
+    if isinstance(sh, tuple):                     # follow the fall down to the water, orbiting
         nm = sh[1]
         td = DROP[nm]
-        k = smooth(clamp((s - td + 0.05) / 1.1))
-        return (X[nm], lerp(BAR - 260, 160, smooth(clamp((s - td) / 0.6))), 0.0), 900, -0.6 + 1.2 * k, 0.08, 1500
-    return (X[sh], BAR - 225, 0.0), 650, 0.0, 0.04, 1500
+        k = smooth(clamp((s - td + 0.05) / 1.2))
+        return (X[nm], lerp(BAR - 260, 120, smooth(clamp((s - td) / 0.6))), 0.0), 950, -0.6 + 1.2 * k, 0.12, 1500
+    return (X[sh], BAR - 225, 0.0), 650, 0.22 * math.sin(s * 0.45), 0.05, 1500
 
 
 def camera(s):
     i = max([j for j in range(len(SHOTS)) if SHOTS[j][0] <= s] + [0])
     tgt, dist, yaw, pitch, f = shot(SHOTS[i][1], s)
-    if i > 0 and SHOTS[i][1] not in ("down", "fb") and SHOTS[i - 1][1] not in ("down",):
+    if i > 0 and SHOTS[i][1] not in ("down", "fb") and SHOTS[i - 1][1] != "down":
         t0 = SHOTS[i][0]
         k = smooth(clamp((s - t0) / 0.45))
         if k < 1:
@@ -254,11 +242,10 @@ def camera(s):
             dist, yaw, pitch, f = lerp(a[1], dist, k), lerp(a[2], yaw, k), lerp(a[3], pitch, k), lerp(a[4], f, k)
         if not isinstance(SHOTS[i][1], tuple):
             dist *= 1 - 0.05 * smooth(clamp((s - t0) / 3.0))
-    yaw += 0.05 * math.sin(s * 0.5)
     shake = 0.0
     for td in DROP.values():
         if 0 <= s - td - TF < 0.4:
-            shake = 1 - (s - td - TF) / 0.4
+            shake = 0.7 * (1 - (s - td - TF) / 0.4)
     if 0 <= s - CRATE - 0.4 < 0.3:
         shake = max(shake, 0.6 * (1 - (s - CRATE - 0.4) / 0.3))
     if 24.9 <= s < 26.0:
@@ -266,64 +253,263 @@ def camera(s):
     return PCam(tgt, yaw, pitch, dist, f, W, H, 0.5), shake
 
 
-# ---------------------------------------------------------------- set
-def floor(st, cam):
+# ---------------------------------------------------------------- the set: a pool at night inside a stadium
+_BG = {}
+PX0, PX1, PZ0, PZ1 = -1000.0, 1000.0, -700.0, 1000.0      # the pool (water at y = 0)
+
+
+def sky(st):
+    if "sky" not in _BG:
+        yy = np.linspace(0, 1, H, dtype=np.float32)[:, None, None]
+        top, low = np.array([6, 8, 24], np.float32), np.array([44, 28, 70], np.float32)
+        a = (top * (1 - yy) + low * yy) * np.ones((H, W, 1), np.float32)
+        im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).convert("RGBA")
+        d = ImageDraw.Draw(im)
+        rng = np.random.default_rng(3)
+        for _ in range(140):
+            x, y, r = rng.uniform(0, W), rng.uniform(0, H * 0.6), rng.uniform(0.6, 2.0)
+            d.ellipse((x - r, y - r, x + r, y + r), fill=(220, 225, 255, int(rng.uniform(80, 220))))
+        _BG["sky"] = im.resize((W * K, H * K), Image.BILINEAR)
+    st.alpha_composite(_BG["sky"])
+
+
+def _people():
+    rng = np.random.default_rng(11)
+    out = []
+    for tier in range(8):
+        z = 1500 + tier * 120
+        y = 60 + tier * 95
+        for k in range(46):
+            x = -2300 + k * 100 + rng.uniform(-30, 30)
+            col = tuple(int(c) for c in rng.choice([(200, 60, 60), (60, 120, 220), (230, 200, 70), (220, 220, 230), (90, 190, 120),
+                                                    (170, 90, 200)]) * rng.uniform(0.35, 0.6))
+            out.append((x, y, z, col, rng.uniform(0, 6.3)))
+    return out
+
+
+PEOPLE = _people()
+
+
+def stands(st, cam, s):
     d = ImageDraw.Draw(st)
-    hi = cam.fw[1] < -0.5
-    z0 = cam.C[2] + 140 if cam.fw[1] > -0.5 else -900
     P = cam.pt
-    poly(d, [P((-2200, 0, z0)), P((2200, 0, z0)), P((2200, 0, 1500)), P((-2200, 0, 1500))], (22, 20, 24, 255))
-    for zz in np.arange(-800, 1500, 110):         # boards
-        if zz > z0:
-            line(d, [P((-2200, 0, zz)), P((2200, 0, zz))], (60, 56, 64, 255) if hi else (38, 35, 40, 255), 3 if hi else 2)
-    for xx in np.arange(-2200, 2201, 220):
-        line(d, [P((xx, 0, max(z0, -800))), P((xx, 0, 1500))], (52, 48, 56, 255) if hi else (32, 30, 34, 255), 3 if hi else 2)
+    for tier in range(8):                         # concrete tiers behind the pool
+        z, y = 1500 + tier * 120, 60 + tier * 95
+        poly(d, [P((-2500, y - 95, z - 60)), P((2500, y - 95, z - 60)), P((2500, y, z - 60)), P((-2500, y, z - 60))], (30, 32, 48, 255))
+        poly(d, [P((-2500, y, z - 60)), P((2500, y, z - 60)), P((2500, y, z + 60)), P((-2500, y, z + 60))], (44, 46, 64, 255))
+    for x, y, z, col, ph in PEOPLE:
+        bob = 6 * abs(math.sin(s * 3 + ph))
+        sc = cam.scale_at((x, y, z))
+        px, py = P((x, y + 30 + bob, z))
+        ell(d, px, py, 15 * sc, 22 * sc, col + (255,))
+        ell(d, px, py - 30 * sc, 10 * sc, 10 * sc, tuple(int(c * 0.8) + 20 for c in col) + (255,))
+        if (int(s * 5) + int(ph * 10)) % 23 == 0:      # phone flashes
+            ell(d, px + 8 * sc, py - 20 * sc, 5 * sc, 5 * sc, (255, 255, 255, 255))
+    for sx in (-1, 1):                            # floodlight towers
+        bx, bz = sx * 1900, 1800
+        line(d, [P((bx, 0, bz)), P((bx, 1500, bz))], (20, 20, 28, 255), 14 * cam.scale_at((bx, 800, bz)) + 2)
+        lamp = [P((bx - 220, 1640, bz)), P((bx + 220, 1640, bz)), P((bx + 220, 1480, bz)), P((bx - 220, 1480, bz))]
+        poly(d, lamp, (40, 40, 52, 255))
+        for i in range(4):
+            for j in range(2):
+                cx, cy = P((bx - 165 + i * 110, 1600 - j * 80, bz - 5))
+                r = 30 * cam.scale_at((bx, 1560, bz))
+                ell(d, cx, cy, r, r, (255, 250, 230, 255))
+    g = Image.new("RGBA", (st.size[0] // 4, st.size[1] // 4), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(g)
+    for sx in (-1, 1):
+        bx, bz = sx * 1900, 1800
+        cx, cy = P((bx, 1560, bz))
+        r = 260 * cam.scale_at((bx, 1560, bz))
+        gd.ellipse(((cx - r) * K / 4, (cy - r) * K / 4, (cx + r) * K / 4, (cy + r) * K / 4), (255, 245, 220, 120))
+        tx, ty = P((sx * 500, 0, 300))           # beams down onto the pool
+        w = 120 * cam.scale_at((bx, 1560, bz))
+        gd.polygon([((cx - w) * K / 4, cy * K / 4), ((cx + w) * K / 4, cy * K / 4), ((tx + 500) * K / 4, ty * K / 4), ((tx - 500) * K / 4, ty * K / 4)],
+                   (200, 220, 255, 22))
+    st.alpha_composite(g.filter(ImageFilter.GaussianBlur(10)).resize(st.size, Image.BILINEAR))
 
 
-def crate(st, cam, x, y):
-    if y < -5:
+def pool(st, cam, s):
+    d = ImageDraw.Draw(st)
+    P = cam.pt
+    z_near = cam.C[2] + 160 if cam.fw[1] > -0.5 else -1500
+    zn = max(-1400, z_near)
+    poly(d, [P((-2600, 0, zn)), P((2600, 0, zn)), P((2600, 0, 1450)), P((-2600, 0, 1450))], (58, 64, 80, 255))   # deck
+    for xx in np.arange(-2600, 2601, 160):
+        line(d, [P((xx, 0, zn)), P((xx, 0, 1450))], (70, 77, 94, 255), 2)
+    for zz in np.arange(-1400, 1450, 160):
+        if zz > zn:
+            line(d, [P((-2600, 0, zz)), P((2600, 0, zz))], (70, 77, 94, 255), 2)
+    pz0 = max(PZ0, z_near)
+    quad = [P((PX0, 0, pz0)), P((PX1, 0, pz0)), P((PX1, 0, PZ1)), P((PX0, 0, PZ1))]
+    poly(d, quad, (10, 96, 168, 255))             # water
+    g = Image.new("RGBA", (st.size[0] // 4, st.size[1] // 4), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(g)
+    gd.polygon([(a * K / 4, b * K / 4) for a, b in quad], (40, 200, 255, 150))
+    st.alpha_composite(g.filter(ImageFilter.GaussianBlur(18)).resize(st.size, Image.BILINEAR))
+    d = ImageDraw.Draw(st)
+    for k in range(22):                           # moving caustics
+        zz = PZ0 + (k + 0.5) * (PZ1 - PZ0) / 22
+        if zz < pz0:
+            continue
+        pts = [P((xx, 0, zz + 18 * math.sin(xx / 90 + s * 2.2 + k))) for xx in np.linspace(PX0, PX1, 30)]
+        line(d, pts, (120, 220, 255, 110), 3)
+    for lx in np.arange(-690, 691, 230):          # lane ropes
+        for zz in np.arange(max(PZ0, pz0) + 20, PZ1, 40):
+            cx, cy = P((lx, 2, zz))
+            r = 7 * cam.scale_at((lx, 2, zz))
+            ell(d, cx, cy, r, r * 0.7, ((230, 50, 50, 255) if int(zz / 40) % 2 else (240, 240, 245, 255)))
+    edge = [P((PX0, 1, pz0)), P((PX0, 1, PZ1)), P((PX1, 1, PZ1)), P((PX1, 1, pz0))]
+    line(d, edge, (230, 236, 245, 255), 8 * cam.scale_at((0, 0, 400)) + 2)
+
+
+def platform(st, cam, s):
+    v = s - CRATE
+    y = BOX if v < 0 else BOX - 0.5 * 5000 * v * v
+    if y < -120:
         return
     d = ImageDraw.Draw(st)
     P = cam.pt
-    w, z0, z1 = 100, -70, 70
-    top = [P((x - w, y, z0)), P((x + w, y, z0)), P((x + w, y, z1)), P((x - w, y, z1))]
-    front = [P((x - w, y, z0)), P((x + w, y, z0)), P((x + w, y - BOX, z0)), P((x - w, y - BOX, z0))]
-    side_x = x + w if cam.C[0] > x + w else x - w
-    side = [P((side_x, y, z0)), P((side_x, y, z1)), P((side_x, y - BOX, z1)), P((side_x, y - BOX, z0))]
-    poly(d, side, (52, 36, 26, 255))
-    poly(d, front, (78, 54, 38, 255))
-    poly(d, top, (104, 74, 50, 255))
-    for k in range(1, 5):
-        yy = y - BOX * k / 5
-        line(d, [P((x - w, yy, z0)), P((x + w, yy, z0))], (56, 38, 26, 255), 3)
-    line(d, [P((x - w, y, z0)), P((x + w, y - BOX, z0))], (60, 40, 28, 255), 5)
-    for q in (top, front, side):
-        line(d, q + [q[0]], (8, 8, 10, 255), 4)
-
-
-def crate_y(s):
-    v = s - CRATE
-    if v < 0:
-        return BOX
-    return max(-10.0, BOX - 0.5 * 5000 * v * v)
+    x0, x1, z0, z1 = -500, 500, -80, 80
+    for lx in (-440, 440):
+        for lz in (z0 + 10, z1 - 10):
+            line(d, [P((lx, max(0, y - BOX), lz)), P((lx, y, lz))], (30, 30, 38, 255), 10 * cam.scale_at((lx, y, lz)) + 2)
+    top = [P((x0, y, z0)), P((x1, y, z0)), P((x1, y, z1)), P((x0, y, z1))]
+    front = [P((x0, y, z0)), P((x1, y, z0)), P((x1, y - 26, z0)), P((x0, y - 26, z0))]
+    poly(d, front, (150, 40, 40, 255))
+    poly(d, top, (196, 60, 56, 255))
+    for k in range(8):
+        xx = x0 + (k + 0.5) * (x1 - x0) / 8
+        line(d, [P((xx, y + 1, z0)), P((xx, y + 1, z1))], (170, 46, 44, 255), 2)
+    for q in (top, front):
+        line(d, q + [q[0]], (12, 10, 14, 255), 3)
 
 
 def rig(st, cam, s):
-    """two black posts and the steel bar (it bends under ??? at the end)"""
     d = ImageDraw.Draw(st)
     P = cam.pt
-    for px in (-600, 600):
+    for px in (-640, 640):
         sc = cam.scale_at((px, BAR, 0))
-        line(d, [P((px, 0, 0)), P((px, BAR + 40, 0))], (8, 8, 10, 255), 30 * sc + 6)
-        line(d, [P((px, 0, 0)), P((px, BAR + 40, 0))], (44, 44, 52, 255), 30 * sc)
-        line(d, [P((px - 8, 0, 0)), P((px - 8, BAR + 40, 0))], (70, 70, 80, 255), 5 * sc)
-        poly(d, [P((px - 60, 0, -50)), P((px + 60, 0, -50)), P((px + 60, 0, 50)), P((px - 60, 0, 50))], (30, 30, 36, 255))
-    xs = np.linspace(-600, 600, 49)
+        line(d, [P((px, -40, 0)), P((px, BAR + 50, 0))], (10, 10, 14, 255), 34 * sc + 6)
+        line(d, [P((px, -40, 0)), P((px, BAR + 50, 0))], (230, 196, 40, 255), 34 * sc)        # yellow steel
+        for k in range(9):                        # hazard stripes
+            y0 = k * 90
+            line(d, [P((px, y0, -1)), P((px, y0 + 40, -1))], (20, 20, 24, 255), 30 * sc)
+    xs = np.linspace(-640, 640, 49)
     pts = [P((xx, bar_y(xx, s), -4)) for xx in xs]
     sc = cam.scale_at((0, BAR, 0))
     line(d, pts, (8, 8, 10, 255), 16 * sc + 6)
     line(d, pts, (175, 178, 190, 255), 16 * sc)
-    line(d, [(a, b - 4 * sc) for a, b in pts], (235, 238, 245, 255), 4 * sc)
+    line(d, [(a, b - 4 * sc) for a, b in pts], (240, 242, 248, 255), 4 * sc)
+
+
+def splash(st, cam, x, z, tau, big=1.0):
+    if not (0 <= tau < 1.0):
+        return
+    d = ImageDraw.Draw(st)
+    rng = np.random.default_rng(int(abs(x)) + 1)
+    for k in range(4):                            # rings on the water
+        r = (50 + 380 * tau + k * 50) * big
+        pts = [cam.pt((x + r * math.cos(a), 1, z + r * math.sin(a))) for a in np.linspace(0, 2 * math.pi, 32)]
+        line(d, pts + [pts[0]], (230, 245, 255, int(190 * (1 - tau))), 4)
+    if tau < 0.5:                                 # the white column
+        h = 420 * big * math.sin(math.pi * tau / 0.5)
+        w = 70 * big * (1 + tau)
+        poly(d, [cam.pt((x - w, 0, z)), cam.pt((x - w * 0.4, h, z)), cam.pt((x + w * 0.4, h, z)), cam.pt((x + w, 0, z))],
+             (235, 248, 255, int(230 * (1 - tau / 0.5))))
+    for _ in range(int(60 * big)):
+        vx, vy, vz = rng.uniform(-260, 260), rng.uniform(300, 900) * big, rng.uniform(-200, 200)
+        px, py, pz = x + vx * tau, vy * tau - 1400 * tau * tau, z + vz * tau
+        if py > 0:
+            sx, sy = cam.pt((px, py, pz))
+            r = 7 * cam.scale_at((px, py, pz))
+            ell(d, sx, sy, r, r * 1.3, (215, 240, 255, int(240 * (1 - tau))))
+
+
+# ---------------------------------------------------------------- characters (our stick figures)
+def char(st, cam, nm, p, ex, t, aura=0.0, glow=0.0, strain_=0.0, wet=False, sepia=False):
+    if min(cam.depth(q) for q in p.values()) < 160:
+        return None, 0.0
+    sp = cam.pose(p)
+    sc = S * cam.scale_at(p["hip"])
+    z = sc / S
+    lay = Image.new("RGBA", st.size, (0, 0, 0, 0)) if wet else st
+    if aura > 0:
+        g = Image.new("RGBA", st.size, (0, 0, 0, 0))
+        hx, hy = sp["neck"]
+        for k in range(2):
+            ph = (t * 1.3 + k * 0.5) % 1.0
+            r = (120 + 120 * ph) * z
+            ImageDraw.Draw(g).ellipse(((hx - r) * K, (hy - r) * K, (hx + r) * K, (hy + r) * K), outline=(255, 40, 40, int(200 * aura * (1 - ph))),
+                                      width=int(8 * z * K))
+        st.alpha_composite(g.filter(ImageFilter.GaussianBlur(4 * K)))
+        st.alpha_composite(g)
+        auras.lightning(st, sp, z, t, (255, 60, 50), aura)
+    if glow > 0:
+        g = Image.new("RGBA", st.size, (0, 0, 0, 0))
+        hx, hy = sp["neck"]
+        ImageDraw.Draw(g).ellipse(((hx - 190 * z) * K, (hy - 250 * z) * K, (hx + 190 * z) * K, (hy + 280 * z) * K), (255, 220, 140, int(90 * glow)))
+        st.alpha_composite(g.filter(ImageFilter.GaussianBlur(30 * K)))
+    figure(lay, sp, sc, light=(0.4, -0.9))
+    d = ImageDraw.Draw(lay)
+    outfit(d, sp, SHIRT[nm], 1, legs=False) if z > 0 else None
+    # face drawn at the base size then scaled with the head
+    hx, hy = sp["head"]
+    fl = Image.new("RGBA", (120 * K, 120 * K), (0, 0, 0, 0))
+    fd = ImageDraw.Draw(fl)
+    face(fd, {"head": (60 * K / K, 60)}, ex, 1, t)
+    zz = sc / S * 1.0
+    fw = max(2, int(120 * K * zz))
+    fl = fl.resize((fw, fw), Image.LANCZOS)
+    lay.alpha_composite(fl, (int(hx * K - fw / 2), int(hy * K - fw / 2)))
+    d = ImageDraw.Draw(lay)
+    if nm == "EGO" and ex not in ("shocked", "cry", "sad"):        # sunglasses
+        poly(d, [(hx - 22 * z, hy - 6 * z), (hx + 26 * z, hy - 6 * z), (hx + 22 * z, hy + 8 * z), (hx - 18 * z, hy + 8 * z)], (12, 12, 16, 255))
+        line(d, [(hx - 12 * z, hy - 3 * z), (hx - 4 * z, hy - 3 * z)], (120, 120, 140, 255), 2)
+    if nm == "???":                               # the red scarf
+        nx, ny = sp["neck"]
+        ell(d, nx, ny + 2 * z, 21 * z, 11 * z, (214, 44, 44, 255))
+        for k, ln in enumerate((110, 85)):
+            pts_t, pts_b = [], []
+            for j in range(11):
+                v = j / 10
+                px = nx + 10 * z + v * ln * z
+                py = ny + 8 * z + v * (38 + 12 * k) * z + (8 + 14 * v) * z * math.sin(t * 11 - v * 7 + k * 1.3)
+                wd = (12 - 4 * v) * z
+                pts_t.append((px, py - wd / 2))
+                pts_b.append((px, py + wd / 2))
+            poly(d, pts_t + pts_b[::-1], (150, 24, 28, 255) if k else (214, 44, 44, 255))
+    if nm == "ANGER" and aura > 0.3:              # glowing veins
+        g = Image.new("RGBA", st.size, (0, 0, 0, 0))
+        gd = ImageDraw.Draw(g)
+        for a, b in (("neck", "el"), ("el", "hl"), ("neck", "er"), ("er", "hr"), ("neck", "hip")):
+            p0, p1 = sp[a], sp[b]
+            pts = [((lerp(p0[0], p1[0], k) + 4 * z * math.sin(k * 11 + t * 6)) * K, lerp(p0[1], p1[1], k) * K) for k in np.linspace(0.08, 0.92, 9)]
+            gd.line(pts, fill=(255, 40, 30, 255), width=int(3 * z * K))
+        lay.alpha_composite(g.filter(ImageFilter.GaussianBlur(5 * K)))
+        lay.alpha_composite(g)
+    if strain_ > 0.5:                             # sweat
+        rng = np.random.default_rng(len(nm))
+        for k in range(6):
+            ph = (t * 1.6 + k / 6) % 1.0
+            sx = rng.choice([-1, 1])
+            ell(d, hx + sx * (20 + 90 * ph) * z, hy - 20 * z - 60 * ph * z + 160 * ph * ph * z, 4 * z, 6 * z, (150, 200, 255, int(230 * (1 - ph))))
+    if wet:                                       # under the surface: fade and tint everything below the waterline
+        wy = int(cam.pt((p["hip"][0], 0, p["hip"][2]))[1] * K)
+        a = np.asarray(lay).copy()
+        if 0 < wy < a.shape[0]:
+            sub = a[wy:]
+            sub[..., 3] = (sub[..., 3].astype(np.float32) * 0.3).astype(np.uint8)
+            sub[..., 0] = (sub[..., 0] * 0.3).astype(np.uint8)
+            sub[..., 1] = (sub[..., 1] * 0.7 + 40).clip(0, 255).astype(np.uint8)
+            sub[..., 2] = (sub[..., 2] * 0.8 + 60).clip(0, 255).astype(np.uint8)
+        elif wy <= 0:
+            a[..., 3] = 0
+        st.alpha_composite(Image.fromarray(a))
+        d = ImageDraw.Draw(st)
+        wx = sp["neck"][0]
+        ell(d, wx, wy / K, 60 * z, 12 * z, (220, 240, 255, 150))
+    return sp, sc
 
 
 def crowd(im, s):
@@ -332,9 +518,9 @@ def crowd(im, s):
     for k in range(15):
         x = 20 + k * 74 + rng.uniform(-10, 10)
         y = 1800 + 6 * math.sin(s * 5 + k)
-        d.ellipse((x - 36, y, x + 36, y + 110), fill=(6, 6, 9, 255))
-        d.ellipse((x - 24, y - 40, x + 24, y + 8), fill=(6, 6, 9, 255))
-    if 4.0 <= s < DROP["EGO"] + 0.4:              # phones for EGO
+        d.ellipse((x - 36, y, x + 36, y + 110), fill=(6, 6, 12, 255))
+        d.ellipse((x - 24, y - 40, x + 24, y + 8), fill=(6, 6, 12, 255))
+    if 4.0 <= s < DROP["EGO"] + 0.4:
         for k in range(15):
             x = 20 + k * 74
             if (int(s * 6) + k) % 4 == 0:
@@ -364,7 +550,7 @@ def recap_frame(s):
     raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{t:.3f}", "-i", os.path.join(HERE, "who-is-it.mp4"), "-frames:v", "1",
                           "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True).stdout
     im = Image.frombuffer("RGB", (W, H), raw).convert("RGBA")
-    g = Image.new("RGBA", (W, H), (0, 0, 0, 0))     # cover Part 1's HUD
+    g = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     gd = ImageDraw.Draw(g)
     for y in range(0, 400):
         gd.line([(0, y), (W, y)], fill=(6, 6, 9, int(255 * min(1, (400 - y) / 60))))
@@ -391,7 +577,7 @@ def fb_frame(s):
     P = cam.pt
     poly(d, [P((-1500, 0, -300)), P((1500, 0, -300)), P((1500, 0, 1200)), P((-1500, 0, 1200))], (26, 22, 20, 255))
     poly(d, [P((-1500, 0, 600)), P((1500, 0, 600)), P((1500, 1300, 600)), P((-1500, 1300, 600))], (48, 40, 34, 255))
-    for xx in (-700, -100, 500):                  # a garage: wall panels
+    for xx in (-700, -100, 500):
         line(d, [P((xx, 0, 600)), P((xx, 1300, 600))], (36, 30, 26, 255), 4)
     fb_bar = 470.0
     for px in (-180, 260):
@@ -403,8 +589,7 @@ def fb_frame(s):
     if u < 1.0:                                   # DAY 1: hangs, shakes hard, drops in under a second
         td = 0.45
         if u < td:
-            p = hang(x, u, 9.0, bar=fb_bar)
-            ex = "nervous"
+            p, ex = hang(x, u, 9.0, bar=fb_bar), "nervous"
         else:
             pre = hang(x, td, 9.0, bar=fb_bar)
             v = u - td
@@ -414,13 +599,12 @@ def fb_frame(s):
                 p = {j: a - np.array([0, lowp * f * f, 0]) for j, a in pre.items()}
             else:
                 base = {j: a - np.array([0, lowp, 0]) for j, a in pre.items()}
-                q = pose3(KO, lerp(0.7, 1.45, clamp((v - 0.2) / 0.7)), (x + 20, 0.0), 0.3, S)
+                q = pose3(L.KO, lerp(0.7, 1.45, clamp((v - 0.2) / 0.7)), (x + 20, 0.0), 0.3, S)
                 p = blend3(base, q, smooth(clamp((v - 0.2) / 0.1)))
             ex = "sad"
     else:
-        p = hang(x, u, 2.5 * (1 - clamp((u - 1.7) / 0.5)) + 0.5, bar=fb_bar)
-        ex = "determined"
-    _sp, _sc = L.lifter(st, cam, "???", p, ex, s, 0, 0, 0.6 if u < 0.45 else 0.0)
+        p, ex = hang(x, u, 2.5 * (1 - clamp((u - 1.7) / 0.5)) + 0.5, bar=fb_bar), "determined"
+    char(st, cam, "???", p, ex, s, strain_=0.6 if u < 0.45 else 0.0)
     im = st.resize((W, H), Image.LANCZOS)
     a = np.asarray(im.convert("RGB"), np.float32)
     g = a.mean(axis=2, keepdims=True)
@@ -428,10 +612,10 @@ def fb_frame(s):
     sep = sep * (0.55 + 0.45 * lift2.VIG) + np.random.default_rng(int(s * 30)).normal(0, 7, a.shape[:2])[..., None]
     im = Image.fromarray(np.clip(sep, 0, 255).astype(np.uint8)).convert("RGBA")
     d = ImageDraw.Draw(im)
-    for k in range(6):                            # film scratches
+    for k in range(6):
         xx = (k * 173 + int(s * 300) * 37) % W
         d.line([(xx, 0), (xx + 4, H)], fill=(255, 240, 210, 40), width=2)
-    day, secs = FB_DAYS[0][1], FB_DAYS[0][2]
+    day, secs = 1, 4
     for (a0, d0, s0), (a1, d1, s1) in zip(FB_DAYS, FB_DAYS[1:]):
         if s >= a0:
             k = smooth(clamp((s - a0) / (a1 - a0))) if s < a1 else 1.0
@@ -447,6 +631,17 @@ def fb_frame(s):
 
 
 # ---------------------------------------------------------------- the frame
+def hud(d, s):
+    d.rounded_rectangle((W / 2 - 190, 80, W / 2 + 190, 250), 26, fill=(6, 16, 34, 225), outline=(60, 200, 255, 200), width=4)
+    pop = max([1 - (s - v) / 0.25 for v in list(DROP.values()) + [REVEAL] if 0 <= s - v < 0.25] + [0])
+    PW.spaced(d, W / 2, 94, "HANG TIME", font("Inter-SemiBold.otf", 24), (110, 210, 255, 255), 8)
+    PW.spaced(d, W / 2, 120 - 6 * pop, mmss(htime(s)), font("InterDisplay-Bold.otf", int(84 + 18 * pop)), (255, 255, 255 - int(120 * pop), 255), 4)
+    for k in range(4):                            # one light per hanger
+        on = k < hanging(s)
+        cx = W / 2 - 54 + k * 36
+        d.ellipse((cx - 10, 222 - 10, cx + 10, 222 + 10), fill=(60, 230, 140, 255) if on else (60, 60, 70, 255))
+
+
 def frame_story(s):
     if s < J0:
         return np.asarray(recap_frame(s).convert("RGB"))
@@ -454,86 +649,67 @@ def frame_story(s):
         return np.asarray(fb_frame(s).convert("RGB"))
     cam, shake = camera(s)
     st = Image.new("RGBA", (W * K, H * K), (0, 0, 0, 255))
-    lift2.stage(st, cam, s)
-    floor(st, cam)
-    for nm in L.ORDER:
-        lift2.spot(st, cam, X[nm], 1.0 if s < DROP.get(nm, 99) else 0.25)
-    order = sorted(L.ORDER, key=lambda n: -cam.depth((X[n], 400, 0)))
-    for nm in order:
-        crate(st, cam, X[nm], crate_y(s))
+    sky(st)
+    stands(st, cam, s)
+    pool(st, cam, s)
+    if 0 <= s - CRATE - 0.35 < 1.0:
+        splash(st, cam, 0, 0, s - CRATE - 0.35, 1.8)
+    platform(st, cam, s)
+    for nm in ORDER:
+        lift2.spot(st, cam, X[nm], 0.8 if s < DROP.get(nm, 99) else 0.2, (200, 225, 255))
     rig(st, cam, s)
     tags = []
+    order = sorted(ORDER, key=lambda n: -cam.depth((X[n], 400, 0)))
     for nm in order:
         p, ex, alive = body(nm, s)
-        aura = smooth(clamp((s - 14.0) / 0.5)) * (1 - smooth(clamp((s - 16.6) / 1.0)) * 0.7) if nm == "ANGER" and alive else 0.0
-        glow = 0.7 * smooth(clamp((s - REVEAL) / 0.8)) if nm == "???" else 0.0
-        strain_ = clamp(tremble(nm, s) / 9.0) if alive else 0.0
-        sp, sc = L.lifter(st, cam, nm, p, ex, s, aura, glow, strain_)
-        if sc:
-            tags.append((nm, sp, alive))
         td = DROP.get(nm, 99)
-        if s >= td:
-            tau = s - td - TF
-            L.ring(st, cam, X[nm], tau)
-            L.dust(st, cam, X[nm], tau)
-        if nm == "???" and 24.9 <= s < 25.8:      # the bar bends: sparks off the posts
-            for px in (-600, 600):
+        aura = smooth(clamp((s - 14.0) / 0.5)) * (1 - smooth(clamp((s - 16.6) / 1.0)) * 0.7) if nm == "ANGER" and alive else 0.0
+        glow = 0.8 * smooth(clamp((s - REVEAL) / 0.8)) if nm == "???" else 0.0
+        strain_ = clamp(tremble(nm, s) / 9.0) if alive else 0.0
+        wet = s >= td + TF - 0.05
+        sp, sc = char(st, cam, nm, p, ex, s, aura, glow, strain_, wet)
+        if sp:
+            tags.append((nm, sp, alive))
+        splash(st, cam, X[nm], 0, s - td - TF, 1.0)
+        if nm == "???" and 24.9 <= s < 25.8:
+            for px in (-640, 640):
                 L.sparks(st, cam, (px, BAR, 0), (s - 24.9) % 0.6, 14, int(s * 5) + px + 700)
-    if 0 <= s - CRATE - 0.4 < 1.0:
-        for nm in L.ORDER:
-            L.dust(st, cam, X[nm], s - CRATE - 0.4)
     im = lift2.post(st.resize((W, H), Image.LANCZOS))
-    for td in DROP.values():                      # grey hit frame + white flash on every landing
+    for td in DROP.values():
         tau = s - td - TF
-        if 0 <= tau < 0.25:
-            a = np.asarray(im.convert("RGB"), np.float32)
-            g_ = np.clip((a.mean(axis=2, keepdims=True) - 128) * 1.35 + 128, 0, 255)
-            k = 1 - tau / 0.25
-            im = Image.fromarray(np.clip(a * (1 - k) + g_ * k, 0, 255).astype(np.uint8)).convert("RGBA")
-            if tau < 0.08:
-                im.alpha_composite(Image.new("RGBA", im.size, (255, 255, 255, int(170 * (1 - tau / 0.08)))))
+        if 0 <= tau < 0.1:
+            im.alpha_composite(Image.new("RGBA", im.size, (220, 240, 255, int(150 * (1 - tau / 0.1)))))
     if shake > 0:
         im = Image.fromarray(np.roll(np.asarray(im), (int(shake * 10 * math.sin(s * 91)), int(shake * 10 * math.cos(s * 77))), axis=(0, 1)))
     if SHOTS[[j for j in range(len(SHOTS)) if SHOTS[j][0] <= s][-1]][1] != "down":
         crowd(im, s)
     d = ImageDraw.Draw(im)
-    for nm, sp, alive in tags:                    # name tags under the feet
+    for nm, sp, alive in tags:
         fx = (sp["fl"][0] + sp["fr"][0]) / 2
         fy = max(sp["fl"][1], sp["fr"][1]) + 36
-        if 0 < fx < W and fy < 1700 and s < REVEAL:
-            label = nm
-            col = COL[nm] if alive else (110, 110, 120)
-            if nm == "???" and s >= REVEAL + 0.3:
-                label, col = "DISCIPLINE", (255, 214, 90)
-            PW.spaced(d, fx, fy, label, font("InterDisplay-Bold.otf", 30), col + (255,), 4)
+        if alive and 0 < fx < W and fy < 1700 and s < REVEAL:
+            PW.spaced(d, fx, fy, nm, font("InterDisplay-Bold.otf", 30), TAG[nm] + (255,), 4)
     lay = Image.new("RGBA", (W * K, H * K), (0, 0, 0, 0))
     heads = {nm: sp["head"] for nm, sp, a in tags}
     for t0, t1, txt, who in ((5.2, 6.6, "ONE HAND! LOOK!", "EGO"), (7.0, 7.5, "WAIT-", "EGO"), (9.0, 10.4, "DON'T LOOK DOWN...", "FEAR"),
                              (11.7, 12.5, "TOO HIGH!", "FEAR"), (14.0, 15.4, "AAAARGH!", "ANGER"), (16.8, 17.5, "WHY... SO... HEAVY", "ANGER")):
         if who in heads:
             hx, hy = heads[who]
-            R.bubble(lay, s, t0, t1, txt, min(W - 400, max(400, hx)), max(420, hy - 100), 56)
+            R.bubble(lay, s, t0, t1, txt, min(W - 400, max(400, hx)), max(420, hy - 110), 56)
     im.alpha_composite(lay.resize((W, H), Image.LANCZOS))
-    if s < FB1:                                   # HUD: hang time + how many still hang + the line
-        d.rounded_rectangle((W / 2 - 170, 90, W / 2 + 170, 236), 22, fill=(10, 10, 16, 230), outline=(255, 255, 255, 60), width=2)
-        pop = max([1 - (s - v) / 0.25 for v in list(DROP.values()) + [REVEAL] if 0 <= s - v < 0.25] + [0])
-        ht = htime(s)
-        col = (255, 255, 255 - int(120 * pop), 255)
-        PW.spaced(d, W / 2, 100 - 6 * pop, mmss(ht), font("InterDisplay-Bold.otf", int(84 + 18 * pop)), col, 4)
-        PW.spaced(d, W / 2, 196, f"{hanging(s)} HANGING", font("Inter-SemiBold.otf", 26), (200, 205, 220, 255), 6)
+    d = ImageDraw.Draw(im)
+    if s < FB1:
+        hud(d, s)
         if s < REVEAL:
             ln = [l for t0, l in LINES if s >= t0][-1]
             t0 = [t0 for t0, l in LINES if s >= t0][-1]
-            PW.spaced(d, W / 2, 268, ln, font("InterDisplay-Bold.otf", 46), (255, 255, 255, int(255 * smooth(prog(s, t0, t0 + 0.2)))), 4)
+            PW.spaced(d, W / 2, 282, ln, font("InterDisplay-Bold.otf", 46), (255, 255, 255, int(255 * smooth(prog(s, t0, t0 + 0.2)))), 4)
         if s < J0 + 1.0:
             a = smooth(prog(s, J0, J0 + 0.15)) * (1 - smooth(prog(s, J0 + 0.8, J0 + 1.0)))
             text(im, W / 2, 400, "PART 2", 150, a=a)
-    if REVEAL <= s < FB0:                         # ??? -> DISCIPLINE
+    if REVEAL <= s < FB0:
         v = s - REVEAL
-        if v < 0.3:
-            word = "???" if int(v * 40) % 2 else "DISC?PL?NE"
-        else:
-            word = "DISCIPLINE"
+        word = ("???" if int(v * 40) % 2 else "DISC?PL?NE") if v < 0.3 else "DISCIPLINE"
         text(im, W / 2, 1330, word, 120, col=(255, 214, 90), a=smooth(prog(v, 0.0, 0.15)))
     if s >= FB1:
         v = s - FB1
@@ -567,33 +743,37 @@ def render(i):
 MUSIC, HIT = "The Escalation.mp3", 308.0
 
 
+def splash_sfx(dur=1.2, seed=5):
+    n = int(dur * SR)
+    return noise(dur, seed, lo=150, hi=9000)[:n] * env(n, 0.003, dur * 0.8) * (1 + 0.5 * np.sin(np.arange(n) / SR * 2 * np.pi * 9))
+
+
 def audio():
     n = int(VDUR * SR)
     out = np.zeros((n, 2))
     put(out, track(MUSIC, HIT - vt(REVEAL), VDUR), 0.0, 1.0, fin=0.05, fout=0.8)
-    for k in range(4):                            # recap cuts
+    for k in range(4):
         mix_in(out, noise(0.25, 2 + k, lo=400, hi=6000)[:int(0.25 * SR)] * env(int(0.25 * SR), 0.01, 0.2), vt(0.5 * k), 0.25, 0.0)
     mix_in(out, noise(0.3, 9, lo=200, hi=5000)[:int(0.3 * SR)] * np.linspace(0, 1, int(0.3 * SR)) ** 2, vt(J0) - 0.25, 0.3, 0.0)
-    for k in range(4):                            # four hands slap the bar
+    for k in range(4):
         mix_in(out, tone(1300 + 90 * k, 0.25, (1, 2.4, 5.1), a=0.001, d=0.18), vt(GRAB - 0.05 + 0.04 * k), 0.07, 0.0)
-    at = vt(CRATE + 0.4)                          # the crates hit the floor
-    mix_in(out, noise(0.8, 5, lo=60, hi=3000)[:int(0.8 * SR)] * env(int(0.8 * SR), 0.002, 0.6), at, 0.7, 0.0)
-    mix_in(out, tone(50, 0.8, (1, 0.5), a=0.001, d=0.6), at, 0.6, 0.0)
+    at = vt(CRATE + 0.35)                         # the platform hits the water
+    mix_in(out, splash_sfx(1.6, 4), at, 0.8, 0.0)
+    mix_in(out, tone(50, 0.8, (1, 0.5), a=0.001, d=0.6), at, 0.5, 0.0)
     for nm, td in DROP.items():
-        mix_in(out, noise(0.4, 7, lo=1500, hi=8000)[:int(0.4 * SR)] * env(int(0.4 * SR), 0.005, 0.3), vt(td - 0.1), 0.18, 0.0)  # slip
+        mix_in(out, noise(0.4, 7, lo=1500, hi=8000)[:int(0.4 * SR)] * env(int(0.4 * SR), 0.005, 0.3), vt(td - 0.1), 0.18, 0.0)
         w = noise(TF, 3, lo=300, hi=4000)[:int(TF * SR)] * np.linspace(0, 1, int(TF * SR)) ** 2
         mix_in(out, w, vt(td), 0.25, 0.0)
-        at = vt(td + TF)
-        mix_in(out, noise(1.0, 5, lo=60, hi=7000)[:SR] * env(SR, 0.002, 0.8), at, 0.8, 0.0)
-        mix_in(out, tone(45, 1.0, (1, 0.5), a=0.001, d=0.8), at, 0.7, 0.0)
-    for k in range(int((FB0 - 18.8) / 0.8)):     # heartbeat on ???
+        mix_in(out, splash_sfx(1.2, 6 + len(nm)), vt(td + TF), 0.85, 0.0)
+        mix_in(out, tone(60, 0.6, (1, 0.5), a=0.001, d=0.5), vt(td + TF), 0.4, 0.0)
+    for k in range(int((FB0 - 18.8) / 0.8)):
         at = vt(18.8 + k * 0.8)
         mix_in(out, tone(55, 0.18, (1,), a=0.002, d=0.12), at, 0.35, 0.0)
         mix_in(out, tone(50, 0.18, (1,), a=0.002, d=0.12), at + 0.18, 0.25, 0.0)
-    mix_in(out, noise(1.2, 11, lo=200, hi=3000)[:int(1.2 * SR)] * env(int(1.2 * SR), 0.05, 0.6), vt(14.0), 0.25, 0.0)   # scream
-    mix_in(out, tone(80, 1.2, (1, 1.5, 2.2), a=0.01, d=1.0), vt(REVEAL), 0.4, 0.0)                                      # reveal hit
+    mix_in(out, noise(1.2, 11, lo=200, hi=3000)[:int(1.2 * SR)] * env(int(1.2 * SR), 0.05, 0.6), vt(14.0), 0.25, 0.0)
+    mix_in(out, tone(80, 1.2, (1, 1.5, 2.2), a=0.01, d=1.0), vt(REVEAL), 0.4, 0.0)
     mix_in(out, noise(0.5, 13, lo=500, hi=6000)[:int(0.5 * SR)] * env(int(0.5 * SR), 0.01, 0.4), vt(FB0) - 0.1, 0.25, 0.0)
-    tt = np.arange(int(1.0 * SR)) / SR                                                                                   # the bar groans
+    tt = np.arange(int(1.0 * SR)) / SR
     groan = np.sin(2 * np.pi * (70 + 25 * np.sin(tt * 9)) * tt) * env(len(tt), 0.1, 0.9)
     mix_in(out, groan, vt(24.9), 0.35, 0.0)
     for k in range(3):
@@ -607,7 +787,7 @@ def audio():
 def main():
     os.makedirs(os.path.join(HERE, "hang"), exist_ok=True)
     if "--stills" in sys.argv:
-        ts = [float(a) for a in sys.argv[2:]] or [0.2, 1.7, 2.3, 2.9, 3.6, 5.8, 7.9, 9.4, 10.9, 12.3, 12.9, 14.6, 17.0, 18.1,
+        ts = [float(a) for a in sys.argv[2:]] or [0.2, 1.7, 2.3, 2.9, 3.6, 5.8, 7.9, 9.4, 10.9, 12.3, 13.4, 14.6, 17.0, 18.6,
                                                   19.8, 21.4, 22.6, 24.2, 25.4, 26.9]
         cols = 5
         rows = math.ceil(len(ts) / cols)
@@ -625,8 +805,8 @@ def main():
                           "-r", str(FPS), "-i", "-", "-i", wav, "-c:v", "libx264", "-preset", "slow", "-crf", "24",
                           "-pix_fmt", "yuv420p", "-af", "loudnorm=I=-13:TP=-1.5:LRA=11", "-ar", "44100",
                           "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", out], stdin=subprocess.PIPE)
-    with Pool(3) as pool:
-        for b in pool.imap(render, range(NF), chunksize=2):
+    with Pool(3) as pool_:
+        for b in pool_.imap(render, range(NF), chunksize=2):
             p.stdin.write(b)
     p.stdin.close()
     p.wait()
