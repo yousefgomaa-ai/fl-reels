@@ -122,7 +122,8 @@ python3 stick/obstacle.py stick/obstacle-race.mp4   # full render (3D reels: ~10
 - **Stand up from chair:** 111_09.
 - **Jump up to grab:** 14_07.
 - **Climb 3 steps:** 13_35.
-- **Ladder climb (loop):** 14_33 (2.1-5.2), see `cutrope.ladder_pose`.
+- **Ladder climb (loop):** 14_33 (2.1-5.2).
+- **Running leap (super leaps, split legs):** 49_04 (drive 1.12-1.33, air 1.33-1.78, land -2.05), see `cutrope.leap_pose`.
 
 ## Delivery checklist
 - Title: `"A vs B vs C vs D: <challenge> <emoji> #shorts"`.
