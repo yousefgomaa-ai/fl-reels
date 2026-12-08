@@ -41,11 +41,11 @@ SHIRT = {"FEAR": (150, 110, 235), "EGO": (240, 190, 40), "???": (26, 26, 32), "A
 TAG = {"FEAR": (190, 160, 255), "EGO": (255, 214, 90), "???": (220, 220, 230), "ANGER": (255, 110, 90)}
 FACE = -math.pi / 2
 HANGL, JUMP, WAVE, SWIM = "001/01_12", "014/14_07", "141/141_16", "125/125_06"
-BAR = 760.0              # bar height above the water
+BAR = 760.0              # bar height above the safety net (net at y = 0)
 BOX = 410.0              # the platform they jump from
 J0, J1 = 2.0, 2.95       # jump (story time) -> clip 12.55 .. 13.5
 GRAB = 2.95
-CRATE = 3.25             # the platform drops into the pool
+CRATE = 3.25             # the platform slides away and drops into the lava
 TF = 0.42                # free fall time
 DROP = {"EGO": 7.6, "FEAR": 12.6, "ANGER": 17.6}
 REVEAL, FB0, FB1, END, DUR = 21.0, 22.0, 24.8, 27.2, 28.4
@@ -161,31 +161,41 @@ def jump(nm, s):
     return q
 
 
-def tread(x, s, depth=95.0):
-    """treading water: the capture's upright swim strokes (125_06), sunk to the shoulders"""
-    u = (s * 0.8 + x * 0.01) % 5.0
-    q = pose3(SWIM, 0.5 + (u if u < 2.5 else 5.0 - u), (x, 0.0), FACE, S)
-    return {j: a - np.array([0, q["hip"][1] + depth, 0]) for j, a in q.items()}
-
-
+def bounce(nm, s):
+    """how deep the net is pushed down under a fallen body"""
+    td = DROP.get(nm, 99)
+    tau = s - td - TF
+    if tau < 0:
+        return 0.0
+    return 16 + 80 * math.exp(-3.2 * tau) * math.cos(12 * tau)
 def fallen(nm, s, td, pre):
-    """free fall, plunge under, then pop up treading water"""
+    """free fall onto the safety net (CMU landings: EGO knocked flat 90_18, FEAR curls up 13_29, ANGER folds 69_70), bouncing"""
     v = s - td
     x = X[nm]
-    low = min(pre["fl"][1], pre["fr"][1])
-    if v < TF + 0.25:
+    low = min(pre["fl"][1], pre["fr"][1]) - 4
+    if v < TF:
         f = v / TF
-        dy = low * f * f if v < TF else low + 2 * low / TF * (v - TF)
-        p = {j: a - np.array([0, dy, 0]) for j, a in pre.items()}
+        p = {j: a - np.array([0, low * f * f, 0]) for j, a in pre.items()}
         for h_, sx in (("hl", -1), ("hr", 1)):
-            p[h_] = p[h_] + np.array([sx * 18 * min(f, 1), 20 * min(f, 1), 0])
+            p[h_] = p[h_] + np.array([sx * 18 * f, 20 * f, 0])
         return p, "shocked"
-    w = v - TF - 0.25
-    q = tread(x, s, 95 + 260 * (1 - smooth(clamp(w / 0.35))))
-    ex = {"EGO": "cry" if w < 2.5 else "sad", "FEAR": "shocked", "ANGER": "tired"}[nm]
-    return q, ex
-
-
+    w = v - TF
+    base = {j: a - np.array([0, low, 0]) for j, a in pre.items()}
+    if nm == "EGO":
+        q = pose3(L.KO, lerp(0.7, 1.45, clamp(w / 0.75)), (x + 30 * clamp(w / 0.75), 0.0), 0.3, S)
+        ex = "shocked" if w < 1.0 else "cry"
+    elif nm == "FEAR":
+        q = pose3(L.SQ, 32.3, (x, 0.0), FACE, S)
+        q = {j: a + np.array([3 * _jit(s, 3 + len(j)), 0, 0]) for j, a in q.items()}
+        ex = "cry"
+    else:
+        q = pose3(L.LAY, lerp(2.5, 3.3, clamp(w / 0.6)), (x, 0.0), FACE, S)
+        ex = "tired"
+    lw = min(q["fl"][1], q["fr"][1], q["hip"][1] - 30)
+    q = {j: a - np.array([0, max(0, lw - 4) * (nm != "EGO"), 0]) for j, a in q.items()}
+    p = blend3(base, q, smooth(clamp(w / 0.12)))
+    dy = bounce(nm, s)
+    return {j: a - np.array([0, dy, 0]) for j, a in p.items()}, ex
 def tremble(nm, s):
     if nm == "EGO":
         return 1.5 + 6 * clamp((s - 5.6) / 2.0)
@@ -289,7 +299,9 @@ def camera(s):
 
 # ---------------------------------------------------------------- the set: a pool at night inside a stadium
 _BG = {}
-PX0, PX1, PZ0, PZ1 = -1000.0, 1000.0, -700.0, 1000.0      # the pool (water at y = 0)
+PX0, PX1, PZ0, PZ1 = -1000.0, 1000.0, -650.0, 900.0       # the lava pit
+LAVA = -300.0                                             # lava surface (the net is at y = 0)
+NX, NZ = 620.0, 210.0                                      # the safety net half-size
 
 
 def sky(st):
@@ -363,58 +375,141 @@ def stands(st, cam, s):
     st.alpha_composite(g.filter(ImageFilter.GaussianBlur(10)).resize(st.size, Image.BILINEAR))
 
 
-def pool(st, cam, s):
+def _lava_blobs():
+    rng = np.random.default_rng(21)
+    return [(rng.uniform(PX0 - 100, PX1 + 100), rng.uniform(PZ0 - 100, PZ1 + 100), rng.uniform(60, 170), rng.uniform(0, 6.3),
+             rng.uniform(-30, 30)) for _ in range(70)]
+
+
+BLOBS = _lava_blobs()
+
+
+def net_y(x, z, s):
+    dy = 0.0
+    for nm, td in DROP.items():
+        if s >= td + TF:
+            dy += bounce(nm, s) * math.exp(-((x - X[nm]) / 170) ** 2 - (z / 150) ** 2)
+    return -dy
+
+
+def pit(st, cam, s):
     d = ImageDraw.Draw(st)
     P = cam.pt
     z_near = cam.C[2] + 160 if cam.fw[1] > -0.5 else -1500
     zn = max(-1400, z_near)
-    poly(d, [P((-2600, 0, zn)), P((2600, 0, zn)), P((2600, 0, 1450)), P((-2600, 0, 1450))], (58, 64, 80, 255))   # deck
-    for xx in np.arange(-2600, 2601, 160):
-        line(d, [P((xx, 0, zn)), P((xx, 0, 1450))], (70, 77, 94, 255), 2)
-    for zz in np.arange(-1400, 1450, 160):
-        if zz > zn:
-            line(d, [P((-2600, 0, zz)), P((2600, 0, zz))], (70, 77, 94, 255), 2)
-    pz0 = max(PZ0, z_near)
-    quad = [P((PX0, 0, pz0)), P((PX1, 0, pz0)), P((PX1, 0, PZ1)), P((PX0, 0, PZ1))]
-    poly(d, quad, (10, 96, 168, 255))             # water
-    g = Image.new("RGBA", (st.size[0] // 4, st.size[1] // 4), (0, 0, 0, 0))
-    gd = ImageDraw.Draw(g)
-    gd.polygon([(a * K / 4, b * K / 4) for a, b in quad], (40, 200, 255, 150))
-    st.alpha_composite(g.filter(ImageFilter.GaussianBlur(18)).resize(st.size, Image.BILINEAR))
-    d = ImageDraw.Draw(st)
-    for k in range(22):                           # moving caustics
-        zz = PZ0 + (k + 0.5) * (PZ1 - PZ0) / 22
-        if zz < pz0:
+    # lava (drawn big; the walls and the deck cover what is outside the pit)
+    lz0 = max(PZ0, zn)
+    lq = [P((PX0, LAVA, lz0)), P((PX1, LAVA, lz0)), P((PX1, LAVA, PZ1)), P((PX0, LAVA, PZ1))]
+    poly(d, lq, (230, 70, 12, 255))
+    for bx, bz, r, ph, vx in BLOBS:              # dark cooling crust plates drifting on the lava
+        cx, cz = bx + vx * s * 0.3, bz + 8 * math.sin(s * 0.4 + ph)
+        if cz < lz0 + 20:
             continue
-        pts = [P((xx, 0, zz + 18 * math.sin(xx / 90 + s * 2.2 + k))) for xx in np.linspace(PX0, PX1, 30)]
-        line(d, pts, (120, 220, 255, 110), 3)
-    for lx in np.arange(-690, 691, 230):          # lane ropes
-        for zz in np.arange(max(PZ0, pz0) + 20, PZ1, 40):
-            cx, cy = P((lx, 2, zz))
-            r = 7 * cam.scale_at((lx, 2, zz))
-            ell(d, cx, cy, r, r * 0.7, ((230, 50, 50, 255) if int(zz / 40) % 2 else (240, 240, 245, 255)))
-    edge = [P((PX0, 1, pz0)), P((PX0, 1, PZ1)), P((PX1, 1, PZ1)), P((PX1, 1, pz0))]
-    line(d, edge, (230, 236, 245, 255), 8 * cam.scale_at((0, 0, 400)) + 2)
+        pts = [P((cx + r * (0.75 + 0.25 * math.sin(a * 3 + ph)) * math.cos(a), LAVA, cz + 0.8 * r * (0.75 + 0.25 * math.cos(a * 2 + ph)) * math.sin(a)))
+               for a in np.linspace(0, 2 * math.pi, 12, endpoint=False)]
+        poly(d, pts, (58, 18, 10, 255))
+        line(d, pts + [pts[0]], (255, 200, 70, 255), 2.5)
+    q = 4
+    g = Image.new("RGBA", (st.size[0] // q, st.size[1] // q), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(g)
+    k = K / q
+    gd.polygon([(a * k, b * k) for a, b in lq], (255, 150, 40, 120))
+    rng = np.random.default_rng(int(s * 3))
+    for i in range(10):                           # hot bright pools + bubbles
+        bx, bz = PX0 + (i * 397 % 2000), PZ0 + ((i * 613) % 1500)
+        if bz < lz0:
+            continue
+        pul = 0.5 + 0.5 * math.sin(s * 2.4 + i)
+        cx, cy = P((bx, LAVA, bz))
+        r = (50 + 40 * pul) * cam.scale_at((bx, LAVA, bz))
+        gd.ellipse(((cx - r) * k, (cy - r * 0.5) * k, (cx + r) * k, (cy + r * 0.5) * k), (255, 230, 120, int(140 * pul)))
+    st.alpha_composite(g.filter(ImageFilter.GaussianBlur(10)).resize(st.size, Image.BILINEAR))
+    d = ImageDraw.Draw(st)
+    for i in range(6):                            # popping bubbles
+        ph = (s * 0.8 + i / 6) % 1.0
+        bx, bz = PX0 + 200 + (i * 331 % 1600), PZ0 + 300 + (i * 211 % 1100)
+        if bz < lz0:
+            continue
+        cx, cy = P((bx, LAVA + 10 * ph, bz))
+        r = 26 * ph * cam.scale_at((bx, LAVA, bz))
+        ell(d, cx, cy, r, r * 0.7, (255, 200, 80, int(255 * (1 - ph))))
+    # inner rock walls (back and sides), glowing near the lava
+    for wall in ([(PX0, PZ1), (PX1, PZ1)], [(PX0, lz0), (PX0, PZ1)], [(PX1, lz0), (PX1, PZ1)]):
+        (ax, az), (bx, bz) = wall
+        poly(d, [P((ax, LAVA, az)), P((bx, LAVA, bz)), P((bx, 0, bz)), P((ax, 0, az))], (34, 26, 26, 255))
+        for j in range(6):
+            yy = LAVA + j * 50
+            line(d, [P((ax, yy, az)), P((bx, yy, bz))], (44, 34, 32, 255), 2)
+        gw = Image.new("RGBA", (st.size[0] // q, st.size[1] // q), (0, 0, 0, 0))
+        ImageDraw.Draw(gw).polygon([(a * k, b * k) for a, b in (P((ax, LAVA, az)), P((bx, LAVA, bz)), P((bx, LAVA + 120, bz)), P((ax, LAVA + 120, az)))],
+                                   (255, 110, 30, 140))
+        st.alpha_composite(gw.filter(ImageFilter.GaussianBlur(8)).resize(st.size, Image.BILINEAR))
+    d = ImageDraw.Draw(st)
+    # the deck around the pit
+    dc, dl = (44, 40, 44, 255), (56, 51, 56, 255)
+    strips = [((-2600, 2600), (zn, PZ0)), ((-2600, 2600), (PZ1, 1450)), ((-2600, PX0), (PZ0, PZ1)), ((PX1, 2600), (PZ0, PZ1))]
+    for (x0, x1), (z0, z1) in strips:
+        z0 = max(z0, zn)
+        if z1 <= z0:
+            continue
+        poly(d, [P((x0, 0, z0)), P((x1, 0, z0)), P((x1, 0, z1)), P((x0, 0, z1))], dc)
+        for xx in np.arange(x0, x1 + 1, 200):
+            line(d, [P((xx, 0, z0)), P((xx, 0, z1))], dl, 2)
+        for zz in np.arange(-1400, 1450, 200):
+            if z0 < zz < z1:
+                line(d, [P((x0, 0, zz)), P((x1, 0, zz))], dl, 2)
+    rim = [P((PX0, 1, max(PZ0, zn))), P((PX0, 1, PZ1)), P((PX1, 1, PZ1)), P((PX1, 1, max(PZ0, zn)))]
+    line(d, rim, (250, 190, 40, 255), 8 * cam.scale_at((0, 0, 300)) + 2)           # yellow safety edge
+    if PZ0 > zn:
+        line(d, [P((PX0, 1, PZ0)), P((PX1, 1, PZ0))], (250, 190, 40, 255), 8 * cam.scale_at((0, 0, PZ0)) + 2)
+    # heat glow rising out of the pit
+    gh = Image.new("RGBA", (st.size[0] // q, st.size[1] // q), (0, 0, 0, 0))
+    a_, b_ = P((0, 120, 200))
+    r = 900 * cam.scale_at((0, 120, 200))
+    ImageDraw.Draw(gh).ellipse(((a_ - r) * k, (b_ - r * 0.5) * k, (a_ + r) * k, (b_ + r * 0.5) * k), (255, 110, 30, 60))
+    st.alpha_composite(gh.filter(ImageFilter.GaussianBlur(30)).resize(st.size, Image.BILINEAR))
 
 
+def net(st, cam, s):
+    d = ImageDraw.Draw(st)
+    P = cam.pt
+    xs = np.arange(-NX, NX + 1, 40)
+    zs = np.arange(-NZ, NZ + 1, 35)
+    sc = cam.scale_at((0, 0, 0))
+    col, ink = (236, 230, 214, 255), (20, 16, 16, 255)
+    for zz in zs:
+        pts = [P((xx, net_y(xx, zz, s), zz)) for xx in xs]
+        line(d, pts, col, max(1.5, 2.2 * sc))
+    for xx in xs:
+        pts = [P((xx, net_y(xx, zz, s), zz)) for zz in zs]
+        line(d, pts, col, max(1.5, 2.2 * sc))
+    edge = [P((xx, net_y(xx, -NZ, s), -NZ)) for xx in xs] + [P((NX, 0, zz)) for zz in zs] + \
+           [P((xx, net_y(xx, NZ, s), NZ)) for xx in xs[::-1]] + [P((-NX, 0, zz)) for zz in zs[::-1]]
+    line(d, edge + [edge[0]], ink, 9 * sc + 2)
+    line(d, edge + [edge[0]], (250, 190, 40, 255), 6 * sc)
+    for sx in (-1, 1):                            # ropes to the posts
+        for sz in (-1, 1):
+            line(d, [P((sx * NX, 0, sz * NZ)), P((sx * 640, 40, 0))], (250, 190, 40, 255), 5 * sc)
 def platform(st, cam, s):
     v = s - CRATE
-    y = BOX if v < 0 else BOX - 0.5 * 5000 * v * v
-    if y < -120:
+    zo = 0.0 if v < 0 else min(520.0, 2600 * v * v)
+    y = BOX if v < 0.22 else BOX - 0.5 * 5000 * (v - 0.22) ** 2
+    if y < LAVA - 40:
         return
     d = ImageDraw.Draw(st)
     P = cam.pt
     x0, x1, z0, z1 = -500, 500, -80, 80
     for lx in (-440, 440):
         for lz in (z0 + 10, z1 - 10):
-            line(d, [P((lx, max(0, y - BOX), lz)), P((lx, y, lz))], (30, 30, 38, 255), 10 * cam.scale_at((lx, y, lz)) + 2)
+            line(d, [P((lx, y - BOX + LAVA, lz + zo)), P((lx, y, lz + zo))], (30, 30, 38, 255), 10 * cam.scale_at((lx, y, lz)) + 2)
+    z0, z1 = z0 + zo, z1 + zo
     top = [P((x0, y, z0)), P((x1, y, z0)), P((x1, y, z1)), P((x0, y, z1))]
     front = [P((x0, y, z0)), P((x1, y, z0)), P((x1, y - 26, z0)), P((x0, y - 26, z0))]
-    poly(d, front, (150, 40, 40, 255))
-    poly(d, top, (196, 60, 56, 255))
+    poly(d, front, (60, 62, 72, 255))
+    poly(d, top, (96, 100, 114, 255))
     for k in range(8):
         xx = x0 + (k + 0.5) * (x1 - x0) / 8
-        line(d, [P((xx, y + 1, z0)), P((xx, y + 1, z1))], (170, 46, 44, 255), 2)
+        line(d, [P((xx, y + 1, z0)), P((xx, y + 1, z1))], (40, 40, 48, 255), 2)
     for q in (top, front):
         line(d, q + [q[0]], (12, 10, 14, 255), 3)
 
@@ -424,10 +519,10 @@ def rig(st, cam, s):
     P = cam.pt
     for px in (-640, 640):
         sc = cam.scale_at((px, BAR, 0))
-        line(d, [P((px, -40, 0)), P((px, BAR + 50, 0))], (10, 10, 14, 255), 34 * sc + 6)
-        line(d, [P((px, -40, 0)), P((px, BAR + 50, 0))], (230, 196, 40, 255), 34 * sc)        # yellow steel
-        for k in range(9):                        # hazard stripes
-            y0 = k * 90
+        line(d, [P((px, LAVA, 0)), P((px, BAR + 50, 0))], (10, 10, 14, 255), 34 * sc + 6)
+        line(d, [P((px, LAVA, 0)), P((px, BAR + 50, 0))], (230, 196, 40, 255), 34 * sc)        # yellow steel
+        for k in range(12):                       # hazard stripes
+            y0 = LAVA + k * 90
             line(d, [P((px, y0, -1)), P((px, y0 + 40, -1))], (20, 20, 24, 255), 30 * sc)
     xs = np.linspace(-640, 640, 49)
     pts = [P((xx, bar_y(xx, s), -4)) for xx in xs]
@@ -437,32 +532,106 @@ def rig(st, cam, s):
     line(d, [(a, b - 4 * sc) for a, b in pts], (240, 242, 248, 255), 4 * sc)
 
 
-def splash(st, cam, x, z, tau, big=1.0):
+def splash(st, cam, x, z, tau, big=1.0, y=LAVA):
+    """a lava splash: molten drops and a glowing ring"""
     if not (0 <= tau < 1.0):
         return
     d = ImageDraw.Draw(st)
     rng = np.random.default_rng(int(abs(x)) + 1)
-    for k in range(4):                            # rings on the water
-        r = (50 + 380 * tau + k * 50) * big
-        pts = [cam.pt((x + r * math.cos(a), 1, z + r * math.sin(a))) for a in np.linspace(0, 2 * math.pi, 32)]
-        line(d, pts + [pts[0]], (230, 245, 255, int(190 * (1 - tau))), 4)
-    if tau < 0.5:                                 # the white column
-        h = 420 * big * math.sin(math.pi * tau / 0.5)
-        w = 70 * big * (1 + tau)
-        poly(d, [cam.pt((x - w, 0, z)), cam.pt((x - w * 0.4, h, z)), cam.pt((x + w * 0.4, h, z)), cam.pt((x + w, 0, z))],
-             (235, 248, 255, int(230 * (1 - tau / 0.5))))
-    for _ in range(int(60 * big)):
-        vx, vy, vz = rng.uniform(-260, 260), rng.uniform(300, 900) * big, rng.uniform(-200, 200)
-        px, py, pz = x + vx * tau, vy * tau - 1400 * tau * tau, z + vz * tau
-        if py > 0:
+    g = Image.new("RGBA", st.size, (0, 0, 0, 0))
+    gd = ImageDraw.Draw(g)
+    for k in range(3):
+        r = (60 + 420 * tau + k * 60) * big
+        pts = [cam.pt((x + r * math.cos(a), y + 2, z + r * math.sin(a))) for a in np.linspace(0, 2 * math.pi, 32)]
+        gd.line([(a * K, b * K) for a, b in pts + [pts[0]]], fill=(255, 200, 80, int(220 * (1 - tau))), width=int(6 * K))
+    for _ in range(int(70 * big)):
+        vx, vy, vz = rng.uniform(-300, 300), rng.uniform(300, 900) * big, rng.uniform(-220, 220)
+        px, py, pz = x + vx * tau, y + vy * tau - 1400 * tau * tau, z + vz * tau
+        if py > y:
             sx, sy = cam.pt((px, py, pz))
-            r = 7 * cam.scale_at((px, py, pz))
-            ell(d, sx, sy, r, r * 1.3, (215, 240, 255, int(240 * (1 - tau))))
+            r = 8 * cam.scale_at((px, py, pz))
+            ell(gd, sx, sy, r, r, (255, 150 + int(rng.uniform(0, 90)), 40, int(255 * (1 - tau))))
+    st.alpha_composite(g.filter(ImageFilter.GaussianBlur(6 * K)))
+    st.alpha_composite(g)
 
 
 # ---------------------------------------------------------------- ANGER's fire (replaces Part 1's red lightning)
 BONES = (("neck", "hip"), ("neck", "el"), ("el", "hl"), ("neck", "er"), ("er", "hr"), ("hip", "kl"), ("kl", "fl"), ("hip", "kr"),
          ("kr", "fr"), ("neck", "head"))
+
+
+def _crack_paths():
+    rng = np.random.default_rng(17)
+    out = []
+    for bi, (a, b) in enumerate(BONES):
+        for _ in range(3 if a != "neck" or b != "head" else 4):
+            n = int(rng.integers(5, 9))
+            u0 = rng.uniform(0.0, 0.5)
+            us = np.sort(u0 + np.cumsum(rng.uniform(0.05, 0.16, n)))
+            vs = np.clip(rng.uniform(-0.9, 0.9) + np.cumsum(rng.uniform(-0.45, 0.45, n)), -0.95, 0.95)
+            out.append((a, b, list(zip(us, vs)), rng.uniform(0, 0.8)))
+    return out
+
+
+CRACKS = _crack_paths()
+
+
+def cracks(st, sp, z, t, amt, cool):
+    """lava cracks spreading over the body; cool = 0..1 they go dark (rock)"""
+    g = Image.new("RGBA", st.size, (0, 0, 0, 0))
+    gd = ImageDraw.Draw(g)
+    dk = Image.new("RGBA", st.size, (0, 0, 0, 0))
+    dd = ImageDraw.Draw(dk)
+    pul = 0.8 + 0.2 * math.sin(t * 9)
+    for a, b, path, start in CRACKS:
+        if amt <= start:
+            continue
+        frac = clamp((amt - start) / 0.35)
+        (ax, ay), (bx, by) = sp[a], sp[b]
+        if b == "head":
+            hx, hy = sp["head"]
+            r = 30 * z
+            pts = [(hx + r * v * 0.9, hy + r * (u * 2 - 1.2)) for u, v in path]
+        else:
+            L_ = math.hypot(bx - ax, by - ay) or 1
+            nx_, ny_ = -(by - ay) / L_, (bx - ax) / L_
+            hw = 12 * z
+            pts = [(ax + (bx - ax) * min(u, 1) + nx_ * v * hw, ay + (by - ay) * min(u, 1) + ny_ * v * hw) for u, v in path]
+        pts = pts[:max(2, int(len(pts) * frac))]
+        P2 = [(x * K, y * K) for x, y in pts]
+        hot = 1 - cool
+        if hot > 0:
+            gd.line(P2, fill=(255, 110, 20, int(255 * hot)), width=max(2, int(7 * z * K)))
+            gd.line(P2, fill=(255, 235, 140, int(255 * hot * pul)), width=max(1, int(2.6 * z * K)))
+        if cool > 0:
+            dd.line(P2, fill=(28, 24, 24, int(255 * cool)), width=max(1, int(3 * z * K)))
+    st.alpha_composite(g.filter(ImageFilter.GaussianBlur(5 * K)))
+    st.alpha_composite(g.filter(ImageFilter.GaussianBlur(5 * K)))
+    st.alpha_composite(g)
+    st.alpha_composite(dk)
+
+
+def chunks(st, sp, z, t, t0):
+    """rock pieces breaking off and falling"""
+    v = t - t0
+    if not (0 <= v < 2.5):
+        return
+    d = ImageDraw.Draw(st)
+    rng = np.random.default_rng(9)
+    for i in range(26):
+        a, b = BONES[int(rng.integers(len(BONES)))]
+        u = rng.uniform()
+        st_ = rng.uniform(0, 1.2)
+        w = v - st_
+        if w < 0:
+            continue
+        bx = lerp(sp[a][0], sp[b][0], u) + rng.uniform(-10, 10) * z
+        by = lerp(sp[a][1], sp[b][1], u)
+        x = bx + rng.uniform(-60, 60) * z * w
+        y = by + 900 * z * w * w
+        r = rng.uniform(5, 11) * z
+        q = w * 8 + i
+        poly(d, [(x + r * math.cos(q + k * 2.1), y + r * math.sin(q + k * 2.1)) for k in range(3)], (62, 56, 54, 255))
 
 
 def fire(st, sp, z, t, amt, front=False):
@@ -532,9 +701,9 @@ def steam(st, cam, x, tau):
     rng = np.random.default_rng(3)
     for i in range(26):
         vx, vy = rng.uniform(-260, 260), rng.uniform(150, 480)
-        px, py = cam.pt((x + vx * min(tau, 1.2), vy * (1 - math.exp(-tau * 2.5)), rng.uniform(-80, 80)))
+        px, py = cam.pt((x + vx * min(tau, 1.2) * 0.6, 0.5 * vy * (1 - math.exp(-tau * 2.5)), rng.uniform(-80, 80)))
         r = (60 + 160 * tau) * cam.scale_at((x, 100, 0)) * rng.uniform(0.7, 1.2)
-        gd.ellipse(((px - r) * k, (py - r) * k, (px + r) * k, (py + r) * k), (235, 240, 248, int(170 * (1 - tau / 2.0))))
+        gd.ellipse(((px - r) * k, (py - r) * k, (px + r) * k, (py + r) * k), (150, 140, 134, int(150 * (1 - tau / 2.0))))
     st.alpha_composite(g.filter(ImageFilter.GaussianBlur(8)).resize(st.size, Image.BILINEAR))
 
 
@@ -553,23 +722,30 @@ def char(st, cam, nm, p, ex, t, aura=0.0, glow=0.0, strain_=0.0, wet=False, sepi
     sp = cam.pose(p)
     sc = S * cam.scale_at(p["hip"])
     z = sc / S
-    lay = Image.new("RGBA", st.size, (0, 0, 0, 0)) if wet else st
+    lay = st
     a_sh = ash(t) if nm == "ANGER" else 0.0
     if glow > 0:
         g = Image.new("RGBA", st.size, (0, 0, 0, 0))
         hx, hy = sp["neck"]
         ImageDraw.Draw(g).ellipse(((hx - 190 * z) * K, (hy - 250 * z) * K, (hx + 190 * z) * K, (hy + 280 * z) * K), (255, 220, 140, int(90 * glow)))
         st.alpha_composite(g.filter(ImageFilter.GaussianBlur(30 * K)))
-    bodyc = tuple(int(lerp(c, a, 0.55 * a_sh)) for c, a in zip((226, 227, 232), (120, 118, 116)))
-    if aura > 0:                                  # red-hot skin
-        bodyc = tuple(int(lerp(c, h, 0.45 * aura)) for c, h in zip(bodyc, (255, 170, 110)))
-    if aura > 0:
-        fire(lay, sp, z, t, aura)
+    bodyc = (226, 227, 232)
+    if nm == "ANGER":                             # the skin darkens to volcanic rock as the cracks open
+        hot = smooth(clamp(heat(t) * 1.3)) if t < ANG1 + 1 else 0.0
+        rock = max(hot, a_sh)
+        bodyc = tuple(int(lerp(c, r_, rock)) for c, r_ in zip(bodyc, (74, 58, 54)))
+        bodyc = tuple(int(lerp(c, g_, a_sh)) for c, g_ in zip(bodyc, (96, 92, 90)))
+        if aura > 0:                              # heat glow behind him
+            g = Image.new("RGBA", (st.size[0] // 4, st.size[1] // 4), (0, 0, 0, 0))
+            hx, hy = sp["neck"]
+            ImageDraw.Draw(g).ellipse(((hx - 200 * z) * K / 4, (hy - 160 * z) * K / 4, (hx + 200 * z) * K / 4, (hy + 300 * z) * K / 4),
+                                      (255, 90, 20, int(110 * aura)))
+            st.alpha_composite(g.filter(ImageFilter.GaussianBlur(45)).resize(st.size, Image.BILINEAR))
     figure(lay, sp, sc, light=(0.4, -0.9), body=bodyc)
     d = ImageDraw.Draw(lay)
     shirt = SHIRT[nm]
     if nm == "ANGER":
-        shirt = tuple(int(lerp(lerp(c, h, 0.5 * aura), g_, 0.7 * a_sh)) for c, h, g_ in zip(shirt, (255, 120, 30), (80, 78, 80)))
+        shirt = tuple(int(lerp(lerp(c, h, 0.6 * aura), g_, 0.8 * a_sh)) for c, h, g_ in zip(shirt, (110, 20, 14), (70, 66, 66)))
     outfit(d, sp, shirt, 1, legs=False)
     # face drawn at the base size then scaled with the head
     hx, hy = sp["head"]
@@ -597,40 +773,25 @@ def char(st, cam, nm, p, ex, t, aura=0.0, glow=0.0, strain_=0.0, wet=False, sepi
                 pts_t.append((px, py - wd / 2))
                 pts_b.append((px, py + wd / 2))
             poly(d, pts_t + pts_b[::-1], (150, 24, 28, 255) if k else (214, 44, 44, 255))
-    if nm == "ANGER" and aura > 0.3:              # glowing veins under the fire
-        g = Image.new("RGBA", st.size, (0, 0, 0, 0))
-        gd = ImageDraw.Draw(g)
-        for a, b in (("neck", "el"), ("el", "hl"), ("neck", "er"), ("er", "hr"), ("neck", "hip")):
-            p0, p1 = sp[a], sp[b]
-            pts = [((lerp(p0[0], p1[0], k) + 4 * z * math.sin(k * 11 + t * 6)) * K, lerp(p0[1], p1[1], k) * K) for k in np.linspace(0.08, 0.92, 9)]
-            gd.line(pts, fill=(255, 40, 30, 255), width=int(3 * z * K))
-        lay.alpha_composite(g.filter(ImageFilter.GaussianBlur(5 * K)))
-        lay.alpha_composite(g)
-    if aura > 0:
-        fire(lay, sp, z, t, aura * 0.6, front=True)
-    if a_sh > 0 and not wet:
-        smoke(lay, sp, z, t, a_sh * (1 - clamp((t - ANG1 - 1.6) / 0.6)))
+    if nm == "ANGER" and t >= 14.0:
+        amt = clamp((t - 14.0) / 2.0)
+        cracks(lay, sp, z, t, amt, a_sh)
+        if aura > 0.2:                            # glowing embers rising off him
+            rng = np.random.default_rng(4)
+            for i in range(16):
+                ph = (t * 0.9 + i / 16) % 1.0
+                ex_ = sp["neck"][0] + (rng.uniform(-110, 110) + 20 * math.sin(t * 3 + i)) * z
+                ey_ = sp["hip"][1] - (40 + 420 * ph) * z
+                ell(d, ex_, ey_, 3.5 * z, 3.5 * z, (255, 190, 80, int(255 * aura * (1 - ph))))
+        if a_sh > 0:
+            chunks(lay, sp, z, t, ANG1 + 0.3)
+            smoke(lay, sp, z, t, a_sh * 0.6 * (1 - clamp((t - ANG1 - 1.6) / 0.6)))
     if strain_ > 0.5 and nm != "ANGER":           # sweat
         rng = np.random.default_rng(len(nm))
         for k in range(6):
             ph = (t * 1.6 + k / 6) % 1.0
             sx = rng.choice([-1, 1])
             ell(d, hx + sx * (20 + 90 * ph) * z, hy - 20 * z - 60 * ph * z + 160 * ph * ph * z, 4 * z, 6 * z, (150, 200, 255, int(230 * (1 - ph))))
-    if wet:                                       # under the surface: fade and tint everything below the waterline
-        wy = int(cam.pt((p["hip"][0], 0, p["hip"][2]))[1] * K)
-        a = np.asarray(lay).copy()
-        if 0 < wy < a.shape[0]:
-            sub = a[wy:]
-            sub[..., 3] = (sub[..., 3].astype(np.float32) * 0.3).astype(np.uint8)
-            sub[..., 0] = (sub[..., 0] * 0.3).astype(np.uint8)
-            sub[..., 1] = (sub[..., 1] * 0.7 + 40).clip(0, 255).astype(np.uint8)
-            sub[..., 2] = (sub[..., 2] * 0.8 + 60).clip(0, 255).astype(np.uint8)
-        elif wy <= 0:
-            a[..., 3] = 0
-        st.alpha_composite(Image.fromarray(a))
-        d = ImageDraw.Draw(st)
-        wx = sp["neck"][0]
-        ell(d, wx, wy / K, 60 * z, 12 * z, (220, 240, 255, 150))
     return sp, sc
 
 
@@ -754,9 +915,9 @@ def fb_frame(s):
 
 # ---------------------------------------------------------------- the frame
 def hud(d, s):
-    d.rounded_rectangle((W / 2 - 190, 80, W / 2 + 190, 250), 26, fill=(6, 16, 34, 225), outline=(60, 200, 255, 200), width=4)
+    d.rounded_rectangle((W / 2 - 190, 80, W / 2 + 190, 250), 26, fill=(26, 10, 6, 225), outline=(255, 130, 40, 220), width=4)
     pop = max([1 - (s - v) / 0.25 for v in list(DROP.values()) + [REVEAL] if 0 <= s - v < 0.25] + [0])
-    PW.spaced(d, W / 2, 94, "HANG TIME", font("Inter-SemiBold.otf", 24), (110, 210, 255, 255), 8)
+    PW.spaced(d, W / 2, 94, "HANG TIME", font("Inter-SemiBold.otf", 24), (255, 170, 90, 255), 8)
     PW.spaced(d, W / 2, 120 - 6 * pop, mmss(htime(s)), font("InterDisplay-Bold.otf", int(84 + 18 * pop)), (255, 255, 255 - int(120 * pop), 255), 4)
     for k in range(4):                            # one light per hanger
         on = k < hanging(s)
@@ -773,13 +934,13 @@ def frame_story(s):
     st = Image.new("RGBA", (W * K, H * K), (0, 0, 0, 255))
     sky(st)
     stands(st, cam, s)
-    pool(st, cam, s)
-    if 0 <= s - CRATE - 0.35 < 1.0:
-        splash(st, cam, 0, 0, s - CRATE - 0.35, 1.8)
+    pit(st, cam, s)
     platform(st, cam, s)
+    splash(st, cam, 0, 560, s - CRATE - 0.75, 1.6)
     for nm in ORDER:
-        lift2.spot(st, cam, X[nm], 0.8 if s < DROP.get(nm, 99) else 0.2, (200, 225, 255))
+        lift2.spot(st, cam, X[nm], 0.7 if s < DROP.get(nm, 99) else 0.2, (255, 225, 190))
     rig(st, cam, s)
+    net(st, cam, s)
     tags = []
     order = sorted(ORDER, key=lambda n: -cam.depth((X[n], 400, 0)))
     for nm in order:
@@ -788,13 +949,10 @@ def frame_story(s):
         aura = heat(s) if nm == "ANGER" and alive else 0.0
         glow = 0.8 * smooth(clamp((s - REVEAL) / 0.8)) if nm == "???" else 0.0
         strain_ = clamp(tremble(nm, s) / 9.0) if alive else 0.0
-        wet = s >= td + TF - 0.05
-        sp, sc = char(st, cam, nm, p, ex, s, aura, glow, strain_, wet)
+        sp, sc = char(st, cam, nm, p, ex, s, aura, glow, strain_)
         if sp:
             tags.append((nm, sp, alive))
-        splash(st, cam, X[nm], 0, s - td - TF, 1.0)
-        if nm == "ANGER":
-            steam(st, cam, X[nm], s - td - TF)
+        steam(st, cam, X[nm], s - td - TF)
         if nm == "???" and 24.9 <= s < 25.8:
             for px in (-640, 640):
                 L.sparks(st, cam, (px, BAR, 0), (s - 24.9) % 0.6, 14, int(s * 5) + px + 700)
@@ -802,7 +960,7 @@ def frame_story(s):
     for td in DROP.values():
         tau = s - td - TF
         if 0 <= tau < 0.1:
-            im.alpha_composite(Image.new("RGBA", im.size, (220, 240, 255, int(150 * (1 - tau / 0.1)))))
+            im.alpha_composite(Image.new("RGBA", im.size, (255, 235, 210, int(120 * (1 - tau / 0.1)))))
     if shake > 0:
         im = Image.fromarray(np.roll(np.asarray(im), (int(shake * 10 * math.sin(s * 91)), int(shake * 10 * math.cos(s * 77))), axis=(0, 1)))
     if SHOTS[[j for j in range(len(SHOTS)) if SHOTS[j][0] <= s][-1]][1] != "down":
