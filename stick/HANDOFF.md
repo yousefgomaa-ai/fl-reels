@@ -138,3 +138,16 @@ Music: Bittersweet (bench) + Rynos Theme (hit at the door). Old v1: stick/money.
   into an underwater world (light rays, bubbles), the memory object floats up. LUCK newspaper / EGO phone reel (LAPS
   SWUM: 0) / DISCIPLINE 5:00 AM pool (LAPS 10,000, EARLY MORNINGS 900) + the 10 m board DAY 1 / TALENT CRT 25 m race.
 - End: EVERYONE SEES THE RACE. / NO ONE SEES THE LAPS. SPEED 1.3, S0 0.6 (opens mid-dive).
+
+## Dec 8 - "They Cut The Rope" (stick/cutrope.py -> stick/cut-rope.mp4, 26.3 s)
+- Owner sent a reference ("The Fall Made Him Stronger": a group on a rope bridge, he falls, ANGER/RISE, climbs past
+  them). Our own design, not a copy: a snowy night mountain, 4 friends on one rope; the snow bridge breaks, the rope
+  catches him, the orange friend says SORRY. and cuts it (knife glint); he falls 300 m; HAHAHA at the edge; sepia
+  photo BROTHERS. / DAY 1 cracks between him and them; BROKEN. -> gold kintsugi cracks glow on his limbs (...INTO
+  GOLD.); ladder out of the crevasse; THE STORM HIT.; he runs up; they cower at the foot of the ice wall (THEY DID.);
+  he climbs past them; sunrise at the peak; pull-out shows his gold trail from the bottom to the top.
+  THEY LEFT HIM AT THE BOTTOM. / HE MET THEM AT THE TOP. Counter: BEHIND n m (red) -> AHEAD +n m (gold).
+- New proven clip: **ladder climb 14_33 (2.1-5.2)**, looped with a crossfaded seam (cutrope.ladder_pose), hip height
+  driven by code (RATE). Reads as real ladder climbing (hands on rungs, knees high).
+- 2D world with a follow camera (like track.py), low-poly facet rock, parallax ranges, storm snow, sunrise.
+- Music "Rynos Theme" (Kevin MacLeod, CC BY 4.0), its hit at 53 s lands on the sunrise. SPEED 1.08. Render ~13 min (4 cores).
