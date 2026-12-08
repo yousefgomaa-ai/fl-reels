@@ -49,6 +49,8 @@ CRATE = 3.25             # the platform drops into the pool
 TF = 0.42                # free fall time
 DROP = {"EGO": 7.6, "FEAR": 12.6, "ANGER": 17.6}
 REVEAL, FB0, FB1, END, DUR = 21.0, 22.0, 24.8, 27.2, 28.4
+ANG0, ANG1, ANG_RATE = 14.15, 16.35, 2.4    # ANGER: fast angry pull-ups, then he burns out
+END_PULL = 24.95
 TKEYS = [(CRATE, 0), (DROP["EGO"], 30), (DROP["FEAR"], 60), (DROP["ANGER"], 120), (19.6, 180), (REVEAL, 420), (FB0, 600)]
 LINES = [(2.0, "PART 2. NO WEIGHTS."), (CRATE, "JUST HANG. LAST ONE WINS."), (4.6, "EGO NEEDS AN AUDIENCE."),
          (DROP["EGO"], "EGO: 0:30."), (8.8, "FEAR LOOKS DOWN."), (DROP["FEAR"], "FEAR: 1:00."), (13.8, "ANGER BURNS HOT..."),
@@ -93,7 +95,20 @@ def _pp(s, rate=1.0, ph=0.0):
     return 18.6 + (u if u < 2.8 else 5.6 - u)
 
 
-def hang(nm, s, A, bar=None, grip=52, rate=1.0, one=0.0, slide=0.0):
+PULL0, PULL_T = 4.4, 2.0      # one real pull-up rep in 01_12 (low 4.4 -> chin over 5.45 -> low 6.4)
+
+
+def pull_up(tp):
+    c = pose3(HANGL, tp, (0, 0.0), FACE, S)
+    hm = (c["hl"] + c["hr"]) / 2
+    return clamp((c["neck"][1] - hm[1] + 61) / 67), c
+
+
+def reps(s, s0, rate):
+    return max(0, math.floor(((s - s0) * rate - 1.05) / PULL_T) + 1) if s >= s0 else 0
+
+
+def hang(nm, s, A, bar=None, grip=52, rate=1.0, one=0.0, slide=0.0, pull=None):
     """legs from the capture (01_12) under the hip, hands locked on the bar, tremble A; one = EGO's free hand (141_16)"""
     x = X[nm] if isinstance(nm, str) else nm
     sd = x * 0.013
@@ -112,6 +127,16 @@ def hang(nm, s, A, bar=None, grip=52, rate=1.0, one=0.0, slide=0.0):
     p["hip"] = hip
     for j in ("kl", "fl", "kr", "fr"):
         p[j] = hip + (src[j] - src["hip"]) + np.array([sw * (1.6 if j[0] == "f" else 1.0) + 0.5 * A * _jit(s, sd + ord(j[1])), 0, 0])
+    if pull is not None:                          # pulling up: the body rises with the capture's rep, legs from the same frames
+        k, c = pull
+        up, cp = pull_up(PULL0 + (s * 0 + k) % PULL_T)
+        lift_ = 102 * up * c
+        for j in ("neck", "head", "hip"):
+            p[j] = p[j] + np.array([0, lift_, 0])
+        for j in ("kl", "fl", "kr", "fr"):
+            q = p["hip"] + (cp[j] - cp["hip"]) * np.array([0.6, 1, 0.6])
+            p[j] = p[j] * (1 - c) + (q + np.array([0, 0, 0])) * c
+        neck = p["neck"]
     if one > 0:
         wv = pose3(WAVE, 0.35 + s % 1.15, (0, 0.0), FACE, S)
         w_hr = neck + (wv["hr"] - wv["neck"]) * 1.25 + np.array([22, 46, 0])
@@ -189,12 +214,19 @@ def body(nm, s):
             if s > 11.9:
                 ex = "shocked"
         if nm == "ANGER":
-            rate = 1.0 + 1.6 * clamp((s - 14.0) / 0.3) * (1 - 0.7 * clamp((s - 16.2) / 1.0))
+            rate = 1.0
             if s > 16.8:
                 ex = "tired"
         if nm == "???" and 18.8 < s < REVEAL:
             ex = "tired" if int(s * 2) % 3 == 0 else "determined"
-        return hang(nm, s, A, rate=rate, one=one, slide=slide), ex, True
+        pull = None
+        if nm == "ANGER" and ANG0 <= s < ANG1 + 0.4:
+            pull = ((s - ANG0) * ANG_RATE, smooth(clamp((s - ANG0) / 0.15)) * (1 - smooth(clamp((s - ANG1) / 0.4))))
+            if s >= ANG1:
+                pull = ((ANG1 - ANG0) * ANG_RATE, pull[1])
+        if nm == "???" and s >= END_PULL:
+            pull = ((s - END_PULL) * 1.25, smooth(clamp((s - END_PULL) / 0.2)))
+        return hang(nm, s, A, rate=rate, one=one, slide=slide, pull=pull), ex, True
     pre = hang(nm, td, tremble(nm, td - 0.01), slide=14 if nm == "EGO" else (10 if nm == "FEAR" else 0))
     p, ex = fallen(nm, s, td, pre)
     return p, ex, False
@@ -219,7 +251,7 @@ def shot(sh, s):
         return (X["???"], BAR - 210, 0.0), 560, 0.0, 0.04, 1500
     if sh == "end":
         k = smooth(clamp((s - FB1) / 2.0))
-        return (X["???"] * (1 - 0.4 * k), lerp(BAR - 230, 420, k), 0.0), lerp(700, 1550, k), lerp(0.25, -0.15, k), 0.07, 1500
+        return (X["???"] * (1 - 0.4 * k), lerp(BAR - 170, 420, k), 0.0), lerp(700, 1550, k), lerp(0.25, -0.15, k), 0.07, 1500
     if sh == "fb":
         return (X["???"], BAR - 230, 0.0), 700, 0.0, 0.05, 1500
     if isinstance(sh, tuple):                     # follow the fall down to the water, orbiting
@@ -227,6 +259,8 @@ def shot(sh, s):
         td = DROP[nm]
         k = smooth(clamp((s - td + 0.05) / 1.2))
         return (X[nm], lerp(BAR - 260, 120, smooth(clamp((s - td) / 0.6))), 0.0), 950, -0.6 + 1.2 * k, 0.12, 1500
+    if sh == "ANGER":
+        return (X[sh], BAR - 170, 0.0), 760, 0.22 * math.sin(s * 0.45), 0.05, 1500
     return (X[sh], BAR - 225, 0.0), 650, 0.22 * math.sin(s * 0.45), 0.05, 1500
 
 
@@ -426,6 +460,92 @@ def splash(st, cam, x, z, tau, big=1.0):
             ell(d, sx, sy, r, r * 1.3, (215, 240, 255, int(240 * (1 - tau))))
 
 
+# ---------------------------------------------------------------- ANGER's fire (replaces Part 1's red lightning)
+BONES = (("neck", "hip"), ("neck", "el"), ("el", "hl"), ("neck", "er"), ("er", "hr"), ("hip", "kl"), ("kl", "fl"), ("hip", "kr"),
+         ("kr", "fr"), ("neck", "head"))
+
+
+def fire(st, sp, z, t, amt, front=False):
+    """real-looking flames licking up off the whole body: white-hot core, orange tongues, red tips, embers"""
+    q = 2
+    g = Image.new("RGBA", (st.size[0] // q, st.size[1] // q), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(g)
+    k = K / q
+    rng = np.random.default_rng(7)
+    n = 110
+    for i in range(n):
+        a, b = BONES[rng.integers(len(BONES))]
+        u = rng.uniform()
+        bx = lerp(sp[a][0], sp[b][0], u) + rng.uniform(-14, 14) * z
+        by = lerp(sp[a][1], sp[b][1], u)
+        ph = (t * rng.uniform(1.6, 2.6) + rng.uniform()) % 1.0
+        rise = (30 + 130 * amt) * z * ph
+        x = bx + 16 * z * math.sin(t * 9 + i) * ph
+        y = by - rise
+        r = (17 * (1 - ph) + 4) * z * (0.6 + 0.5 * amt)
+        if front and ph < 0.45:
+            continue
+        if ph < 0.25:
+            col = (255, 245, 190)
+        elif ph < 0.55:
+            col = (255, 160, 40)
+        else:
+            col = (230, 60, 20)
+        al = int((150 if front else 230) * amt * (1 - ph) ** 0.7)
+        gd.ellipse(((x - r * 0.7) * k, (y - r * 1.5) * k, (x + r * 0.7) * k, (y + r * 0.6) * k), col + (al,))
+    for i in range(24):                           # embers
+        ph = (t * 0.9 + i / 24) % 1.0
+        x = sp["neck"][0] + (rng.uniform(-120, 120) + 30 * math.sin(t * 3 + i)) * z
+        y = sp["hip"][1] - (60 + 520 * ph) * z
+        r = 3.5 * z
+        gd.ellipse(((x - r) * k, (y - r) * k, (x + r) * k, (y + r) * k), (255, 200, 90, int(255 * amt * (1 - ph))))
+    glow = g.filter(ImageFilter.GaussianBlur(16 * k))
+    big = glow.resize(st.size, Image.BILINEAR)
+    st.alpha_composite(big)
+    if not front:
+        st.alpha_composite(big)
+    st.alpha_composite(g.filter(ImageFilter.GaussianBlur(2 * k)).resize(st.size, Image.BILINEAR))
+
+
+def smoke(st, sp, z, t, amt, base=None):
+    if amt <= 0:
+        return
+    g = Image.new("RGBA", (st.size[0] // 4, st.size[1] // 4), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(g)
+    k = K / 4
+    bx, by = base if base else sp["head"]
+    for i in range(14):
+        ph = (t * 0.7 + i / 14) % 1.0
+        x = bx + (30 * math.sin(i * 2.1 + t) + 60 * (i % 3 - 1) * ph) * z
+        y = by - (20 + 330 * ph) * z
+        r = (20 + 70 * ph) * z
+        gd.ellipse(((x - r) * k, (y - r) * k, (x + r) * k, (y + r) * k), (150, 150, 158, int(120 * amt * (1 - ph))))
+    st.alpha_composite(g.filter(ImageFilter.GaussianBlur(5)).resize(st.size, Image.BILINEAR))
+
+
+def steam(st, cam, x, tau):
+    if not (0 <= tau < 2.0):
+        return
+    g = Image.new("RGBA", (st.size[0] // 4, st.size[1] // 4), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(g)
+    k = K / 4
+    rng = np.random.default_rng(3)
+    for i in range(26):
+        vx, vy = rng.uniform(-260, 260), rng.uniform(150, 480)
+        px, py = cam.pt((x + vx * min(tau, 1.2), vy * (1 - math.exp(-tau * 2.5)), rng.uniform(-80, 80)))
+        r = (60 + 160 * tau) * cam.scale_at((x, 100, 0)) * rng.uniform(0.7, 1.2)
+        gd.ellipse(((px - r) * k, (py - r) * k, (px + r) * k, (py + r) * k), (235, 240, 248, int(170 * (1 - tau / 2.0))))
+    st.alpha_composite(g.filter(ImageFilter.GaussianBlur(8)).resize(st.size, Image.BILINEAR))
+
+
+def heat(s):
+    return smooth(clamp((s - 14.0) / 0.3)) * (1 - smooth(clamp((s - ANG1) / 0.5)))
+
+
+def ash(s):
+    return smooth(clamp((s - ANG1) / 0.6))
+
+
 # ---------------------------------------------------------------- characters (our stick figures)
 def char(st, cam, nm, p, ex, t, aura=0.0, glow=0.0, strain_=0.0, wet=False, sepia=False):
     if min(cam.depth(q) for q in p.values()) < 160:
@@ -434,25 +554,23 @@ def char(st, cam, nm, p, ex, t, aura=0.0, glow=0.0, strain_=0.0, wet=False, sepi
     sc = S * cam.scale_at(p["hip"])
     z = sc / S
     lay = Image.new("RGBA", st.size, (0, 0, 0, 0)) if wet else st
-    if aura > 0:
-        g = Image.new("RGBA", st.size, (0, 0, 0, 0))
-        hx, hy = sp["neck"]
-        for k in range(2):
-            ph = (t * 1.3 + k * 0.5) % 1.0
-            r = (120 + 120 * ph) * z
-            ImageDraw.Draw(g).ellipse(((hx - r) * K, (hy - r) * K, (hx + r) * K, (hy + r) * K), outline=(255, 40, 40, int(200 * aura * (1 - ph))),
-                                      width=int(8 * z * K))
-        st.alpha_composite(g.filter(ImageFilter.GaussianBlur(4 * K)))
-        st.alpha_composite(g)
-        auras.lightning(st, sp, z, t, (255, 60, 50), aura)
+    a_sh = ash(t) if nm == "ANGER" else 0.0
     if glow > 0:
         g = Image.new("RGBA", st.size, (0, 0, 0, 0))
         hx, hy = sp["neck"]
         ImageDraw.Draw(g).ellipse(((hx - 190 * z) * K, (hy - 250 * z) * K, (hx + 190 * z) * K, (hy + 280 * z) * K), (255, 220, 140, int(90 * glow)))
         st.alpha_composite(g.filter(ImageFilter.GaussianBlur(30 * K)))
-    figure(lay, sp, sc, light=(0.4, -0.9))
+    bodyc = tuple(int(lerp(c, a, 0.55 * a_sh)) for c, a in zip((226, 227, 232), (120, 118, 116)))
+    if aura > 0:                                  # red-hot skin
+        bodyc = tuple(int(lerp(c, h, 0.45 * aura)) for c, h in zip(bodyc, (255, 170, 110)))
+    if aura > 0:
+        fire(lay, sp, z, t, aura)
+    figure(lay, sp, sc, light=(0.4, -0.9), body=bodyc)
     d = ImageDraw.Draw(lay)
-    outfit(d, sp, SHIRT[nm], 1, legs=False) if z > 0 else None
+    shirt = SHIRT[nm]
+    if nm == "ANGER":
+        shirt = tuple(int(lerp(lerp(c, h, 0.5 * aura), g_, 0.7 * a_sh)) for c, h, g_ in zip(shirt, (255, 120, 30), (80, 78, 80)))
+    outfit(d, sp, shirt, 1, legs=False)
     # face drawn at the base size then scaled with the head
     hx, hy = sp["head"]
     fl = Image.new("RGBA", (120 * K, 120 * K), (0, 0, 0, 0))
@@ -479,7 +597,7 @@ def char(st, cam, nm, p, ex, t, aura=0.0, glow=0.0, strain_=0.0, wet=False, sepi
                 pts_t.append((px, py - wd / 2))
                 pts_b.append((px, py + wd / 2))
             poly(d, pts_t + pts_b[::-1], (150, 24, 28, 255) if k else (214, 44, 44, 255))
-    if nm == "ANGER" and aura > 0.3:              # glowing veins
+    if nm == "ANGER" and aura > 0.3:              # glowing veins under the fire
         g = Image.new("RGBA", st.size, (0, 0, 0, 0))
         gd = ImageDraw.Draw(g)
         for a, b in (("neck", "el"), ("el", "hl"), ("neck", "er"), ("er", "hr"), ("neck", "hip")):
@@ -488,7 +606,11 @@ def char(st, cam, nm, p, ex, t, aura=0.0, glow=0.0, strain_=0.0, wet=False, sepi
             gd.line(pts, fill=(255, 40, 30, 255), width=int(3 * z * K))
         lay.alpha_composite(g.filter(ImageFilter.GaussianBlur(5 * K)))
         lay.alpha_composite(g)
-    if strain_ > 0.5:                             # sweat
+    if aura > 0:
+        fire(lay, sp, z, t, aura * 0.6, front=True)
+    if a_sh > 0 and not wet:
+        smoke(lay, sp, z, t, a_sh * (1 - clamp((t - ANG1 - 1.6) / 0.6)))
+    if strain_ > 0.5 and nm != "ANGER":           # sweat
         rng = np.random.default_rng(len(nm))
         for k in range(6):
             ph = (t * 1.6 + k / 6) % 1.0
@@ -663,7 +785,7 @@ def frame_story(s):
     for nm in order:
         p, ex, alive = body(nm, s)
         td = DROP.get(nm, 99)
-        aura = smooth(clamp((s - 14.0) / 0.5)) * (1 - smooth(clamp((s - 16.6) / 1.0)) * 0.7) if nm == "ANGER" and alive else 0.0
+        aura = heat(s) if nm == "ANGER" and alive else 0.0
         glow = 0.8 * smooth(clamp((s - REVEAL) / 0.8)) if nm == "???" else 0.0
         strain_ = clamp(tremble(nm, s) / 9.0) if alive else 0.0
         wet = s >= td + TF - 0.05
@@ -671,6 +793,8 @@ def frame_story(s):
         if sp:
             tags.append((nm, sp, alive))
         splash(st, cam, X[nm], 0, s - td - TF, 1.0)
+        if nm == "ANGER":
+            steam(st, cam, X[nm], s - td - TF)
         if nm == "???" and 24.9 <= s < 25.8:
             for px in (-640, 640):
                 L.sparks(st, cam, (px, BAR, 0), (s - 24.9) % 0.6, 14, int(s * 5) + px + 700)
@@ -698,6 +822,14 @@ def frame_story(s):
             R.bubble(lay, s, t0, t1, txt, min(W - 400, max(400, hx)), max(420, hy - 110), 56)
     im.alpha_composite(lay.resize((W, H), Image.LANCZOS))
     d = ImageDraw.Draw(im)
+    for who, s0, rate, s1 in (("ANGER", ANG0, ANG_RATE, ANG1), ("???", END_PULL, 1.25, END)):
+        n = reps(min(s, s1), s0, rate)
+        if who in heads and n > 0 and s < s1 + 0.6:
+            t_top = s0 + (1.05 + (n - 1) * PULL_T) / rate
+            pop = 1 - clamp((s - t_top) / 0.25)
+            hx, hy = heads[who]
+            col = (255, 170, 60) if who == "ANGER" else GOLD
+            PW.spaced(d, min(W - 120, hx + 200), hy - 80 - 20 * pop, f"x{n}", font("InterDisplay-Bold.otf", int(70 + 40 * pop)), col + (255,), 2)
     if s < FB1:
         hud(d, s)
         if s < REVEAL:
