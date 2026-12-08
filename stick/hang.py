@@ -49,9 +49,11 @@ GRAB = 2.95
 CRATE = 3.25             # the platform slides away and drops into the lava
 TF = 0.42                # free fall time
 DROP = {"EGO": 7.6, "FEAR": 12.6, "ANGER": 17.6}
-REVEAL, FB0, FB1, END, DUR = 21.0, 22.0, 24.8, 27.2, 28.4
+REVEAL, FB0, FB1 = 21.0, 22.0, 23.9
+BEND = FB1 + 0.1          # the bar starts to bend
+END, DUR = FB1 + 1.4, FB1 + 2.3
 ANG0, ANG1, ANG_RATE = 14.15, 16.35, 2.4    # ANGER: fast angry pull-ups, then he burns out
-END_PULL = 24.95
+END_PULL = FB1 + 0.15
 TKEYS = [(CRATE, 0), (DROP["EGO"], 30), (DROP["FEAR"], 60), (DROP["ANGER"], 120), (19.6, 180), (REVEAL, 420), (FB0, 600)]
 LINES = [(2.0, "PART 2. NO WEIGHTS."), (CRATE, "PULL-UPS. LAST ONE UP WINS."), (4.6, "EGO NEEDS AN AUDIENCE."),
          (DROP["EGO"], "EGO: 5 REPS."), (8.8, "FEAR LOOKS DOWN."), (DROP["FEAR"], "FEAR: 10 REPS."), (13.8, "ANGER GOES FULL SPEED..."),
@@ -82,7 +84,7 @@ def hanging(s):
 
 
 def sag(s):
-    return 70 * smooth(clamp((s - 24.9) / 0.9))
+    return 70 * smooth(clamp((s - BEND) / 0.7))
 
 
 def bar_y(x, s):
@@ -243,7 +245,7 @@ def tremble(nm, s):
     if nm == "ANGER":
         return 3 + 6 * clamp((s - 14.0) / 0.4) + 7 * clamp((s - 16.0) / 1.6)
     a = 0.6 + 4.0 * smooth(clamp((s - 18.8) / 1.2))
-    return a * (1 - 0.75 * smooth(clamp((s - REVEAL) / 0.6))) + 0.3 * clamp((s - 24.9) / 0.4) * (s < 26)
+    return a * (1 - 0.75 * smooth(clamp((s - REVEAL) / 0.6))) + 0.3 * clamp((s - BEND) / 0.4) * (s < BEND + 1.1)
 
 
 def body(nm, s):
@@ -295,7 +297,7 @@ def shot(sh, s):
     if sh == "reveal":
         return (X["???"], BAR - 160, 0.0), 700, 0.0, 0.04, 1500
     if sh == "end":
-        k = smooth(clamp((s - FB1) / 2.0))
+        k = smooth(clamp((s - FB1) / 1.6))
         return (X["???"] * (1 - 0.4 * k), lerp(BAR - 170, 420, k), 0.0), lerp(700, 1550, k), lerp(0.25, -0.15, k), 0.07, 1500
     if sh == "fb":
         return (X["???"], BAR - 230, 0.0), 700, 0.0, 0.05, 1500
@@ -325,7 +327,7 @@ def camera(s):
             shake = 0.7 * (1 - (s - td - TF) / 0.4)
     if 0 <= s - CRATE - 0.4 < 0.3:
         shake = max(shake, 0.6 * (1 - (s - CRATE - 0.4) / 0.3))
-    if 24.9 <= s < 26.0:
+    if BEND <= s < BEND + 1.1:
         shake = max(shake, 0.35)
     return PCam(tgt, yaw, pitch, dist, f, W, H, 0.5), shake
 
@@ -881,7 +883,7 @@ def recap_frame(s):
 
 
 # ---------------------------------------------------------------- the flashback (sepia): DAY 1 -> DAY 365
-FB_DAYS = [(FB0, 1, 0), (FB0 + 1.0, 1, 0), (FB0 + 1.8, 365, 100)]
+FB_DAYS = [(FB0, 1, 0), (FB0 + 1.0, 1, 0), (FB0 + 1.55, 365, 100)]
 
 
 def fb_frame(s):
@@ -991,9 +993,9 @@ def _frame(s):
         if sp:
             tags.append((nm, sp, alive))
         steam(st, cam, X[nm], s - td - TF)
-        if nm == "???" and 24.9 <= s < 25.8:
+        if nm == "???" and BEND <= s < BEND + 0.9:
             for px in (-640, 640):
-                L.sparks(st, cam, (px, BAR, 0), (s - 24.9) % 0.6, 14, int(s * 5) + px + 700)
+                L.sparks(st, cam, (px, BAR, 0), (s - BEND) % 0.6, 14, int(s * 5) + px + 700)
     im = lift2.post(st.resize((W, H), Image.LANCZOS))
     for td in DROP.values():
         tau = s - td - TF
@@ -1049,10 +1051,10 @@ def _frame(s):
         v = s - FB1
         if v < 0.1:
             im = whip(im, 1 - v / 0.1)
-        if s >= 25.9:
-            text(im, W / 2, 300, "THE BAR CHANGED.", 92, a=smooth(prog(s, 25.9, 26.2)))
-        if s >= 26.5:
-            text(im, W / 2, 430, "HE DIDN'T.", 110, col=GOLD, a=smooth(prog(s, 26.5, 26.8)))
+        if s >= FB1 + 0.35:
+            text(im, W / 2, 300, "THE BAR CHANGED.", 92, a=smooth(prog(s, FB1 + 0.35, FB1 + 0.6)))
+        if s >= FB1 + 0.8:
+            text(im, W / 2, 430, "HE DIDN'T.", 110, col=GOLD, a=smooth(prog(s, FB1 + 0.8, FB1 + 1.05)))
     for t0, nm in SHOTS[1:]:
         if abs(s - t0) < 0.08 and nm not in ("fb", "end") and not isinstance(nm, tuple):
             im = whip(im, 1 - abs(s - t0) / 0.08)
@@ -1109,9 +1111,9 @@ def audio():
     mix_in(out, noise(0.5, 13, lo=500, hi=6000)[:int(0.5 * SR)] * env(int(0.5 * SR), 0.01, 0.4), vt(FB0) - 0.1, 0.25, 0.0)
     tt = np.arange(int(1.0 * SR)) / SR
     groan = np.sin(2 * np.pi * (70 + 25 * np.sin(tt * 9)) * tt) * env(len(tt), 0.1, 0.9)
-    mix_in(out, groan, vt(24.9), 0.35, 0.0)
+    mix_in(out, groan, vt(BEND), 0.35, 0.0)
     for k in range(3):
-        mix_in(out, tone(2200 + 300 * k, 0.2, (1, 2.7), a=0.001, d=0.15), vt(25.0 + 0.25 * k), 0.06, 0.0)
+        mix_in(out, tone(2200 + 300 * k, 0.2, (1, 2.7), a=0.001, d=0.15), vt(BEND + 0.1 + 0.25 * k), 0.06, 0.0)
     tt = np.arange(n) / SR
     out *= np.clip((VDUR - tt) / 0.6, 0.0, 1)[:, None]
     out /= max(1.0, np.abs(out).max() / 0.9)
@@ -1122,7 +1124,7 @@ def main():
     os.makedirs(os.path.join(HERE, "hang"), exist_ok=True)
     if "--stills" in sys.argv:
         ts = [float(a) for a in sys.argv[2:]] or [0.2, 1.7, 2.3, 2.9, 3.6, 5.8, 7.9, 9.4, 10.9, 12.3, 13.4, 14.6, 17.0, 18.6,
-                                                  19.8, 21.4, 22.6, 24.2, 25.4, 26.9]
+                                                  19.8, 21.4, 22.6, 23.6, 24.4, 25.6]
         cols = 5
         rows = math.ceil(len(ts) / cols)
         sheet = Image.new("RGB", (270 * cols, 480 * rows))
