@@ -53,9 +53,9 @@ REVEAL, FB0, FB1, END, DUR = 21.0, 22.0, 24.8, 27.2, 28.4
 ANG0, ANG1, ANG_RATE = 14.15, 16.35, 2.4    # ANGER: fast angry pull-ups, then he burns out
 END_PULL = 24.95
 TKEYS = [(CRATE, 0), (DROP["EGO"], 30), (DROP["FEAR"], 60), (DROP["ANGER"], 120), (19.6, 180), (REVEAL, 420), (FB0, 600)]
-LINES = [(2.0, "PART 2. NO WEIGHTS."), (CRATE, "JUST HANG. LAST ONE WINS."), (4.6, "EGO NEEDS AN AUDIENCE."),
-         (DROP["EGO"], "EGO: 0:30."), (8.8, "FEAR LOOKS DOWN."), (DROP["FEAR"], "FEAR: 1:00."), (13.8, "ANGER BURNS HOT..."),
-         (15.8, "...AND BURNS OUT."), (DROP["ANGER"], "ANGER: 2:00."), (18.8, "??? IS SHAKING TOO."), (19.9, "BUT HE WON'T LET GO.")]
+LINES = [(2.0, "PART 2. NO WEIGHTS."), (CRATE, "PULL-UPS. LAST ONE UP WINS."), (4.6, "EGO NEEDS AN AUDIENCE."),
+         (DROP["EGO"], "EGO: 5 REPS."), (8.8, "FEAR LOOKS DOWN."), (DROP["FEAR"], "FEAR: 10 REPS."), (13.8, "ANGER GOES FULL SPEED..."),
+         (15.8, "...AND BURNS OUT."), (DROP["ANGER"], "ANGER: 20 REPS."), (18.8, "??? NEVER SPEEDS UP."), (19.9, "NEVER STOPS.")]
 RECAP = [("FEAR", 15.0), ("EGO", 7.0), ("ANGER", 24.1), ("???", 2.9)]       # Part 1 video times, 0.5 s each
 
 
@@ -103,6 +103,36 @@ def pull_up(tp):
     c = pose3(HANGL, tp, (0, 0.0), FACE, S)
     hm = (c["hl"] + c["hr"]) / 2
     return clamp((c["neck"][1] - hm[1] + 61) / 67), c
+
+
+P0 = CRATE + 0.05
+PHASE = {   # (story time, phase in clip seconds of the real rep); a rep tops out at phase 1.05 + 2n
+    "EGO": [(P0, 0.0), (6.9, 9.05), (99, 9.05)],                              # 5 quick show-off reps, then holds at the top
+    "FEAR": [(P0, 0.0), (8.8, 13.05), (12.2, 19.05), (12.6, 19.9), (99, 19.9)],  # slower and slower: 10
+    "ANGER": [(P0, 0.0), (14.0, 23.0), (ANG1, 37.05), (17.3, 39.05), (99, 39.05)],  # full speed, then burns out: 20
+    "???": [(P0, 0.0), (18.8, 33.05), (REVEAL, 33.05 + (REVEAL - 18.8) * 7.0), (99, 33.05 + (REVEAL - 18.8) * 7.0 + (99 - REVEAL) * 1.6)],  # never changes pace
+}
+
+
+def phase(nm, s):
+    k = PHASE[nm]
+    if s <= k[0][0]:
+        return 0.0
+    for (a, pa), (b, pb) in zip(k, k[1:]):
+        if s < b:
+            return lerp(pa, pb, (s - a) / (b - a))
+    return k[-1][1]
+
+
+def count(nm, s):
+    n = max(0, math.floor((phase(nm, min(s, DROP.get(nm, 99))) - 1.05) / PULL_T) + 1)
+    if nm == "???" and s >= 18.8:                 # fast-forward: the count races to 100 while he keeps the same pace
+        n = int(lerp(n, 100, smooth(clamp((s - 18.8) / (REVEAL - 18.8))))) if s < REVEAL else 100 + max(0, n - 24)
+    return n
+
+
+def leader(s):
+    return max(count(nm, s) for nm in ORDER)
 
 
 def reps(s, s0, rate):
@@ -217,9 +247,9 @@ def body(nm, s):
         one, slide, rate = 0.0, 0.0, 1.0
         ex = {"FEAR": "nervous", "EGO": "smug", "ANGER": "angry"}.get(nm, "determined")
         if nm == "EGO":
-            one = smooth(clamp((s - 5.2) / 0.25)) * (1 - smooth(clamp((s - 7.0) / 0.2)))
-            slide = 14 * clamp((s - 7.1) / 0.5)
-            ex = "shocked" if s > 7.3 else ("nervous" if s > 6.9 else ("laugh" if one > 0.5 else "smug"))
+            one = smooth(clamp((s - 6.95) / 0.2)) * (1 - smooth(clamp((s - 7.35) / 0.15)))
+            slide = 14 * clamp((s - 7.3) / 0.3)
+            ex = "shocked" if s > 7.35 else ("laugh" if one > 0.3 else "smug")
         if nm == "FEAR":
             slide = 10 * clamp((s - 11.8) / 0.8)
             if s > 11.9:
@@ -230,15 +260,11 @@ def body(nm, s):
                 ex = "tired"
         if nm == "???" and 18.8 < s < REVEAL:
             ex = "tired" if int(s * 2) % 3 == 0 else "determined"
-        pull = None
-        if nm == "ANGER" and ANG0 <= s < ANG1 + 0.4:
-            pull = ((s - ANG0) * ANG_RATE, smooth(clamp((s - ANG0) / 0.15)) * (1 - smooth(clamp((s - ANG1) / 0.4))))
-            if s >= ANG1:
-                pull = ((ANG1 - ANG0) * ANG_RATE, pull[1])
-        if nm == "???" and s >= END_PULL:
-            pull = ((s - END_PULL) * 1.25, smooth(clamp((s - END_PULL) / 0.2)))
+        pull = (phase(nm, s), smooth(clamp((s - P0) / 0.2)))
+        if nm == "???" and 18.8 <= s < REVEAL:     # fast-forward look: same steady rep, the clock races
+            pull = (phase(nm, 18.8) + (s - 18.8) * 7.0, 1.0)
         return hang(nm, s, A, rate=rate, one=one, slide=slide, pull=pull), ex, True
-    pre = hang(nm, td, tremble(nm, td - 0.01), slide=14 if nm == "EGO" else (10 if nm == "FEAR" else 0))
+    pre = hang(nm, td, tremble(nm, td - 0.01), slide=14 if nm == "EGO" else (10 if nm == "FEAR" else 0), pull=(phase(nm, td), 1.0))
     p, ex = fallen(nm, s, td, pre)
     return p, ex, False
 
@@ -259,7 +285,7 @@ def shot(sh, s):
         dist = lerp(1380, 1080, k)
         return (X["FEAR"] + 20, 0.0, 60.0), dist, 0.12, 1.02, 1500 * (dist - 640) / (1380 - 640)
     if sh == "reveal":
-        return (X["???"], BAR - 210, 0.0), 560, 0.0, 0.04, 1500
+        return (X["???"], BAR - 160, 0.0), 700, 0.0, 0.04, 1500
     if sh == "end":
         k = smooth(clamp((s - FB1) / 2.0))
         return (X["???"] * (1 - 0.4 * k), lerp(BAR - 170, 420, k), 0.0), lerp(700, 1550, k), lerp(0.25, -0.15, k), 0.07, 1500
@@ -270,9 +296,7 @@ def shot(sh, s):
         td = DROP[nm]
         k = smooth(clamp((s - td + 0.05) / 1.2))
         return (X[nm], lerp(BAR - 260, 120, smooth(clamp((s - td) / 0.6))), 0.0), 950, -0.6 + 1.2 * k, 0.12, 1500
-    if sh == "ANGER":
-        return (X[sh], BAR - 170, 0.0), 760, 0.22 * math.sin(s * 0.45), 0.05, 1500
-    return (X[sh], BAR - 225, 0.0), 650, 0.22 * math.sin(s * 0.45), 0.05, 1500
+    return (X[sh], BAR - 150, 0.0), 780, 0.22 * math.sin(s * 0.45), 0.05, 1500
 
 
 def camera(s):
@@ -849,7 +873,7 @@ def recap_frame(s):
 
 
 # ---------------------------------------------------------------- the flashback (sepia): DAY 1 -> DAY 365
-FB_DAYS = [(FB0, 1, 4), (FB0 + 1.0, 1, 4), (FB0 + 1.8, 365, 300)]
+FB_DAYS = [(FB0, 1, 0), (FB0 + 1.0, 1, 0), (FB0 + 1.8, 365, 100)]
 
 
 def fb_frame(s):
@@ -873,9 +897,9 @@ def fb_frame(s):
     if u < 1.0:                                   # DAY 1: hangs, shakes hard, drops in under a second
         td = 0.45
         if u < td:
-            p, ex = hang(x, u, 9.0, bar=fb_bar), "nervous"
+            p, ex = hang(x, u, 9.0, bar=fb_bar, pull=(0.6 * u / td, 1.0)), "nervous"      # halfway up... and no more
         else:
-            pre = hang(x, td, 9.0, bar=fb_bar)
+            pre = hang(x, td, 9.0, bar=fb_bar, pull=(0.6, 1.0))
             v = u - td
             lowp = min(pre["fl"][1], pre["fr"][1]) - 4
             if v < 0.2:
@@ -887,7 +911,7 @@ def fb_frame(s):
                 p = blend3(base, q, smooth(clamp((v - 0.2) / 0.1)))
             ex = "sad"
     else:
-        p, ex = hang(x, u, 2.5 * (1 - clamp((u - 1.7) / 0.5)) + 0.5, bar=fb_bar), "determined"
+        p, ex = hang(x, u, 2.5 * (1 - clamp((u - 1.7) / 0.5)) + 0.5, bar=fb_bar, pull=((u - 1.0) * 2.2, 1.0)), "determined"
     char(st, cam, "???", p, ex, s, strain_=0.6 if u < 0.45 else 0.0)
     im = st.resize((W, H), Image.LANCZOS)
     a = np.asarray(im.convert("RGB"), np.float32)
@@ -904,11 +928,11 @@ def fb_frame(s):
         if s >= a0:
             k = smooth(clamp((s - a0) / (a1 - a0))) if s < a1 else 1.0
             day, secs = int(lerp(d0, d1, k)), lerp(s0, s1, k)
-    if u < 0.45:
-        secs = 4 * u / 0.45
+    if u < 1.0:
+        secs = 0
     d.rounded_rectangle((W / 2 - 230, 150, W / 2 + 230, 350), 20, fill=(30, 24, 18, 220), outline=(230, 210, 170, 200), width=3)
     PW.spaced(d, W / 2, 162, f"DAY {day}", font("InterDisplay-Bold.otf", 96), (250, 236, 205, 255), 4)
-    PW.spaced(d, W / 2, 284, f"HELD {mmss(secs)}", font("Inter-SemiBold.otf", 40), (220, 196, 150, 255), 6)
+    PW.spaced(d, W / 2, 284, f"REPS {int(secs)}", font("Inter-SemiBold.otf", 40), (220, 196, 150, 255), 6)
     if u < 0.12:
         im.alpha_composite(Image.new("RGBA", im.size, (255, 255, 255, int(200 * (1 - u / 0.12)))))
     return im
@@ -918,8 +942,9 @@ def fb_frame(s):
 def hud(d, s):
     d.rounded_rectangle((W / 2 - 190, 80, W / 2 + 190, 250), 26, fill=(26, 10, 6, 225), outline=(255, 130, 40, 220), width=4)
     pop = max([1 - (s - v) / 0.25 for v in list(DROP.values()) + [REVEAL] if 0 <= s - v < 0.25] + [0])
-    PW.spaced(d, W / 2, 94, "HANG TIME", font("Inter-SemiBold.otf", 24), (255, 170, 90, 255), 8)
-    PW.spaced(d, W / 2, 120 - 6 * pop, mmss(htime(s)), font("InterDisplay-Bold.otf", int(84 + 18 * pop)), (255, 255, 255 - int(120 * pop), 255), 4)
+    PW.spaced(d, W / 2, 94, "REPS", font("Inter-SemiBold.otf", 24), (255, 170, 90, 255), 8)
+    PW.spaced(d, W / 2, 120 - 6 * pop, str(leader(s) if s < FB0 else count("???", s)), font("InterDisplay-Bold.otf", int(84 + 18 * pop)),
+              (255, 255, 255 - int(120 * pop), 255), 4)
     for k in range(4):                            # one light per hanger
         on = k < hanging(s)
         cx = W / 2 - 54 + k * 36
@@ -978,21 +1003,27 @@ def _frame(s):
             PW.spaced(d, fx, fy, nm, font("InterDisplay-Bold.otf", 30), TAG[nm] + (255,), 4)
     lay = Image.new("RGBA", (W * K, H * K), (0, 0, 0, 0))
     heads = {nm: sp["head"] for nm, sp, a in tags}
-    for t0, t1, txt, who in ((5.2, 6.6, "ONE HAND! LOOK!", "EGO"), (7.0, 7.5, "WAIT-", "EGO"), (9.0, 10.4, "DON'T LOOK DOWN...", "FEAR"),
+    for t0, t1, txt, who in ((4.4, 5.8, "TOO EASY!", "EGO"), (6.9, 7.5, "ONE HAND! LOOK!", "EGO"), (9.0, 10.4, "DON'T LOOK DOWN...", "FEAR"),
                              (11.7, 12.5, "TOO HIGH!", "FEAR"), (14.0, 15.4, "AAAARGH!", "ANGER"), (16.8, 17.5, "WHY... SO... HEAVY", "ANGER")):
         if who in heads:
             hx, hy = heads[who]
             R.bubble(lay, s, t0, t1, txt, min(W - 400, max(400, hx)), max(420, hy - 110), 56)
     im.alpha_composite(lay.resize((W, H), Image.LANCZOS))
     d = ImageDraw.Draw(im)
-    for who, s0, rate, s1 in (("ANGER", ANG0, ANG_RATE, ANG1), ("???", END_PULL, 1.25, END)):
-        n = reps(min(s, s1), s0, rate)
-        if who in heads and n > 0 and s < s1 + 0.6:
-            t_top = s0 + (1.05 + (n - 1) * PULL_T) / rate
-            pop = 1 - clamp((s - t_top) / 0.25)
+    for who in ORDER:                             # each one's own count, popping on every rep
+        n = count(who, s)
+        if who in heads and n > 0 and s < DROP.get(who, 99) + 0.8 and 120 < heads[who][0] < W - 120 and heads[who][1] > 420:
+            if FB0 <= s < FB1:
+                continue
+            ph = phase(who, s)
+            top = 1.05 + (n - 1) * PULL_T
+            pop = 1 - clamp((ph - top) / 0.5) if who != "???" or not (18.8 <= s < REVEAL) else 0.5
             hx, hy = heads[who]
-            col = (255, 170, 60) if who == "ANGER" else GOLD
-            PW.spaced(d, min(W - 120, hx + 200), hy - 80 - 20 * pop, f"x{n}", font("InterDisplay-Bold.otf", int(70 + 40 * pop)), col + (255,), 2)
+            col = TAG[who] if who != "???" else GOLD
+            PW.spaced(d, min(W - 110, max(110, hx + 170)), hy - 70 - 16 * pop, f"{n}", font("InterDisplay-Bold.otf", int(60 + 30 * pop)), col + (255,), 2)
+    if 18.8 <= s < REVEAL:                        # fast-forward badge
+        a = int(255 * (0.6 + 0.4 * (int(s * 6) % 2)))
+        PW.spaced(d, W / 2, 340, ">> FAST FORWARD", font("InterDisplay-Bold.otf", 34), (255, 255, 255, a), 3)
     if s < FB1:
         hud(d, s)
         if s < REVEAL:
