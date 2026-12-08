@@ -151,3 +151,9 @@ Music: Bittersweet (bench) + Rynos Theme (hit at the door). Old v1: stick/money.
   driven by code (RATE). Reads as real ladder climbing (hands on rungs, knees high).
 - 2D world with a follow camera (like track.py), low-poly facet rock, parallax ranges, storm snow, sunrise.
 - Music "Rynos Theme" (Kevin MacLeod, CC BY 4.0), its hit at 53 s lands on the sunrise. SPEED 1.08. Render ~13 min (4 cores).
+- v2 (owner: a real mountain, no ladders, he should leap like the reference and turn superhuman): jagged ridge with
+  rock steps and a snow cap (RIDGE, facets whiten with height), rock shelves on the crevasse walls; after ...INTO GOLD.
+  a gold aura (cutrope.gold_aura, cropped = cheap) and wall-to-wall leaps out of the crevasse, then runs + leaps up the
+  ridge, a slow-motion leap over the friends (counter 0 m -> AHEAD), three leaps to the peak, shockwave + sunrise.
+  Leaps = the running leap **49_04** (drive 1.12-1.33, air 1.33-1.78 stretched to 0.5-0.95 s on a code arc, land
+  -2.05); 16_05 looked stiff in the air. The PLAN list in cutrope.py drives runs and leaps. 26.7 s, render ~15 min.
