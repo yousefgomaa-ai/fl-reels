@@ -24,6 +24,7 @@ import lift2  # noqa  (post(), VIG)
 import lift as L  # noqa  (ik, ring, sparks)
 import auras  # noqa
 import race as R  # noqa
+import brand  # noqa
 import perfect_wave as PW  # noqa
 from compare import ell, line, poly, figure, K, W, H  # noqa
 from perfect_wave import clamp, env, font, lerp, mix_in, noise, prog, smooth, tone, write_wav  # noqa
@@ -926,6 +927,10 @@ def hud(d, s):
 
 
 def frame_story(s):
+    return np.asarray(brand.tag(Image.fromarray(_frame(s)).convert("RGBA")).convert("RGB"))
+
+
+def _frame(s):
     if s < J0:
         return np.asarray(recap_frame(s).convert("RGB"))
     if FB0 <= s < FB1:

@@ -31,6 +31,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import perfect_wave as PW  # noqa
 import hq  # noqa
 import race as R  # noqa
+import brand  # noqa  (channel name at the top: every reel)
 from race import K, S, FEET, PXM, START, FIN, RUN_SX, PWD, PHT, INK, GOLD  # noqa
 from perfect_wave import clamp, env, font, lerp, lerp_pose, mix_in, noise, prog, smooth, tone, write_wav  # noqa
 
@@ -245,6 +246,10 @@ BG = None
 
 
 def frame(t):
+    return np.asarray(brand.tag(Image.fromarray(_frame(t)).convert("RGBA")).convert("RGB"))
+
+
+def _frame(t):
     img = BG.copy()
     header(img, t)
     n = len(LANES)

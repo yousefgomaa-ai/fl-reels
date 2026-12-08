@@ -118,6 +118,10 @@ CMU really has (run, trip, fall, get up, limp, walk, laugh, cheer), a flashback 
 laughing crowd + getting back up, the winner earned by discipline. If an idea needs motions we don't have (climbing,
 push-ups, precise hand-object work), don't propose it.
 
+## Rule (owner, Dec 8): the channel name on every video
+Every reel shows `@Two_PathsStories` centred at the very top of the screen, on every frame: `brand.tag(im)` from
+`stick/brand.py` (already in `reel_template.py` and `versus.py`; wrap `frame_story` like `hang.py` does).
+
 ## Rule (owner, Dec 1): every reel needs an IDEA, 25 s or more; no more race videos after "The Leap Of Faith"
 - A video is not a race alone: it must say something (why the winner won: he trained more, worked on himself more).
 - Length: 25 s or more (never 16 s).

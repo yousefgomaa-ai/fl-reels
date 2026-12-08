@@ -21,6 +21,7 @@ import lift2  # noqa  (the stage, the classic thick glossy stick body, the red s
 import rooftop as RT  # noqa
 import perfect_wave as PW  # noqa
 import race as R  # noqa
+import brand  # noqa  (channel name at the top: every reel)
 from compare import ell, K, W, H  # noqa
 from perfect_wave import clamp, env, font, lerp, mix_in, noise, prog, smooth, tone, write_wav  # noqa
 from money_chars import S, GOLD, face  # noqa
@@ -95,6 +96,10 @@ def pose_of(nm, s):
 
 
 def frame_story(s):
+    return np.asarray(brand.tag(Image.fromarray(_frame(s)).convert("RGBA")).convert("RGB"))
+
+
+def _frame(s):
     cam = camera(s)
     st = Image.new("RGBA", (W * K, H * K), (0, 0, 0, 255))
     lift2.stage(st, cam, s)

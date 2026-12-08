@@ -20,6 +20,8 @@ Also read: `stick/WORKFLOW.md` (the owner's full rule book + channel data) and `
 3. A **counter** climbing to a target (POSITION n/4, ATTEMPT n, DAYS LEFT, HITS).
 4. The meaning lives **in the picture**. Text is a label, not an explanation.
 5. A visual **payoff in the last 2 s**, then one short two-line ending ("X. / Y.").
+   - **Every video shows the channel name `@Two_PathsStories` at the top of the screen** (owner, Dec 8). Use
+     `brand.tag(im)` from `stick/brand.py` on every frame (already wired into `reel_template.py` and `versus.py`).
 6. **<= 25 s**, sped up if it drags (`SPEED = 1.15-1.3`, applied at render).
 7. **Every movement from real mocap.** Motion = meaning. No fine hand-object work (it always looks fake).
 
