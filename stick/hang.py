@@ -5,10 +5,10 @@ EGO lets go with one hand to wave at the crowd and slips (0:30, splash). FEAR lo
 ANGER screams, burns hot and burns out (2:00). ??? shakes but holds: he is DISCIPLINE (sepia DAY 1 -> DAY 365).
 The bar bends. He doesn't. THE BAR CHANGED. / HE DIDN'T.
 Motion (all CMU): jump 14_07, hanging legs 01_12, wave 141_16, treading water 125_06. Hands locked on the bar.
-The opener reuses four shots of Part 1 (stick/who-is-it.mp4).
+Standalone: opens straight on the jump (no Part 1 recap).
 
     python3 stick/hang.py --stills [t ...]   -> stick/hang/stills.png
-    python3 stick/hang.py stick/who-is-it-2.mp4
+    python3 stick/hang.py stick/lava-pullups.mp4
 """
 import math
 import os
@@ -55,7 +55,7 @@ END, DUR = FB1 + 1.4, FB1 + 2.3
 ANG0, ANG1, ANG_RATE = 14.15, 16.35, 2.4    # ANGER: fast angry pull-ups, then he burns out
 END_PULL = FB1 + 0.15
 TKEYS = [(CRATE, 0), (DROP["EGO"], 30), (DROP["FEAR"], 60), (DROP["ANGER"], 120), (19.6, 180), (REVEAL, 420), (FB0, 600)]
-LINES = [(2.0, "PART 2. NO WEIGHTS."), (CRATE, "PULL-UPS. LAST ONE UP WINS."), (4.6, "EGO NEEDS AN AUDIENCE."),
+LINES = [(2.0, "4 MINDS. 1 BAR. LAVA BELOW."), (CRATE, "PULL-UPS. LAST ONE UP WINS."), (4.6, "EGO NEEDS AN AUDIENCE."),
          (DROP["EGO"], "EGO: 5 REPS."), (8.8, "FEAR LOOKS DOWN."), (DROP["FEAR"], "FEAR: 10 REPS."), (13.8, "ANGER GOES FULL SPEED..."),
          (15.8, "...AND BURNS OUT."), (DROP["ANGER"], "ANGER: 20 REPS."), (18.8, "??? NEVER SPEEDS UP."), (19.9, "NEVER STOPS.")]
 RECAP = [("FEAR", 15.0), ("EGO", 7.0), ("ANGER", 24.1), ("???", 2.9)]       # Part 1 video times, 0.5 s each
@@ -1040,9 +1040,6 @@ def _frame(s):
             ln = [l for t0, l in LINES if s >= t0][-1]
             t0 = [t0 for t0, l in LINES if s >= t0][-1]
             PW.spaced(d, W / 2, 282, ln, font("InterDisplay-Bold.otf", 46), (255, 255, 255, int(255 * smooth(prog(s, t0, t0 + 0.2)))), 4)
-        if s < J0 + 1.0:
-            a = smooth(prog(s, J0, J0 + 0.15)) * (1 - smooth(prog(s, J0 + 0.8, J0 + 1.0)))
-            text(im, W / 2, 400, "PART 2", 150, a=a)
     if REVEAL <= s < FB0:
         v = s - REVEAL
         word = ("???" if int(v * 40) % 2 else "DISC?PL?NE") if v < 0.3 else "DISCIPLINE"
@@ -1064,16 +1061,17 @@ def _frame(s):
 
 
 # ---------------------------------------------------------------- render + audio
-VDUR = DUR / SPEED
+START = J0                 # no recap: the video opens on the jump
+VDUR = (DUR - START) / SPEED
 NF = int(round(VDUR * FPS))
 
 
 def vt(s):
-    return s / SPEED
+    return (s - START) / SPEED
 
 
 def render(i):
-    return frame_story(i / FPS * SPEED).tobytes()
+    return frame_story(START + i / FPS * SPEED).tobytes()
 
 
 MUSIC, HIT = "The Escalation.mp3", 308.0
@@ -1088,9 +1086,7 @@ def audio():
     n = int(VDUR * SR)
     out = np.zeros((n, 2))
     put(out, track(MUSIC, HIT - vt(REVEAL), VDUR), 0.0, 1.0, fin=0.05, fout=0.8)
-    for k in range(4):
-        mix_in(out, noise(0.25, 2 + k, lo=400, hi=6000)[:int(0.25 * SR)] * env(int(0.25 * SR), 0.01, 0.2), vt(0.5 * k), 0.25, 0.0)
-    mix_in(out, noise(0.3, 9, lo=200, hi=5000)[:int(0.3 * SR)] * np.linspace(0, 1, int(0.3 * SR)) ** 2, vt(J0) - 0.25, 0.3, 0.0)
+    mix_in(out, noise(0.3, 9, lo=200, hi=5000)[:int(0.3 * SR)] * env(int(0.3 * SR), 0.005, 0.25), 0.0, 0.3, 0.0)
     for k in range(4):
         mix_in(out, tone(1300 + 90 * k, 0.25, (1, 2.4, 5.1), a=0.001, d=0.18), vt(GRAB - 0.05 + 0.04 * k), 0.07, 0.0)
     at = vt(CRATE + 0.35)                         # the platform hits the water
@@ -1123,7 +1119,7 @@ def audio():
 def main():
     os.makedirs(os.path.join(HERE, "hang"), exist_ok=True)
     if "--stills" in sys.argv:
-        ts = [float(a) for a in sys.argv[2:]] or [0.2, 1.7, 2.3, 2.9, 3.6, 5.8, 7.9, 9.4, 10.9, 12.3, 13.4, 14.6, 17.0, 18.6,
+        ts = [float(a) for a in sys.argv[2:]] or [2.0, 2.2, 2.3, 2.9, 3.6, 5.8, 7.9, 9.4, 10.9, 12.3, 13.4, 14.6, 17.0, 18.6,
                                                   19.8, 21.4, 22.6, 23.6, 24.4, 25.6]
         cols = 5
         rows = math.ceil(len(ts) / cols)
