@@ -139,6 +139,14 @@ def reps(s, s0, rate):
     return max(0, math.floor(((s - s0) * rate - 1.05) / PULL_T) + 1) if s >= s0 else 0
 
 
+def leg(o, j):
+    """the capture's actor hangs side-on to our camera: turn his leg offsets a quarter turn so both legs show,
+    and keep them a hip-width apart"""
+    side = -1 if j[1] == "l" else 1
+    spread = (20 if j[0] == "k" else 27) * S
+    return np.array([0.7 * o[2] + side * spread, o[1], -0.7 * o[0]])
+
+
 def hang(nm, s, A, bar=None, grip=52, rate=1.0, one=0.0, slide=0.0, pull=None):
     """legs from the capture (01_12) under the hip, hands locked on the bar, tremble A; one = EGO's free hand (141_16)"""
     x = X[nm] if isinstance(nm, str) else nm
@@ -157,7 +165,7 @@ def hang(nm, s, A, bar=None, grip=52, rate=1.0, one=0.0, slide=0.0, pull=None):
     hip = neck + np.array([sw - one * 14, -104 * S, 0])
     p["hip"] = hip
     for j in ("kl", "fl", "kr", "fr"):
-        p[j] = hip + (src[j] - src["hip"]) + np.array([sw * (1.6 if j[0] == "f" else 1.0) + 0.5 * A * _jit(s, sd + ord(j[1])), 0, 0])
+        p[j] = hip + leg(src[j] - src["hip"], j) + np.array([sw * (1.6 if j[0] == "f" else 1.0) + 0.5 * A * _jit(s, sd + ord(j[1])), 0, 0])
     if pull is not None:                          # pulling up: the body rises with the capture's rep, legs from the same frames
         k, c = pull
         up, cp = pull_up(PULL0 + (s * 0 + k) % PULL_T)
@@ -165,7 +173,7 @@ def hang(nm, s, A, bar=None, grip=52, rate=1.0, one=0.0, slide=0.0, pull=None):
         for j in ("neck", "head", "hip"):
             p[j] = p[j] + np.array([0, lift_, 0])
         for j in ("kl", "fl", "kr", "fr"):
-            q = p["hip"] + (cp[j] - cp["hip"]) * np.array([0.6, 1, 0.6])
+            q = p["hip"] + leg(cp[j] - cp["hip"], j)
             p[j] = p[j] * (1 - c) + (q + np.array([0, 0, 0])) * c
         neck = p["neck"]
     if one > 0:
