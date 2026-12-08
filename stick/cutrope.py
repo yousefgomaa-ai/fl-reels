@@ -2,12 +2,12 @@
 """THEY CUT THE ROPE - four friends roped together on a night mountain in a snowstorm.
 The snow bridge breaks under the last one, the rope catches him... and the friend holding it says SORRY. and cuts it.
 He falls to the bottom of the crevasse; they laugh at the edge (HAHAHA). Flashback: BROTHERS. DAY 1. (the photo cracks).
-He gets up - the cracks of the fall glow GOLD (kintsugi) - climbs the ladder out, runs up the mountain through the
-storm, passes them where they gave up at the foot of the ice wall, and climbs to the summit at sunrise.
+He gets up - the cracks of the fall glow GOLD (kintsugi), a gold aura - leaps wall to wall out of the crevasse, runs and
+leaps up the mountain through the storm, leaps over their heads where they gave up, and lands on the summit at sunrise.
 The camera pulls out: his gold trail from the bottom of the crevasse to the top.
 THEY LEFT HIM AT THE BOTTOM. / HE MET THEM AT THE TOP.
 
-Motion (all CMU): walk 07_01, hang 01_12, knocked back 90_18, get up 140_01, ladder 14_33, run 09_01,
+Motion (all CMU): walk 07_01, hang 01_12, knocked back 90_18, get up 140_01, running leap 49_04 (air stretched), run 09_01,
 laugh 79_70 / 14_18 / 13_14, scared 79_73, joy 79_69.
 
     python3 stick/cutrope.py --stills [t ...]   -> stick/cutrope/stills.png
@@ -40,8 +40,7 @@ BOLD = "InterDisplay-Bold.otf"
 
 WALK, WALK_A, WALK_P, WALK_STRIDE = "007/07_01", 0.3, 1.2, 216.0
 RUN, RUN_A, RUN_P, RUN_STRIDE = "009/09_01", 0.30, 0.742, 430.0
-HANG, FALLC, GETUP, LADDER = "001/01_12", "090/90_18", "140/140_01", "014/14_33"
-LAD_A, LAD_B = 2.1, 5.2
+HANG, FALLC, GETUP = "001/01_12", "090/90_18", "140/140_01"
 SCARED, JOY = "079/79_73", "079/79_69"
 LAUGHS = [("079/79_70", 1.0, 5.6), ("014/14_18", 1.8, 4.4), ("013/13_14", 9.8, 13.6)]
 LOW = 107.0          # hip height of a standing figure (world units)
@@ -49,9 +48,15 @@ LOW = 107.0          # hip height of a standing figure (world units)
 # ---------------------------------------------------------------- the mountain (world units, y down)
 BOT = 1400.0         # crevasse bottom
 CRV0, CRV1 = 0.0, 300.0
-SLOPE0, CLIFF = 700.0, 2300.0
-BASE_Y, TOP_Y = -700.0, -1500.0
-PEAK = (2480.0, -1580.0)
+# the ridge, left to right: gentle ramps (they walk) and steep rock steps (only he can leap them)
+RIDGE = [(CRV1, 0), (780, 0), (880, -40), (905, -180), (930, -330), (1100, -350), (1300, -400), (1560, -500),
+         (1590, -640), (1640, -800), (1800, -830), (1960, -880), (2160, -930), (2172, -1100), (2195, -1300),
+         (2380, -1340), (2600, -1440), (2625, -1620), (2680, -1820), (2860, -1860), (2885, -2020), (2930, -2160),
+         (3050, -2210), (3150, -2300), (3260, -2230), (3420, -2120), (3700, -1800), (4100, -1300), (4700, -600), (5400, 0)]
+_RX = np.array([p[0] for p in RIDGE])
+_RY = np.array([p[1] for p in RIDGE])
+PEAK = (3150.0, -2300.0)
+LEDGES = [(225, 300, 950), (0, 78, 500)]      # rock shelves on the crevasse walls (x0, x1, y)
 
 
 def ground(x):
@@ -59,15 +64,7 @@ def ground(x):
         return 0.0
     if x < CRV1:
         return BOT
-    if x < SLOPE0:
-        return 0.0
-    if x < CLIFF:
-        return BASE_Y * (x - SLOPE0) / (CLIFF - SLOPE0)
-    if x < PEAK[0]:
-        return TOP_Y + (PEAK[1] - TOP_Y) * (x - CLIFF) / (PEAK[0] - CLIFF)
-    if x < 2700:
-        return PEAK[1] + (TOP_Y - PEAK[1]) * (x - PEAK[0]) / 220
-    return TOP_Y
+    return float(np.interp(x, _RX, _RY))
 
 
 # ---------------------------------------------------------------- the story (story seconds)
@@ -78,19 +75,63 @@ S_LAND = 3.55
 S_LAUGH0, S_LAUGH1 = 3.95, 5.3
 S_FB = 5.3
 S_UP0, S_UP1 = 5.4, 7.0
-S_LAD0, S_CUT1, S_TOP, S_OUT = 7.5, 9.3, 10.4, 10.9
-S_STORM0, S_SLOPE0, S_CUTS, S_PASS, S_LAD1 = 11.0, 12.6, 14.3, 16.0, 16.8
-S_CUT2, S_TOP2, S_OUT2, S_PEAK = 18.3, 19.4, 19.9, 20.6
-S_SUN = 20.4
-S_PULL = 21.3
-S_LINE1, S_LINE2 = 22.4, 23.3
-S_END = 25.6
-RATE = 70.0          # ladder climbing speed, world units / s
-CREV_LAD_X, CLIFF_LAD_X = CRV1 - 38, CLIFF - 38
+S_POWER = 7.05       # the gold flares up
+S_STORM0, S_SLOPE0 = 11.0, 12.4
 GETUP_F = 1
+JUMP, J_C0, J_C1, J_A1, J_L1 = "049/49_04", 1.12, 1.33, 1.78, 2.05   # running leap: drive .. takeoff .. air (split) .. landed
+TC, TL = 0.2, 0.22   # crouch and landing durations (s)
+
+# the climb: runs and leaps. ("run", t0, t1, x0, x1) | ("leap", t0, (x0, y0), (x1, y1), apex height, air time)
+PLAN = [("walk", S_UP1, 7.5, 215, 215),
+        ("leap", 7.5, (215, BOT), (262, 950), 140, 0.55),
+        ("leap", None, (262, 950), (40, 500), 140, 0.55),
+        ("leap", None, (40, 500), (430, 0), 170, 0.62),
+        ("run", None, 11.0, 430, 760),
+        ("run", S_SLOPE0, 12.75, 680, 860),
+        ("leap", 12.75, (860, None), (1080, None), 150, 0.5),
+        ("run", None, 14.3, 1080, 1520),
+        ("leap", 14.3, (1520, None), (1720, None), 160, 0.5),
+        ("run", None, 15.55, 1720, 1890),
+        ("leap", 15.55, (1890, None), (2330, None), 300, 0.95),     # over their heads
+        ("run", None, 17.25, 2330, 2560),
+        ("leap", 17.25, (2560, None), (2800, None), 200, 0.58),
+        ("leap", None, (2800, None), (3010, None), 170, 0.55),
+        ("leap", None, (3010, None), (PEAK[0] - 8, None), 150, 0.6)]
+
+
+def _build_plan():
+    segs, t = [], None
+    for sg in PLAN:
+        if sg[0] in ("run", "walk"):
+            k, t0, t1, x0, x1 = sg
+            t0 = t if t0 is None else t0
+            segs.append((k, t0, t1, x0, x1))
+            t = t1
+        else:
+            _, t0, (x0, y0), (x1, y1), h, ta = sg
+            t0 = t if t0 is None else t0
+            y0 = ground(x0) if y0 is None else y0
+            y1 = ground(x1) if y1 is None else y1
+            segs.append(("leap", t0, t0 + TC + ta + TL, (x0, y0), (x1, y1), h, ta))
+            t = t0 + TC + ta + TL
+    return segs
+
+
+SEGS = _build_plan()
+LANDS = [(sg[1] + TC + sg[6], sg[4]) for sg in SEGS if sg[0] == "leap"]     # (time, (x, y))
+TAKEOFFS = [(sg[1] + TC, sg[3]) for sg in SEGS if sg[0] == "leap"]
+S_OVER = [sg for sg in SEGS if sg[0] == "leap" and sg[5] == 300][0]
+S_OVER0, S_OVER1 = S_OVER[1] + TC, S_OVER[1] + TC + S_OVER[6]
+S_TOPLAND = LANDS[-1][0]
+S_PEAK = S_TOPLAND + TL
+S_SUN = S_TOPLAND - 0.05
+S_PULL = S_PEAK + 1.0
+S_LINE1, S_LINE2 = S_PULL + 1.0, S_PULL + 1.9
+S_END = S_PULL + 4.2
 
 COLS = [(232, 132, 40), (60, 150, 225), (150, 90, 210)]   # the cutter (nearest) is orange
 FX0 = [430.0, 610.0, 790.0]
+FSTUCK = [1990.0, 2060.0, 2130.0]
 
 
 def storm(s):
@@ -98,12 +139,18 @@ def storm(s):
 
 
 def sun(s):
-    return smooth(prog(s, S_SUN, S_SUN + 1.4))
+    return smooth(prog(s, S_SUN, S_SUN + 1.2))
+
+
+def arc(sg, u):
+    _, t0, t1, (x0, y0), (x1, y1), h, ta = sg
+    hh = h + abs(y1 - y0) / 2
+    return lerp(x0, x1, u), lerp(y0, y1, u) - 4 * hh * u * (1 - u)
 
 
 # ---------------------------------------------------------------- hero state: (mode, x, y, extra)
 def hero_state(s):
-    """y = floor for walk/run/lie/getup/joy; y = hip for hang/fall/ladder"""
+    """y = floor for walk/run/lie/getup/joy/leap; y = hip for hang/fall"""
     if s < S_COLL:
         return "walk", 120 + 110 * s, 0.0, 110 * s
     if s < S_CATCH:
@@ -120,50 +167,43 @@ def hero_state(s):
         return "lie", 170, BOT, 0.0
     if s < S_UP1:
         return "getup", lerp(170, 215, smooth(prog(s, S_UP0, S_UP1))), BOT, (s - S_UP0) / (S_UP1 - S_UP0)
-    if s < S_LAD0:
-        x = lerp(215, CREV_LAD_X, (s - S_UP1) / (S_LAD0 - S_UP1))
-        return "walk", x, BOT, x
-    if s < S_CUT1:
-        return "ladder", CREV_LAD_X, BOT - LOW - RATE * (s - S_LAD0), s
-    if s < S_TOP:
-        return "ladder", CREV_LAD_X, lerp(95, -LOW + 20, (s - S_CUT1) / (S_TOP - S_CUT1)), s
-    if s < S_OUT:
-        return "out", lerp(CREV_LAD_X, CRV1 + 50, smooth(prog(s, S_TOP, S_OUT))), 0.0, prog(s, S_TOP, S_OUT)
+    for sg in SEGS:
+        if sg[0] in ("run", "walk") and sg[1] <= s < sg[2]:
+            x = lerp(sg[3], sg[4], (s - sg[1]) / (sg[2] - sg[1]))
+            return sg[0], x, ground(x) if x >= CRV1 or sg[3] >= CRV1 else BOT, x
+        if sg[0] == "leap" and sg[1] <= s < sg[2]:
+            return "leap", 0, 0, (sg, s - sg[1])
     if s < S_SLOPE0:
-        x = CRV1 + 50 + 160 * (s - S_OUT)
-        return "walk", x, 0.0, x
-    if s < S_CUTS:
-        x = lerp(800, 1350, (s - S_SLOPE0) / (S_CUTS - S_SLOPE0))
-        return "run", x, ground(x), x
-    if s < S_PASS:
-        x = lerp(1650, 2110, (s - S_CUTS) / (S_PASS - S_CUTS))
-        return "run", x, ground(x), x
-    if s < S_LAD1:
-        x = lerp(2110, CLIFF_LAD_X, smooth(prog(s, S_PASS, S_LAD1)))
-        return "walk", x, ground(x), x * 1.6
-    if s < S_CUT2:
-        return "ladder", CLIFF_LAD_X, BASE_Y - LOW - RATE * (s - S_LAD1), s
-    if s < S_TOP2:
-        return "ladder", CLIFF_LAD_X, lerp(TOP_Y + 95, TOP_Y - LOW + 20, (s - S_CUT2) / (S_TOP2 - S_CUT2)), s
-    if s < S_OUT2:
-        x = lerp(CLIFF_LAD_X, CLIFF + 50, smooth(prog(s, S_TOP2, S_OUT2)))
-        return "out", x, ground(CLIFF + 50), prog(s, S_TOP2, S_OUT2)
-    if s < S_PEAK:
-        x = lerp(CLIFF + 50, PEAK[0] - 12, (s - S_OUT2) / (S_PEAK - S_OUT2))
-        return "walk", x, ground(x), x
-    return "joy", PEAK[0] - 12, ground(PEAK[0] - 12), s - S_PEAK
+        return "gone", -9999, 0, 0
+    return "joy", PEAK[0] - 8, ground(PEAK[0] - 8), s - S_PEAK
 
 
 def hero_feet(s):
-    m, x, y, _ = hero_state(s)
-    if m in ("hang", "fall", "ladder", "drop"):
+    m, x, y, e = hero_state(s)
+    if m == "leap":
+        sg, u = e
+        ta = sg[6]
+        if u < TC:
+            return sg[3]
+        if u < TC + ta:
+            return arc(sg, (u - TC) / ta)
+        return sg[4]
+    if m in ("hang", "fall", "drop"):
         return x, y + LOW * 0.6
     return x, y
 
 
+def hero_center(s):
+    m = hero_state(s)[0]
+    if m == "gone":
+        return None
+    fx, fy = hero_feet(s)
+    return fx, fy - (0 if m in ("hang", "fall", "drop") else LOW)
+
+
 # the gold trail: where his feet were since the bottom of the crevasse
 _TS = np.arange(S_LAND, S_END + 0.02, 0.02)
-_TRAIL = np.array([hero_feet(s) for s in _TS])
+_TRAIL = [hero_feet(s) if hero_state(s)[0] != "gone" else None for s in _TS]
 
 
 def friend_state(i, s):
@@ -179,10 +219,10 @@ def friend_state(i, s):
     if s < S_STORM0:
         return "gone", -9999, 0.0, 1, 0.0
     if s < S_SLOPE0:
-        x = [1930, 2010, 2090][i] + 60 * (s - S_STORM0)
+        x = [1800, 1870, 1940][i] + 40 * (s - S_STORM0)
         return "slowwalk", x, ground(x), 1, 0.0
-    x = [2050, 2125, 2200][i]
-    f = 1 if s > S_PASS - 0.3 else -1
+    x = FSTUCK[i]
+    f = 1 if s > (S_OVER0 + S_OVER1) / 2 else -1
     return "scared", x, ground(x), f, 1.0
 
 
@@ -200,20 +240,6 @@ def blendp(a, b, k):
     return {j: (lerp(a[j][0], b[j][0], k), lerp(a[j][1], b[j][1], k)) for j in a}
 
 
-def ladder_pose(ph, hx, hy, sc, f=1):
-    """loop LAD_A..LAD_B with a crossfaded seam (overlap O)"""
-    T = LAD_B - LAD_A
-    O = 0.18 * T
-    tau = (ph % 1.0) * (T - O)
-
-    def at(tt):
-        return norm_hip(clip(LADDER).pts(LAD_A + tt, floor=0, scale=sc, x_lock=hx, facing=f), hx, hy)
-    p = at(tau)
-    if tau < O:
-        p = blendp(at(T - O + tau), p, smooth(tau / O))
-    return p
-
-
 def walk_pose(dist, x, floor, sc, f=1, stride=WALK_STRIDE):
     return clip(WALK).pts(WALK_A + ((dist / stride) % 1.0) * WALK_P, floor=floor, scale=sc, x_lock=x, facing=f)
 
@@ -226,41 +252,60 @@ def stand_pose(x, floor, sc, f=1):
     return place(dict(PW.STAND), (x, floor - 113 * sc), f, sc)
 
 
+def leap_pose(sg, u, c, sc):
+    """real jump (16_05): crouch -> a long airborne arc (the capture's air phase stretched) -> landing"""
+    _, t0, t1, (x0, y0), (x1, y1), h, ta = sg
+    f = 1 if x1 >= x0 else -1
+    J = clip(JUMP)
+    if u < TC:
+        sx, sy = to_screen(x0, y0, c)
+        return J.pts(lerp(J_C0, J_C1, u / TC), floor=sy, scale=sc, x_lock=sx, facing=f)
+    if u < TC + ta:
+        k = (u - TC) / ta
+        wx, wy = arc(sg, k)
+        sx, sy = to_screen(wx, wy, c)
+        return J.pts(lerp(J_C1, J_A1, k), floor=sy, scale=sc, x_lock=sx, facing=f)
+    sx, sy = to_screen(x1, y1, c)
+    return J.pts(lerp(J_A1, J_L1, (u - TC - ta) / TL), floor=sy, scale=sc, x_lock=sx, facing=f)
+
+
 def hero_pose(s, c):
     m, x, y, e = hero_state(s)
     z = c[2]
     sc = S * z
+    if m == "leap":
+        p = leap_pose(e[0], e[1], c, sc)
+        prv = [sg for sg in SEGS if abs(sg[2] - e[0][1]) < 1e-6]
+        if prv and prv[0][0] == "run" and e[1] < 0.1:              # blend out of the run
+            sx, sy = to_screen(*e[0][3], c)
+            p = blendp(run_pose(e[0][3][0] * z, sx, sy, sc), p, smooth(e[1] / 0.1))
+        nxt = [sg for sg in SEGS if sg[1] >= e[0][2] - 1e-6][:1]     # blend into the next run
+        if nxt and nxt[0][0] == "run" and e[1] > e[0][2] - e[0][1] - 0.1:
+            k = smooth((e[1] - (e[0][2] - e[0][1] - 0.1)) / 0.1)
+            sx, sy = to_screen(*e[0][4], c)
+            p = blendp(p, run_pose(e[0][4][0] * z, sx, sy, sc), k)
+        return p
     sx, sy = to_screen(x, y, c)
     if m == "walk":
         return walk_pose(e * z, sx, sy, sc)
     if m == "run":
-        return run_pose(e * z, sx, sy, sc)
+        p = run_pose(e * z, sx, sy, sc)
+        prev = [sg for sg in SEGS if sg[0] == "leap" and abs(sg[2] - s) < 0.12 and sg[2] <= s]
+        return p
     if m == "drop":
-        a = walk_pose(110 * S_COLL * z, sx, sy, sc)
+        a = norm_hip(walk_pose(110 * S_COLL * z, sx, sy, sc), sx, sy)
         b = norm_hip(clip(HANG).pts(4.4, floor=0, scale=sc, x_lock=sx), sx, sy)
-        a = norm_hip(a, sx, sy)
         return blendp(a, b, smooth(clamp(e * 1.6)))
     if m == "hang":
-        p = clip(HANG).pts(4.2 + 0.25 * math.sin(s * 2.1), floor=0, scale=sc, x_lock=sx)
-        return norm_hip(p, sx, sy)
+        return norm_hip(clip(HANG).pts(4.2 + 0.25 * math.sin(s * 2.1), floor=0, scale=sc, x_lock=sx), sx, sy)
     if m == "fall":
-        p = clip(FALLC).pts(lerp(0.85, 1.4, e), floor=0, scale=sc, x_lock=sx)
-        return norm_hip(p, sx, sy)
+        return norm_hip(clip(FALLC).pts(lerp(0.85, 1.4, e), floor=0, scale=sc, x_lock=sx), sx, sy)
     if m == "lie":
         return clip(GETUP).pts(1.7, floor=sy, scale=sc, x_lock=sx, facing=GETUP_F)
     if m == "getup":
         return clip(GETUP).pts(lerp(1.7, 4.6, e), floor=sy, scale=sc, x_lock=sx, facing=GETUP_F)
-    if m == "ladder":
-        p = ladder_pose((s - S_LAD0) * 0.75 if s < S_LAD1 - 1 else (s - S_LAD1) * 0.75, sx, sy, sc)
-        return p
-    if m == "out":
-        top = to_screen(x, y, c)[1]
-        a = ladder_pose(0.95, sx, top - (LOW - 20) * z, sc)
-        b = walk_pose(0, sx, top, sc)
-        return blendp(a, b, smooth(e))
     if m == "joy":
-        p = clip(JOY).pts(0.9 + (e % 1.6) if e < 1.6 else 0.9 + 1.6 * 0.5 + 0.8 * math.sin(e * 3.9) * 0.5 + 0.4, floor=sy, scale=sc, x_lock=sx)
-        return p
+        return clip(JOY).pts(0.9 + (e % 1.6), floor=sy, scale=sc, x_lock=sx)
     return stand_pose(sx, sy, sc)
 
 
@@ -272,10 +317,9 @@ def friend_pose(i, s, c):
     if m == "walk":
         return walk_pose((x - FX0[i]) * z, sx, sy, sc, f), sc, f
     if m == "slowwalk":
-        return walk_pose((x - 1900) * z * 1.6, sx, sy, sc, f), sc, f
+        return walk_pose((x - 1800) * z * 1.6, sx, sy, sc, f), sc, f
     if m == "stand":
-        p = stand_pose(sx, sy, sc, f)
-        return p, sc, f
+        return stand_pose(sx, sy, sc, f), sc, f
     if m == "laugh":
         nm, a, b = LAUGHS[i]
         ct = a + ((s - S_LAUGH0) + i * 0.37) % (b - a)
@@ -303,6 +347,14 @@ def _ease_cam(s, keys):
     return ks[-1][1]
 
 
+def _follow(s, t_from, lead=150.0, dy=-60.0):
+    pts = [hero_center(max(t_from, s - k * 0.045)) for k in range(9)]
+    pts = [p for p in pts if p]
+    x = sum(p[0] for p in pts) / len(pts)
+    y = sum(p[1] for p in pts) / len(pts)
+    return x + lead, y + dy
+
+
 def cam(s):
     m, x, y, e = hero_state(s)
     if s < S_SNAP:
@@ -316,35 +368,31 @@ def cam(s):
         a = (200, BOT - 110, 1.6)
         b = (360, 520, 0.68)
         return tuple(lerp(p, q, k) for p, q in zip(a, b))
-    if s < S_LAD0:
-        return _ease_cam(s, [(S_FB, (200, BOT - 120, 1.7)), (S_UP1, (225, BOT - 140, 1.55)), (S_LAD0, (240, BOT - 200, 1.45))])
-    if s < S_CUT1:
-        return (240, y - 70 - 40 * (s - S_LAD0), 1.45)
+    if s < 7.5:
+        return _ease_cam(s, [(S_FB, (200, BOT - 120, 1.7)), (S_UP1, (225, BOT - 140, 1.55)), (7.5, (170, BOT - 220, 1.1))])
     if s < S_STORM0:
-        return (lerp(250, 330, smooth(prog(s, S_TOP - 0.3, S_STORM0))), lerp(y, -LOW, smooth(prog(s, S_TOP - 0.2, S_OUT))) - 40, 1.35)
+        fx, fy = _follow(s, 7.5, lead=0, dy=-40)
+        k = smooth(prog(s, 9.9, 10.6))
+        return (lerp(150, fx + 150, k), fy, lerp(0.95, 1.1, k))
     if s < S_SLOPE0:
-        return (2040 + 40 * (s - S_STORM0), ground(2040) - 150, 1.3)
-    if s < S_PASS - 0.6:
-        return (x + 150, ground(x + 150) - 170, 1.2)
-    if s < S_LAD1:
-        k = smooth(prog(s, S_PASS - 0.6, S_LAD1))
-        return (lerp(x + 150, 2160, k), lerp(ground(x + 150) - 170, BASE_Y - 160, k), lerp(1.2, 1.15, k))
-    if s < S_CUT2:
-        k = smooth(prog(s, S_LAD1, S_LAD1 + 0.6))
-        return (2180, lerp(BASE_Y - 160, y + 120, k), lerp(1.15, 1.0, k))
-    if s < S_PEAK:
-        return (lerp(2240, 2420, smooth(prog(s, S_TOP2, S_PEAK))), lerp(y, TOP_Y - LOW, smooth(prog(s, S_TOP2 - 0.2, S_OUT2))) - 60, 1.3)
+        return (1880 + 40 * (s - S_STORM0), ground(1880) - 150, 1.3)
+    if s < S_TOPLAND + 0.3:
+        fx, fy = _follow(s, S_SLOPE0)
+        z = 1.05 - 0.2 * smooth(prog(s, S_OVER0 - 0.4, S_OVER0)) * (1 - smooth(prog(s, S_OVER1, S_OVER1 + 0.5)))
+        return (fx, fy, z)
     if s < S_PULL:
-        return _ease_cam(s, [(S_PEAK, (2420, TOP_Y - 160, 1.3)), (S_PULL, (2460, TOP_Y - 170, 1.5))])
+        fx, fy = _follow(s, S_SLOPE0)
+        k = smooth(prog(s, S_TOPLAND, S_PULL))
+        return (lerp(fx, PEAK[0] - 20, k), lerp(fy, PEAK[1] - 170, k), lerp(1.05, 1.5, k))
     k = smooth(prog(s, S_PULL, S_PULL + 1.6))
     k2 = k ** 0.7
-    a = (2460, TOP_Y - 170, 1.5)
-    b = (1330, -380, 0.31)
+    a = (PEAK[0] - 20, PEAK[1] - 170, 1.5)
+    b = (1650, -560, 0.255)
     z = math.exp(lerp(math.log(a[2]), math.log(b[2]), k))
     return (lerp(a[0], b[0], k2), lerp(a[1], b[1], k2), z)
 
 
-CUTS = [S_SNAP, S_FB, S_CUT1, S_STORM0, S_SLOPE0, S_CUTS, S_CUT2]
+CUTS = [S_SNAP, S_FB, S_STORM0, S_SLOPE0]
 
 
 # ---------------------------------------------------------------- world drawing
@@ -354,30 +402,54 @@ _B = {}
 def facets():
     if "f" not in _B:
         rng = np.random.default_rng(7)
-        G = 230
-        xs = np.arange(-1200, 4600, G)
-        ys = np.arange(-1900, 3200, G)
+        G = 240
+        xs = np.arange(-1400, 5800, G)
+        ys = np.arange(-2700, 3400, G)
         pts = {}
         for i, x in enumerate(xs):
             for j, y in enumerate(ys):
-                pts[i, j] = (x + rng.uniform(-80, 80), y + rng.uniform(-80, 80))
+                pts[i, j] = (x + rng.uniform(-85, 85), y + rng.uniform(-85, 85))
         tris = []
         for i in range(len(xs) - 1):
             for j in range(len(ys) - 1):
                 a, b, c_, d = pts[i, j], pts[i + 1, j], pts[i + 1, j + 1], pts[i, j + 1]
                 for tri in ((a, b, c_), (a, c_, d)):
-                    # light from upper left: face shade from a random normal
-                    sh = rng.uniform(-1, 1)
-                    tris.append((tri, sh))
+                    cy_ = sum(p[1] for p in tri) / 3
+                    # snow cap: whiter the higher, ragged edge
+                    snow = clamp((-cy_ - 1250 + rng.uniform(-260, 260)) / 500)
+                    if rng.uniform() < 0.12 and cy_ < 200:
+                        snow = max(snow, rng.uniform(0.5, 0.9))
+                    tris.append((tri, rng.uniform(-1, 1), snow))
         _B["f"] = tris
     return _B["f"]
 
 
-RIGHT_MASS = [(CRV1, 0), (SLOPE0, 0), (CLIFF, BASE_Y), (CLIFF, TOP_Y), PEAK, (2700, TOP_Y), (3300, -1000), (3900, -380),
-              (4600, 0), (4600, 4000), (CRV1, 4000)]
+def _jag():
+    out = [RIDGE[0]]
+    rng = np.random.default_rng(12)
+    for (ax, ay), (bx, by) in zip(RIDGE, RIDGE[1:]):
+        if abs(by - ay) > 1.2 * abs(bx - ax):      # steep rock step: a ragged edge
+            for u in (0.25, 0.5, 0.75):
+                out.append((lerp(ax, bx, u) + rng.uniform(-18, 18), lerp(ay, by, u)))
+        out.append((bx, by))
+    return out
+
+
+RIGHT_MASS = _jag() + [(5400, 4000), (CRV1, 4000)]
 LEFT_MASS = [(-3000, 60), (-1400, 0), (CRV0, 0), (CRV0, 4000), (-3000, 4000)]
-SNOW_LINES = [[(-3000, 60), (-1400, 0), (CRV0, 0)], [(CRV1, 0), (SLOPE0, 0), (CLIFF, BASE_Y)],
-              [(CLIFF, TOP_Y), PEAK, (2700, TOP_Y), (3300, -1000), (3900, -380), (4600, 0)], [(CRV0, BOT), (CRV1, BOT)]]
+SNOW_LINES = [[(-3000, 60), (-1400, 0), (CRV0, 0)], [(CRV0, BOT), (CRV1, BOT)]]
+_cur = [RIDGE[0]]
+for (ax, ay), (bx, by) in zip(RIDGE, RIDGE[1:]):
+    if abs(by - ay) <= 1.0 * abs(bx - ax):
+        _cur.append((bx, by))
+    else:
+        if len(_cur) > 1:
+            SNOW_LINES.append(_cur)
+        _cur = [(bx, by)]
+if len(_cur) > 1:
+    SNOW_LINES.append(_cur)
+for x0_, x1_, y_ in LEDGES:
+    SNOW_LINES.append([(x0_, y_), (x1_, y_)])
 
 
 def sky(st, s, c):
@@ -447,11 +519,12 @@ def world(st, s, c):
     tex = Image.new("RGBA", st.size, (0, 0, 0, 0))
     td = ImageDraw.Draw(tex)
     base = np.array([58, 66, 86], float) * (1 + 0.5 * sk) * (1 - 0.25 * storm(s))
-    for tri, sh in facets():
+    snowc = np.array([178, 190, 214], float) * (1 + 0.08 * sk) * (1 - 0.3 * storm(s))
+    for tri, sh, sn in facets():
         ps = [to_screen(x, y, c) for x, y in tri]
         if max(p[0] for p in ps) < -50 or min(p[0] for p in ps) > W + 50 or max(p[1] for p in ps) < -50 or min(p[1] for p in ps) > H + 50:
             continue
-        col = np.clip(base * (1 + 0.22 * sh), 0, 255).astype(int)
+        col = np.clip((base * (1 - sn) + snowc * sn) * (1 + (0.22 - 0.1 * sn) * sh), 0, 255).astype(int)
         if sk > 0:
             col = np.clip(col + np.array([40, 18, 0]) * sk * (0.5 + 0.5 * sh), 0, 255).astype(int)
         td.polygon([(p[0] * K, p[1] * K) for p in ps], tuple(col) + (255,))
@@ -461,26 +534,17 @@ def world(st, s, c):
         a = to_screen(xx, 0, c)
         b = to_screen(xx, BOT, c)
         line(d, [a, b], (150, 200, 240, 200), 7 * z)
-    # cliff face ice
-    a, b = to_screen(CLIFF, BASE_Y, c), to_screen(CLIFF, TOP_Y, c)
-    line(d, [a, b], (150, 200, 240, 220), 9 * z)
-    # snow on every surface
+    # rock shelves on the crevasse walls
+    for x0_, x1_, y_ in LEDGES:
+        wall = x1_ if x1_ >= CRV1 - 1 else x0_
+        tip = x0_ if wall == x1_ else x1_
+        poly(d, [to_screen(x0_, y_, c), to_screen(x1_, y_, c), to_screen(wall, y_ + 110, c)], (70, 78, 98, 255))
+        line(d, [to_screen(tip, y_ + 4, c), to_screen(wall, y_ + 110, c)], (40, 46, 60, 255), 4 * z)
+    # snow on every gentle surface
     for pl in SNOW_LINES:
         sp = [to_screen(x, y, c) for x, y in pl]
         line(d, [(x, y + 9 * z) for x, y in sp], (190, 205, 230, 255), 26 * z)
         line(d, sp, (240, 246, 255, 255), 12 * z)
-    # ladders
-    for lx, ya, yb in ((CRV1 - 6, BOT, -10), (CLIFF - 6, BASE_Y, TOP_Y - 10)):
-        p0, p1 = to_screen(lx, ya, c), to_screen(lx, yb, c)
-        if p1[1] > H or p0[1] < 0 or p0[0] < -60 or p0[0] > W + 60:
-            continue
-        for dx in (-14, 14):
-            line(d, [(p0[0] + dx * z, p0[1]), (p1[0] + dx * z, p1[1])], (150, 150, 160, 255), 5 * z)
-        nr = int((ya - yb) / 34)
-        for r in range(nr):
-            yy = lerp(p0[1], p1[1], r / nr)
-            if -10 < yy < H + 10:
-                line(d, [(p0[0] - 14 * z, yy), (p0[0] + 14 * z, yy)], (170, 170, 180, 255), 4 * z)
     # the snow bridge (breaks at S_COLL)
     if s < S_COLL + 1.2:
         n = 6
@@ -510,7 +574,7 @@ def gold_trail(st, s, c, full=False):
     n = int(np.searchsorted(_TS, s))
     if n < 2:
         return
-    pts = [to_screen(x, y - 6, c) for x, y in _TRAIL[:n:2]]
+    pts = [to_screen(q[0], q[1] - 6, c) for q in _TRAIL[:n:2] if q is not None]
     if len(pts) < 2:
         return
     g = Image.new("RGBA", st.size, (0, 0, 0, 0))
@@ -549,6 +613,64 @@ def kintsugi(st, p, sc, k, t):
     for pts in segs:
         sd.line([(x * K, y * K) for x, y in pts], (235, 150, 20, int(255 * k)), max(2, int(3.0 * sc * K)), joint="curve")
         sd.line([(x * K, y * K) for x, y in pts], (255, 236, 150, int(255 * k)), max(1, int(1.2 * sc * K)), joint="curve")
+
+
+BONES2 = (("head", "neck"), ("neck", "hip"), ("neck", "el"), ("el", "hl"), ("neck", "er"), ("er", "hr"), ("hip", "kl"),
+          ("kl", "fl"), ("hip", "kr"), ("kr", "fr"))
+
+
+def gold_aura(st, p, z, t, amt):
+    """a pulsing gold glow around the body + rising sparks (drawn on a crop: cheap)"""
+    if amt <= 0.01:
+        return
+    pad = 150 * z
+    xs = [q[0] for q in p.values()]
+    ys = [q[1] for q in p.values()]
+    x0, y0 = int(max(0, (min(xs) - pad) * K)), int(max(0, (min(ys) - pad * 1.6) * K))
+    x1, y1 = int(min(st.size[0], (max(xs) + pad) * K)), int(min(st.size[1], (max(ys) + pad) * K))
+    if x1 - x0 < 8 or y1 - y0 < 8:
+        return
+    pulse = 0.75 + 0.25 * math.sin(t * 7)
+    m = Image.new("L", (x1 - x0, y1 - y0), 0)
+    md = ImageDraw.Draw(m)
+    wd = int((34 + 12 * pulse) * z * K)
+    for a, b in BONES2:
+        md.line([(p[a][0] * K - x0, p[a][1] * K - y0), (p[b][0] * K - x0, p[b][1] * K - y0)], fill=255, width=wd)
+    hx, hy = p["head"]
+    r = (40 + 8 * pulse) * z * K
+    md.ellipse((hx * K - x0 - r, hy * K - y0 - r, hx * K - x0 + r, hy * K - y0 + r), fill=255)
+    crop = Image.new("RGBA", m.size, (0, 0, 0, 0))
+    for blur, alpha, col in ((30, 170, (255, 160, 40)), (10, 200, (255, 210, 90))):
+        mm = m.filter(ImageFilter.GaussianBlur(blur * K * z))
+        c_ = Image.new("RGBA", m.size, col + (0,))
+        c_.putalpha(mm.point(lambda v, al=alpha: int(v * al / 255 * min(1.0, amt) * (0.75 + 0.25 * pulse))))
+        crop.alpha_composite(c_)
+    st.alpha_composite(crop, (x0, y0))
+    d = ImageDraw.Draw(st)
+    rng = np.random.default_rng(5)
+    fy = max(p["fl"][1], p["fr"][1])
+    for k in range(26):
+        ph = (t * 0.8 + rng.uniform()) % 1.0
+        ex = p["hip"][0] + rng.uniform(-90, 90) * z + 12 * z * math.sin(t * 3 + k)
+        ey = fy - ph * 380 * z
+        rr = rng.uniform(2, 4.5) * z
+        cc = (255, 240, 200) if k % 3 == 0 else (255, 190, 60)
+        d.rectangle(((ex - rr) * K, (ey - rr) * K, (ex + rr) * K, (ey + rr) * K), fill=cc + (int(230 * (1 - ph) * min(1.0, amt)),))
+
+
+def shock(d, c, x, y, u, big=1.0):
+    """a gold ring on the ground + a snow/dust burst where he lands"""
+    z = c[2]
+    sx, sy = to_screen(x, y, c)
+    r = (60 + 260 * u) * big * z
+    a = int(255 * (1 - u) ** 1.5)
+    d.ellipse(((sx - r) * K, (sy - r * 0.22) * K, (sx + r) * K, (sy + r * 0.22) * K), outline=(255, 200, 90, a), width=max(2, int(7 * z * K * (1 - u))))
+    rng = np.random.default_rng(int(abs(x)))
+    for j in range(22):
+        an = rng.uniform(math.pi, 2 * math.pi)
+        rr = rng.uniform(30, 170) * u * big * z
+        ell(d, sx + math.cos(an) * rr * 1.5, sy + math.sin(an) * rr * 0.6 + 50 * u * u * z, rng.uniform(4, 11) * z * (1 - 0.5 * u),
+            rng.uniform(4, 11) * z * (1 - 0.5 * u), (240, 244, 255, int(220 * (1 - u))))
 
 
 def scarf_band(d, p, sc, f=1):
@@ -593,7 +715,7 @@ def friend_expr(i, s):
         return "laugh"
     if s < S_SLOPE0:
         return "tired"
-    if s < S_PASS - 0.2:
+    if s < S_OVER0 - 0.4:
         return "nervous"
     return "shocked"
 
@@ -683,8 +805,11 @@ def rate(s):
     r = 1.0
     if S_SNAP - 0.25 <= s < S_SNAP + 0.5:
         r = lerp(1.0, 0.4, smooth(prog(s, S_SNAP - 0.25, S_SNAP))) if s < S_SNAP + 0.15 else lerp(0.4, 1.0, smooth(prog(s, S_SNAP + 0.15, S_SNAP + 0.5)))
-    if S_SUN - 0.2 <= s < S_SUN + 0.9:
-        r = min(r, 0.75)
+    mid = (S_OVER0 + S_OVER1) / 2
+    if S_OVER0 <= s < S_OVER1:            # slow motion over their heads
+        r = min(r, lerp(1.0, 0.45, 1 - abs(s - mid) / (mid - S_OVER0)))
+    if S_TOPLAND - 0.3 <= s < S_TOPLAND + 0.6:
+        r = min(r, 0.6)
     return r * SPEED
 
 
@@ -714,8 +839,8 @@ def video_of(s):
 def gap_m(s):
     if s < S_SNAP:
         return None
-    ks = [(S_SNAP, 0), (S_LAND, 300), (S_LAD0, 300), (S_TOP, 240), (S_CUTS, 160), (S_PASS - 0.2, 30), (S_PASS + 0.45, 0),
-          (S_LAD1 + 0.6, -25), (S_PEAK, -120)]
+    ks = [(S_SNAP, 0), (S_LAND, 300), (7.5, 300), (11.0, 225), (S_SLOPE0, 200), (S_OVER0, 45), ((S_OVER0 + S_OVER1) / 2, 0),
+          (S_OVER1 + 0.3, -30), (S_PEAK, -150)]
     ks = np.array(ks, float)
     return float(np.interp(s, ks[:, 0], ks[:, 1]))
 
@@ -729,11 +854,13 @@ def counter(im, s):
     if g > 0.5:
         lab, val = "BEHIND", f"{int(round(g))} m"
         col = (240, 80, 70) if s < S_UP0 else (246, 246, 250)
+    elif g > -0.5:
+        lab, val, col = "BEHIND", "0 m", (246, 246, 250)
     else:
         lab, val = "AHEAD", f"+{int(round(-g))} m"
         col = GOLD
     PW.spaced(dd, W / 2, 84, lab, font("Inter-SemiBold.otf", 28), (210, 214, 230, int(255 * a)), 8)
-    pop = 1 + 0.25 * max(0.0, 1 - abs(s - S_PASS - 0.45) / 0.25)
+    pop = 1 + 0.25 * max(0.0, 1 - abs(s - (S_OVER0 + S_OVER1) / 2) / 0.3)
     PW.spaced(dd, W / 2, 122, val, font(BOLD, int(112 * pop)), col + (int(255 * a),), 4)
 
 
@@ -754,7 +881,7 @@ def frame_story(t):
     c = cam(s)
     # shake on the hits
     sh = 0.0
-    for at, amp in ((S_CATCH, 14), (S_SNAP, 8), (S_LAND, 26)):
+    for at, amp in [(S_CATCH, 14), (S_SNAP, 8), (S_LAND, 26), (S_POWER, 14)] + [(tl, 10 if tl != S_TOPLAND else 22) for tl, _ in LANDS]:
         if at <= s < at + 0.4:
             sh = amp * (1 - (s - at) / 0.4)
     c = (c[0] + sh * math.sin(s * 90) / c[2], c[1] + sh * math.cos(s * 77) / c[2], c[2])
@@ -797,6 +924,16 @@ def frame_story(t):
         line(d, [hands, (hands[0] + 20 * c[2], hands[1] - 140 * c[2] * (1 - u))], (230, 196, 90, 255), 4 * c[2])
         rope(d, [e, (e[0] + 30 * c[2], e[1] + 120 * c[2] * (1 - u)), to_screen(friend_state(0, s)[1], -LOW * 0.95, c)], c[2])
     m = hero_state(s)[0]
+    for tl, (lx, ly) in LANDS:
+        if tl <= s < tl + 0.55:
+            shock(d, c, lx, ly, (s - tl) / 0.55, 1.4 if tl == S_TOPLAND else 1.0)
+    for tt_, (lx, ly) in TAKEOFFS:
+        if tt_ - 0.05 <= s < tt_ + 0.35:
+            shock(d, c, lx, ly, clamp((s - tt_ + 0.05) / 0.4), 0.6)
+    if S_POWER <= s < S_POWER + 0.6:      # the gold flares up
+        shock(d, c, hero_state(s)[1], BOT, (s - S_POWER) / 0.6, 1.6)
+    if m != "gone":
+        gold_aura(st, hp, c[2], s, smooth(prog(s, S_POWER - 0.1, S_POWER + 0.3)) * (1.0 + 0.6 * max(0.0, 1 - abs(s - S_POWER - 0.1) / 0.4)))
     figure(st, hp, hsc, light=(0.4, -0.9))
     dd = ImageDraw.Draw(st)
     f = 1
@@ -860,17 +997,17 @@ def frame_story(t):
             a_ = smooth(prog(s, t0, t0 + 0.2)) * (1 - smooth(prog(s, t1 - 0.2, t1)))
             text(im, W / 2, y, s_, size, col=col, a=a_)
     say(S_UP0 + 0.05, S_UP0 + 0.9, "BROKEN.", y=420, size=96)
-    say(S_UP0 + 0.95, S_LAD0 + 0.3, "...INTO GOLD.", y=420, size=96, col=GOLD)
+    say(S_UP0 + 0.95, 7.9, "...INTO GOLD.", y=420, size=96, col=GOLD)
     say(S_STORM0 + 0.15, S_SLOPE0, "THE STORM HIT.", y=420)
-    say(S_SLOPE0 + 2.0, S_PASS - 0.5, "HE DIDN'T STOP.", y=420, col=GOLD)
-    say(S_PASS - 0.3, S_LAD1 + 0.4, "THEY DID.", y=420)
+    say(S_SLOPE0 + 0.4, 14.2, "HE DIDN'T STOP.", y=420, col=GOLD)
+    say(14.5, S_OVER0 + 0.1, "THEY DID.", y=420)
     for j, (ln, col, t0) in enumerate((("THEY LEFT HIM", (246, 240, 226), S_LINE1), ("AT THE BOTTOM.", (246, 240, 226), S_LINE1),
                                        ("HE MET THEM", GOLD, S_LINE2), ("AT THE TOP.", GOLD, S_LINE2))):
         a_ = smooth(prog(s, t0, t0 + 0.35))
         if a_ > 0:
             text(im, W / 2, 200 + j * 90 + (36 if j >= 2 else 0), ln, 80, col=col, a=a_)
     # flash on the hits
-    for at, amt in ((S_CATCH, 60), (S_SNAP, 90), (S_LAND, 80), (S_SUN + 0.3, 120)):
+    for at, amt in ((S_CATCH, 60), (S_SNAP, 90), (S_LAND, 80), (S_POWER, 110), (S_TOPLAND, 130)):
         if at <= s < at + 0.2:
             im.alpha_composite(Image.new("RGBA", im.size, (255, 255, 255, int(amt * (1 - (s - at) / 0.2)))))
     # cuts: a quick white blink
@@ -933,8 +1070,8 @@ def audio():
 def main():
     os.makedirs(os.path.join(HERE, "cutrope"), exist_ok=True)
     if "--stills" in sys.argv:
-        ss = [0.2, 0.6, 1.0, 1.8, 2.6, 3.1, 3.6, 4.4, None, 5.8, 6.6, 8.2, 10.0, 10.7, 11.6, 13.2, 15.2, 16.3, 17.4, 18.8, 20.0,
-              20.8, 22.0, 24.5]
+        ss = [0.2, 0.6, 1.8, 2.6, 3.1, 4.4, None, 6.6, 7.15, 7.9, 8.8, 9.75, 10.6, 11.6, 13.1, 14.6, 15.2, S_OVER0 + 0.3,
+              (S_OVER0 + S_OVER1) / 2, 17.6, 18.5, S_TOPLAND + 0.05, S_PULL + 0.6, S_END - 0.3]
         ts = [float(a) for a in sys.argv[2:]] or [(FBV[0] + 1.2 if x is None else video_of(x)) for x in ss]
         cols = 8
         rows = math.ceil(len(ts) / cols)
