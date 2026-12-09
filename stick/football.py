@@ -181,8 +181,8 @@ PLANS = {
     "DIS": [
         ("clip", 0.0, A_FEINT, SIDE, 0.4, 1.0, D_START, math.pi, None, (1550.0, -60.0)),
         ("clip", A_FEINT + 0.05, A_FEINT + 0.75, TRIP, 0.62, 1.0, (1550.0, -60.0), math.pi - 0.9, None, None),   # sold
-        ("run", A_FEINT + 0.75, A_SHOT + 0.3, (1520.0, -140.0), (1900.0, -80.0)),
-        ("clip", A_SHOT + 0.3, C_GO, IDLE, 1.5, 3.5, (1900.0, -80.0), 0.3, None, None),
+        ("run", A_FEINT + 0.75, A_SHOT + 0.3, (1520.0, -140.0), (1800.0, 480.0)),
+        ("clip", A_SHOT + 0.3, C_GO, IDLE, 1.5, 3.5, (1800.0, 480.0), 0.3, None, None),
         ("run", C_GO, C_SHOVE, (700.0, 0.0), (1480.0, 120.0)),
         ("clip", C_SHOVE, C_SHOVE + 0.8, KOF, 0.7, 1.45, (1480.0, 120.0), 0.35, None, None),     # shoved down
         ("clip", C_SHOVE + 0.8, D_UP, KOF, 1.45, 1.45, (1480.0, 120.0), 0.35, None, None),
@@ -300,6 +300,15 @@ def raw_pose(who, sg, s):
     if pos1 is not None:
         pos = (lerp(pos[0], pos1[0], u), lerp(pos[1], pos1[1], u))
     p = P3(nm, lerp(c0, c1, u), pos, hd, S, rref)
+    if who == "EGO" and nm == IDLE and abs(t0 - E_GO) < 1e-6:      # a wide defending stance: the nutmeg goes through
+        lat = np.array([-math.sin(hd), 0.0, math.cos(hd)])
+        hip = p["hip"]
+        for j, w in (("kl", 34.0), ("fl", 58.0), ("kr", -34.0), ("fr", -58.0)):
+            cur = float(np.dot(p[j] - hip, lat))
+            p[j] = p[j] + lat * (w - cur)
+        for j in ("kl", "kr"):
+            p[j] = p[j] - np.array([0.0, 8.0, 0.0])
+        p = {j: v - np.array([0.0, 10.0, 0.0]) if j not in ("fl", "fr") else v for j, v in p.items()}
     if nm in (DIVE, KOF, GETUP, TRIP):
         p = floor_it(p, 6.0)
     return p
@@ -990,6 +999,15 @@ def follow(s, who, yaw=0.0, dist=900, pitch=0.12, f=1250, lead=140, cy=0.58):
     return PCam(tgt, yaw, pitch, dist, f, W, H, cy)
 
 
+def eye_cam(eye, tgt, f=1150, cy=0.58):
+    """a camera standing at eye, looking at tgt"""
+    v = np.asarray(tgt, float) - np.asarray(eye, float)
+    dist = float(np.linalg.norm(v))
+    pitch = math.asin(clamp((eye[1] - tgt[1]) / dist, -0.99, 0.99))
+    yaw = math.atan2(v[0], v[2])
+    return PCam(tuple(tgt), yaw, pitch, dist, f, W, H, cy)
+
+
 SHOTS = [(0.0, "a_open"), (A_FEINT - 0.2, "a_feint"), (A_SHOT - 0.5, "a_shot"), (A_GOAL + 0.25, "b_flip"),
          (C_GO, "c_drib"), (C_SHOVE + 0.25, "c_laugh"), (C_SHOT - 0.6, "c_shot"), (C_GOAL + 0.2, "d_up"),
          (D_GO + 0.3, "d_fight"), (E_GO, "e_drib"), (E_NUT + 0.45, "e_laugh"), (E_SHOT - 0.5, "e_shot"),
@@ -1031,10 +1049,11 @@ def camera(s):
     if kind == "a_open":       # from the side, low: the duel, the packed stand behind
         return follow(s, "EGO", yaw=0.22 - 0.04 * u, dist=900 - 50 * u, pitch=0.05, lead=230, cy=0.62)
     if kind == "a_feint":      # low, close: the feint
-        return follow(s, "EGO", yaw=0.5, dist=600, pitch=0.03, lead=110, f=1200, cy=0.62)
+        p = pose_of("EGO", s)
+        return eye_cam((1080, 150, -900), (p["hip"][0] + 60, 120, p["hip"][2]), 1250, 0.62)
     if kind == "a_shot":       # behind the shooter: the goal ahead, the stand behind it
-        tgt = (lerp(1950, GX, smooth(prog(s, A_SHOT, A_GOAL))), 140, lerp(140, 300, smooth(prog(s, A_SHOT, A_GOAL))))
-        return PCam(tgt, math.pi / 2 - 0.35, 0.05, 820 - 120 * u, 1200, W, H, 0.6)
+        k = smooth(prog(s, A_SHOT - 0.1, A_GOAL))
+        return eye_cam((1420, 165, -330), (lerp(1960, GX, k), lerp(110, 170, k), lerp(200, 300, k)), 1200, 0.6)
     if kind == "b_flip":       # low in front of the stand: the backflip against the crowd
         return PCam((2230, 230, 680), 0.15 + 0.08 * u, -0.02, 780, 1150, W, H, 0.56)
     if kind == "c_drib":
@@ -1063,9 +1082,8 @@ def camera(s):
     if kind == "g_run":
         return follow(s, "DIS", yaw=0.3, dist=760, pitch=0.04, lead=200, cy=0.62)
     if kind == "g_shot":        # slow motion, low behind him: the curl to the top corner
-        k = smooth(prog(s, G_SHOT, G_GOAL))
-        tgt = (lerp(1900, GX, k), lerp(120, 220, k), lerp(40, 380, k))
-        return PCam(tgt, math.pi / 2 - 0.28, 0.04, 700 + 120 * k, 1150, W, H, 0.6)
+        k = smooth(prog(s, G_SHOT - 0.05, G_GOAL))
+        return eye_cam((1430, 150, -300), (lerp(1950, GX, k), lerp(110, 220, k), lerp(60, 380, k)), 1150, 0.6)
     if kind == "g_net":         # the net bulges, the stand erupts behind it
         return PCam((GX, 190, 320), math.pi / 2 - 0.05, 0.03, 760 + 60 * u, 1100, W, H, 0.58)
     # the end: DISCIPLINE calm, EGO sad, the stand going mad
@@ -1170,7 +1188,7 @@ def frame_story(t):
             continue
         if kind == "p":
             w, p = data
-            if min(cam.depth(v) for v in p.values()) < 90:     # right at the lens: leave him out
+            if min(cam.depth(v) for v in p.values()) < 200:    # right at the lens: leave him out
                 continue
             sp, sc = draw_player(st, cam, w, p, s)
             if w in ("EGO", "DIS") or (D_SEP <= s < D_END):
