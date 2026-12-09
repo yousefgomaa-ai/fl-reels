@@ -11,7 +11,7 @@ arms punch into the lens), half from behind him:
   the fight on the landing (orbit camera): the last punch knocks DISTRACTION through the gold door.
 IT NEVER STOPS. / NEITHER DID HE.
 
-Motion (all CMU): stairs 83_27, punch 111_19, hurdle 127_25, high kick 113_13, roundhouse 86_08, push 81_06,
+Motion (all CMU): stairs 83_27, power punch 13_17, hurdle 127_25, high kick 113_13, roundhouse 86_08, push 81_06,
 trip 104_13 + dive 90_16, get up 140_01, boxing 13_17, knocked back 90_18, point 18_11, laugh 79_70, dance 93_03,
 scared 79_73.
 
@@ -39,7 +39,7 @@ from money import put, track, text  # noqa
 from orbit3d import pose3, blend3, PCam  # noqa
 
 FPS, SR = 30, 44100
-SPEED = 1.1
+SPEED = 1.24
 HERE = os.path.dirname(os.path.abspath(__file__))
 BOLD = "InterDisplay-Bold.otf"
 SEMI = "Inter-SemiBold.otf"
@@ -68,7 +68,7 @@ def h(x):
 # hero plan: ("climb", t0, t1, x0, x1) or ("move", t0, t1, clip, c0, c1)
 PLAN = [
     ("climb", 0.0, 0.7, 0, 60),
-    ("move", 0.7, 1.75, "111/111_19", 0.6, 1.65),            # punch the phone (hit at clip 1.25)
+    ("move", 0.7, 1.75, "013/13_17", 16.85, 17.9),           # a power punch through the phone (hit at clip 17.4)
     ("climb", 1.75, 2.45, 60, 120),
     ("move", 2.45, 3.4, "127/127_25", 0.35, 1.3),            # hurdle the couch
     ("climb", 3.4, 3.9, 170, 205),
@@ -76,7 +76,7 @@ PLAN = [
     ("climb", 5.0, 5.5, 205, 245),
     ("move", 5.5, 6.6, "086/86_08", 33.35, 34.45),           # roundhouse the pizza (33.9)
     ("climb", 6.6, 7.1, 245, 285),
-    ("move", 7.1, 8.15, "111/111_19", 0.6, 1.65),            # punch the slot machine
+    ("move", 7.1, 8.15, "013/13_17", 16.85, 17.9),           # a power punch through the slot machine
     ("climb", 8.15, 10.0, 285, 430),                         # walks past the PARTY door
     ("move", 10.0, 11.1, "081/81_06", 1.0, 2.1),             # push the alarm away
     ("climb", 11.1, 12.3, 430, 520),                         # FEAR + DOUBT rise...
@@ -87,7 +87,10 @@ PLAN = [
     ("fight", 19.4, 24.2, None, None, None),
     ("door", 24.2, 26.6, None, None, None),
 ]
-HIT_PHONE, HIT_COUCH, HIT_TV, HIT_PIZZA, HIT_SLOT, HIT_ALARM = 1.25, 2.95, 4.4, 6.05, 7.75, 10.6
+HIT_PHONE, HIT_COUCH, HIT_TV, HIT_PIZZA, HIT_SLOT, HIT_ALARM = 1.25, 2.95, 4.4, 6.05, 7.65, 10.6
+HITS = (HIT_PHONE, HIT_TV, HIT_PIZZA, HIT_SLOT, HIT_ALARM)
+LABELS = {"phone": "SOCIAL MEDIA", "couch": "LAZINESS", "tv": "BINGE WATCHING", "pizza": "JUNK FOOD", "slot": "GAMBLING",
+          "alarm": "OVERSLEEPING"}
 S_PARTY0, S_PARTY1 = 8.3, 10.0
 S_FEAR0, S_FALL, S_LAUGH0, S_LAUGH1 = 11.1, 12.3, 12.9, 14.4
 S_FB = 13.5                       # the flashback is inserted here
@@ -267,12 +270,12 @@ def dis_hand(s):
 
 # ---------------------------------------------------------------- temptations (thrown along an arc, broken on the hit)
 THROWS = [   # (name, throw time, hit time, part that hits, size, spin)
-    ("phone", 0.0, HIT_PHONE, "hr", 60, 1.0),
-    ("couch", 1.6, HIT_COUCH, None, 300, 0.0),
-    ("tv", 3.2, HIT_TV, "fr", 130, 0.6),
-    ("pizza", 4.9, HIT_PIZZA, "fr", 110, 2.5),
-    ("slot", 6.6, HIT_SLOT, "hr", 130, 0.3),
-    ("alarm", 9.6, HIT_ALARM, "hr", 80, 1.2),
+    ("phone", -0.2, HIT_PHONE, "hr", 115, 0.5),
+    ("couch", 1.6, HIT_COUCH, None, 320, 0.0),
+    ("tv", 3.0, HIT_TV, "fr", 175, 0.3),
+    ("pizza", 4.7, HIT_PIZZA, "fr", 150, 1.0),
+    ("slot", 6.3, HIT_SLOT, "hr", 185, 0.2),
+    ("alarm", 9.3, HIT_ALARM, "hr", 125, 0.5),
 ]
 _STRIKE = {}
 
@@ -284,7 +287,7 @@ def strike_point(name):
             x = hero_x(th) + 30
             _STRIKE[name] = np.array([x, h(x) + 40, 0.0])
         else:
-            _STRIKE[name] = hero_pose(th)[part] + np.array([45.0, 0.0, 0.0])
+            _STRIKE[name] = hero_pose(th)[part] + np.array([sz * 0.42, 0.0, 0.0])
     return _STRIKE[name]
 
 
@@ -338,8 +341,8 @@ def side_cam(s, yaw=math.pi * 0.98, dist=640, pitch=0.08, f=1250):
 
 
 SHOTS = [   # (start, kind)
-    (0.0, "pov"), (1.75, "chase"), (3.75, "side"), (5.0, "front"), (6.75, "pov"), (8.2, "chase_party"), (10.0, "pov"),
-    (11.1, "chase_fear"), (12.85, "laugh"), (14.4, "pov_up"), (16.0, "chase_fast"), (S_FIGHT, "orbit"), (F_POWER + 0.35, "over_edge"), (S_DOOR, "pov_door")]
+    (0.0, "chase_r"), (1.75, "chase"), (3.75, "side"), (5.0, "front"), (6.75, "chase_l"), (8.2, "chase_party"), (10.0, "side"),
+    (11.1, "chase_fear"), (12.85, "laugh"), (14.4, "getup"), (16.0, "chase_fast"), (S_FIGHT, "orbit"), (F_POWER + 0.35, "over_edge"), (S_DOOR, "chase_door")]
 
 
 def shot_at(s):
@@ -353,8 +356,15 @@ def shot_at(s):
 def camera(s):
     t0, kind = shot_at(s)
     u = s - t0
-    if kind == "pov":
-        return pov_cam(s), True
+    if kind == "chase_r":     # behind him on the right: the stairs and what's coming
+        return chase_cam(s, dist=600 - 30 * u, yaw_off=0.42 - 0.06 * u, pitch=0.15, f=1100), False
+    if kind == "chase_l":
+        return chase_cam(s, dist=600 - 30 * u, yaw_off=-0.45 + 0.06 * u, pitch=0.15, f=1100), False
+    if kind == "getup":       # low behind him, the two shadows above
+        p = hero_pose(s)
+        return PCam((X_FALL + 110, h(X_FALL) + 110, 0.0), YAW_UP + 1.1, 0.16, 640, 1100, W, H, 0.56), False
+    if kind == "chase_door":
+        return chase_cam(s, dist=520 - 40 * u, yaw_off=0.12, pitch=0.1, f=1050), False
     if kind == "chase":
         return chase_cam(s, dist=600 - 40 * u), False
     if kind == "side":        # level with him, from the side of the stairs
@@ -843,11 +853,18 @@ FB_DUR = 1.5
 
 def rate(s):
     r = 1.0
-    for th in (HIT_PHONE, HIT_TV, HIT_SLOT):
-        if th - 0.18 <= s < th + 0.25:
+    for th in HITS + (HIT_COUCH,):
+        if th - 0.2 <= s < th + 0.2:
             r = min(r, 0.5)
+        if th <= s < th + 0.05:          # hit-stop: the frame almost freezes on the impact
+            r = min(r, 0.12)
     if F_POWER - 0.25 <= s < F_POWER + 0.45:
         r = min(r, 0.3)
+    if F_POWER <= s < F_POWER + 0.06:
+        r = min(r, 0.1)
+    for th in (F_JAB1, F_JAB2):
+        if th - 0.1 <= s < th + 0.12:
+            r = min(r, 0.5)
     if S_FALL <= s < S_FALL + 0.6:
         r = min(r, 0.6)
     return r * SPEED
@@ -959,6 +976,7 @@ def frame_story(t):
     if S_FEAR0 <= s < S_UP1:
         items.append((cam.depth(hero_pose(s)["hip"]) + 5, "shadows", None))
     items.sort(key=lambda q: -q[0])
+    LBL = []
     for dep, kind, data in items:
         if dep < 10:
             continue
@@ -981,6 +999,9 @@ def frame_story(t):
                         r_ = max(1.5, 9 * cam.scale_at(q) * (1 - kk / 8))
                         ell(d, x_, y_, r_, r_, (200, 140, 255, int(200 * (1 - kk / 7))))
             draw_sprite(st, cam, nm, pos, sz, rot, glowc=(170, 110, 255))
+            if cam.depth(pos) > 20:
+                x_, y_ = cam.pt(pos)
+                LBL.append((x_, y_ + sz * cam.scale_at(pos) * 0.62 + 8, LABELS[nm]))
         elif kind == "shadows":
             a = smooth(prog(s, S_FEAR0, S_FEAR0 + 0.5)) * (1 - smooth(prog(s, S_UP1 - 0.6, S_UP1)))
             for j, (nm, dz) in enumerate((("FEAR", -70), ("DOUBT", 70))):
@@ -990,6 +1011,13 @@ def frame_story(t):
                     q = {kk: v + np.array([0, -260 * (1 - smooth(prog(s, S_FEAR0, S_FEAR0 + 0.8))), 0]) for kk, v in q.items()}
                 draw_shadow(st, cam, q, s, a, nm)
     party_door(st, d, cam, s)
+    for nm, t0, th, part, sz, spin in THROWS:      # the motion streak of the strike
+        if part and th - 0.22 <= s < th + 0.08:
+            pts = [hero_pose(s - kk * 0.018)[part] for kk in range(12)]
+            pts = [cam.pt(q) for q in pts if cam.depth(q) > 20]
+            for kk in range(len(pts) - 1):
+                w_ = 26 * (1 - kk / 12) * cam.scale_at(hero_pose(s)[part])
+                line(d, [pts[kk], pts[kk + 1]], (255, 255, 255, int(200 * (1 - kk / 12))), max(1, w_))
     snowfall(st, s, cam)
     for nm, t0, th, part, sz, spin in THROWS:
         if nm != "couch":
@@ -997,7 +1025,7 @@ def frame_story(t):
     if F_POWER <= s < F_POWER + 0.9:
         shatter(st, cam, hero_pose(F_POWER)["fr"] + np.array([30, 0, 0]), s, F_POWER, [(200, 130, 255), (255, 255, 255)], n=50, speed=700, seed=5)
     if pov:
-        near_hit = any(th - 0.55 <= s < th + 0.45 for th in (HIT_PHONE, HIT_SLOT, HIT_ALARM))
+        near_hit = False
         pov_limbs(st, cam, hero_pose(s), s, near=14.0 if near_hit else 1e9)
     im = st.resize((W, H), Image.LANCZOS)
     if sh > 0:
@@ -1024,12 +1052,18 @@ def frame_story(t):
             sc = cam.scale_at(p["head"])
             hx_, hy_ = sp["head"]
             PW.spaced(dd, hx_, hy_ - 70 * sc - 46, nm, font(SEMI, int(min(34, max(24, 24 * sc + 10)))), col + (255,), 4)
+    for x_, y_, lab in LBL:       # what each temptation is
+        f_ = font(BOLD, 40)
+        y_ = min(H - 260, max(300, y_))
+        tw = sum(f_.getlength(ch) for ch in lab) + 3 * (len(lab) - 1)
+        dd.rounded_rectangle((x_ - tw / 2 - 16, y_ - 4, x_ + tw / 2 + 16, y_ + 52), 10, fill=(14, 10, 26, 200), outline=(190, 130, 255, 220), width=2)
+        PW.spaced(dd, x_, y_, lab, f_, (255, 240, 220, 255), 3)
     hud(im, s)
     for j, (ln, col, t0) in enumerate((("IT NEVER STOPS.", (246, 240, 226), S_LINE1), ("NEITHER DID HE.", GOLD, S_LINE2))):
         al = smooth(prog(s, t0, t0 + 0.35))
         if al > 0:
             text(im, W / 2, 330 + j * 104, ln, 88, col=col, a=al)
-    for at, amt in ((HIT_PHONE, 45), (HIT_TV, 45), (HIT_SLOT, 55), (F_POWER, 70)):
+    for at, amt in ((HIT_PHONE, 40), (HIT_TV, 40), (HIT_PIZZA, 30), (HIT_SLOT, 45), (HIT_ALARM, 30), (F_POWER, 70)):
         if at <= s < at + 0.12:
             im.alpha_composite(Image.new("RGBA", im.size, (255, 255, 255, int(amt * (1 - (s - at) / 0.12)))))
     for t0, _ in SHOTS[1:]:      # a hard cut gets a one-frame blink
@@ -1089,7 +1123,7 @@ def audio():
 def main():
     os.makedirs(os.path.join(HERE, "thousand"), exist_ok=True)
     if "--stills" in sys.argv:
-        ss = [0.5, HIT_PHONE - 0.05, 2.0, HIT_COUCH - 0.1, HIT_TV - 0.12, HIT_PIZZA - 0.08, HIT_SLOT - 0.05, 9.0, HIT_ALARM - 0.05,
+        ss = [0.3, HIT_PHONE - 0.03, 2.0, HIT_COUCH - 0.1, HIT_TV - 0.03, HIT_PIZZA - 0.03, HIT_SLOT - 0.03, 9.0, HIT_ALARM - 0.03,
               11.9, S_FALL + 0.5, 13.2, None, 14.9, 17.5, F_JAB_D, F_POWER + 0.02, F_POWER + 0.8, S_DOOR + 1.0, S_END - 0.4]
         ts = [float(a) for a in sys.argv[2:]] or [(FBV[0] + 0.7 if x is None else video_of(x)) for x in ss]
         cols = 5
