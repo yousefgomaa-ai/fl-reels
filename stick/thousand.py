@@ -47,12 +47,13 @@ SEMI = "Inter-SemiBold.otf"
 # ---------------------------------------------------------------- the staircase (x up the stairs, y up, z across)
 RISE, RUN = 17.0, 42.0           # the capture's own stairs (83_27)
 HALF = 150.0                     # half width of the staircase
-THICK = 220.0                    # stone under the steps
+THICK = 520.0                    # rock under the steps
 STAIR, ST_A, ST_T, ST_LOW0 = "083/83_27", 4.55, 1.3, 9.0    # two steps per cycle; lowest foot at the cycle start
 XT = 2100.0                      # the top landing starts here
 HT = math.floor(XT / RUN) * RISE
-DOOR_X = XT + 470.0
-D_X = XT + 230.0                 # DISTRACTION stands on the landing
+GATE_X = XT + 170.0              # a stone gate on the summit, gold light inside
+DOOR_X = GATE_X
+D_X = XT + 60.0                  # DISTRACTION stands at the top of the stairs
 PARTY = (720.0, -HALF - 120)     # the party door floats beside the stairs (x, z)
 
 
@@ -82,7 +83,7 @@ PLAN = [
     ("fall", 12.3, 13.4, None, None, None),                  # ...grab him: he falls
     ("lie", 13.4, 14.4, None, None, None),
     ("getup", 14.4, 16.0, None, None, None),
-    ("climb", 16.0, 19.4, 540, 2080),                        # the sprint (fast)
+    ("climb", 16.0, 19.4, 540, 1925),                        # the sprint (fast)
     ("fight", 19.4, 24.2, None, None, None),
     ("door", 24.2, 26.6, None, None, None),
 ]
@@ -93,14 +94,33 @@ S_FB = 13.5                       # the flashback is inserted here
 S_UP0, S_UP1 = 14.4, 16.0
 S_FIGHT = 19.4
 F_JAB_D, F_JAB1, F_JAB2, F_POWER = 20.3, 21.1, 21.8, 22.9
-F_SWITCH = F_POWER - 0.6
+F_SWITCH = F_POWER - 0.55        # from boxing into the high kick (113_13, foot up at 8.05)
 S_DOOR = 24.2
 S_LINE1, S_LINE2 = 25.3, 26.0
 S_END = 27.4
 X_FALL = 520.0
-X_F = XT + 60.0                   # where he stands to fight
+X_F = 1950.0                      # where he stands to fight (on the stairs)
+XD_F = X_F + 126.0                # DISTRACTION, three steps above him
 
 PURPLE = (140, 80, 220)
+
+
+def widen(p, heading=0.0):
+    """the captures are side-on: keep knees, feet, elbows and hands at least a body-width apart sideways"""
+    lat = np.array([-math.sin(heading), 0.0, math.cos(heading)])
+    p = dict(p)
+    for l, r, w in (("kl", "kr", 15.0), ("fl", "fr", 19.0), ("el", "er", 22.0), ("hl", "hr", 20.0)):
+        dd = float(np.dot(p[l] - p[r], lat))
+        if abs(dd) < w * S:
+            sg = 1.0 if dd >= 0 else -1.0
+            add = (w * S - abs(dd)) / 2
+            p[l] = p[l] + lat * sg * add
+            p[r] = p[r] - lat * sg * add
+    return p
+
+
+def P3(name, t, pos, heading=0.0, scale=S):
+    return widen(pose3(name, t, pos, heading, scale), heading)
 
 
 def seg_at(s):
@@ -116,8 +136,10 @@ def hero_x(s):
         if sg[0] == "climb" and sg[1] <= s < sg[2]:
             u = (s - sg[1]) / (sg[2] - sg[1])
             return lerp(sg[3], sg[4], u)
+    if s >= S_DOOR:
+        return lerp(X_F, GATE_X - 10, smooth(prog(s, S_DOOR, S_DOOR + 2.0)))
     if s >= S_FIGHT:
-        return X_F + (0 if s < S_DOOR else (DOOR_X - 40 - X_F) * smooth(prog(s, S_DOOR, S_DOOR + 1.6)))
+        return X_F
     last = 0.0
     for sg in PLAN:
         if sg[1] > s:
@@ -131,7 +153,7 @@ def climb_pose(x):
     cyc = 2 * RUN
     x0 = math.floor(x / cyc) * cyc
     ph = (x - x0) / cyc
-    p = pose3(STAIR, ST_A + ph * ST_T, (x, 0.0), 0.0, S)
+    p = P3(STAIR, ST_A + ph * ST_T, (x, 0.0), 0.0, S)
     dy = h(x0) - ST_LOW0
     return {j: v + np.array([0.0, dy, 0.0]) for j, v in p.items()}
 
@@ -157,11 +179,8 @@ def b3(a, b, k):
 
 
 def fight_clip_t(s):
-    """hero boxing (13_17): guard, jab, jab ... then (a cut in the capture) the power punch"""
-    if s < F_SWITCH:
-        ks = np.array([(S_FIGHT, 1.2), (F_JAB1 - 0.35, 1.6), (F_JAB1, 1.95), (F_JAB2 - 0.35, 3.0), (F_JAB2, 3.3), (F_SWITCH, 3.8)])
-    else:
-        ks = np.array([(F_SWITCH, 16.8), (F_POWER, 17.4), (F_POWER + 0.8, 18.0), (S_DOOR, 18.4)])
+    """hero boxing (13_17): guard, jab, jab"""
+    ks = np.array([(S_FIGHT, 1.2), (F_JAB1 - 0.35, 1.6), (F_JAB1, 1.95), (F_JAB2 - 0.35, 3.0), (F_JAB2, 3.3), (F_SWITCH, 3.8)])
     return float(np.interp(s, ks[:, 0], ks[:, 1]))
 
 
@@ -174,28 +193,30 @@ def raw_hero(s):
     if kind == "move":
         _, t0, t1, nm, c0, c1 = sg
         u = (s - t0) / (t1 - t0)
-        return on_floor(pose3(nm, lerp(c0, c1, u), (x, 0.0), 0.0, S), x)
+        return on_floor(P3(nm, lerp(c0, c1, u), (x, 0.0), 0.0, S), x)
     if kind == "fall":
         u = (s - S_FALL) / 1.1
         if u < 0.5:
-            p = pose3("104/104_13", lerp(0.62, 1.18, u / 0.5), (x, 0.0), 0.0, S)
+            p = P3("104/104_13", lerp(0.62, 1.18, u / 0.5), (x, 0.0), 0.0, S)
         else:
-            p = pose3("090/90_16", lerp(3.3, 3.95, (u - 0.5) / 0.5), (x + 30, 0.0), math.pi, S)
+            p = P3("090/90_16", lerp(3.3, 3.95, (u - 0.5) / 0.5), (x + 30, 0.0), math.pi, S)
         return tilt(on_floor(p, x), x)
     if kind == "lie":
-        return tilt(on_floor(pose3("140/140_01", 1.7, (X_FALL + 40, 0.0), 0.0, S), X_FALL + 40), X_FALL + 40)
+        return tilt(on_floor(P3("140/140_01", 1.7, (X_FALL + 40, 0.0), 0.0, S), X_FALL + 40), X_FALL + 40)
     if kind == "getup":
         u = (s - S_UP0) / (S_UP1 - S_UP0)
-        p = on_floor(pose3("140/140_01", lerp(1.7, 4.6, u), (X_FALL + 40, 0.0), 0.0, S), X_FALL + 40)
+        p = on_floor(P3("140/140_01", lerp(1.7, 4.6, u), (X_FALL + 40, 0.0), 0.0, S), X_FALL + 40)
         return tilt(p, X_FALL + 40) if u < 0.6 else b3(tilt(p, X_FALL + 40), p, smooth((u - 0.6) / 0.4))
     if kind == "fight":
-        p = on_floor(pose3("013/13_17", fight_clip_t(s), (X_F, 0.0), 0.0, S), X_F)
-        if F_SWITCH <= s < F_SWITCH + 0.2:
-            q = on_floor(pose3("013/13_17", fight_clip_t(F_SWITCH - 0.001), (X_F, 0.0), 0.0, S), X_F)
-            p = b3(q, p, smooth((s - F_SWITCH) / 0.2))
-        return p
-    u = (s - S_DOOR)          # the door: he walks into the light
-    return on_floor(pose3("007/07_01", 0.3 + (u * 1.0) % 1.2, (x, 0.0), 0.0, S), x)
+        box = on_floor(P3("013/13_17", fight_clip_t(min(s, F_SWITCH)), (X_F, 0.0), 0.0, S), X_F)
+        if s < F_SWITCH:
+            return box
+        kt = float(np.interp(s, [F_SWITCH, F_POWER, F_POWER + 0.6], [7.55, 8.05, 8.65]))
+        kick = on_floor(P3("113/113_13", kt, (X_F, 0.0), 0.0, S), X_F)
+        return b3(box, kick, smooth((s - F_SWITCH) / 0.2))
+    if x < XT:                # the last steps, then through the gate
+        return climb_pose(x)
+    return on_floor(P3("007/07_01", 0.3 + ((s - S_DOOR) * 1.0) % 1.2, (x, 0.0), 0.0, S), x)
 
 
 def hero_pose(s):
@@ -216,25 +237,27 @@ def hero_pose(s):
 def dis_pose(s):
     x = D_X
     if s < S_FALL:
-        return on_floor(pose3("018/18_11", 9.2 + 0.4 * math.sin(s * 3.0), (x, 0.0), math.pi, S * 1.08), x)
+        return on_floor(P3("018/18_11", 9.2 + 0.4 * math.sin(s * 3.0), (x, 0.0), math.pi, S * 1.08), x)
     if s < S_UP1:
         ct = 1.0 + ((s - S_FALL) * 1.1) % 4.6
-        return on_floor(pose3("079/79_70", ct, (x, 0.0), math.pi, S * 1.08), x)
-    if s < S_FIGHT:
-        return on_floor(pose3("079/79_73", 1.5 + ((s - S_UP1) * 0.8) % 4.0, (x, 0.0), math.pi, S * 1.08), x)
-    xd = X_F + 175
+        return on_floor(P3("079/79_70", ct, (x, 0.0), math.pi, S * 1.08), x)
+    if s < S_FIGHT - 0.8:
+        return on_floor(P3("079/79_73", 1.5 + ((s - S_UP1) * 0.8) % 4.0, (x, 0.0), math.pi, S * 1.08), x)
+    xd = XD_F if s >= S_FIGHT else lerp(D_X, XD_F, smooth(prog(s, S_FIGHT - 0.8, S_FIGHT)))
     if s < F_POWER:
-        ks = np.array([(S_FIGHT, 1.2), (F_JAB_D - 0.35, 8.55), (F_JAB_D, 8.9), (F_JAB1, 9.3), (F_JAB2, 9.6), (F_POWER, 10.0)])
+        ks = np.array([(S_FIGHT - 0.8, 1.2), (F_JAB_D - 0.35, 8.55), (F_JAB_D, 8.9), (F_JAB1, 9.3), (F_JAB2, 9.6), (F_POWER, 10.0)])
         ct = float(np.interp(s, ks[:, 0], ks[:, 1]))
-        p = on_floor(pose3("013/13_17", ct, (xd, 0.0), math.pi, S * 1.08), xd)
+        p = on_floor(P3("013/13_17", ct, (xd, 0.0), math.pi, S * 1.08), xd)
         for hit in (F_JAB1, F_JAB2):          # his head snaps on the jabs
             if hit <= s < hit + 0.35:
-                q = on_floor(pose3("090/90_18", 0.75 + 0.2 * (s - hit) / 0.35, (xd, 0.0), math.pi, S * 1.08), xd)
+                q = on_floor(P3("090/90_18", 0.75 + 0.2 * (s - hit) / 0.35, (xd, 0.0), math.pi, S * 1.08), xd)
                 p = b3(p, q, 0.55 * (1 - (s - hit) / 0.35))
         return p
-    u = clamp((s - F_POWER) / 1.0)          # the last punch: knocked back... into the door
-    xk = lerp(xd, DOOR_X - 30, smooth(u))
-    return on_floor(pose3("090/90_18", lerp(0.7, 1.45, u), (xk, 0.0), math.pi, S * 1.08), xk)
+    # the kick: flung off the side of the stairs, into the void
+    u = s - F_POWER
+    p = on_floor(P3("090/90_18", lerp(0.7, 1.45, clamp(u / 0.7)), (xd, 0.0), math.pi, S * 1.08), xd)
+    off = np.array([40.0 * u, 160 * u - 700 * u * u, -520.0 * min(u, 1.6)])
+    return {j: v + off for j, v in p.items()}
 
 
 def dis_hand(s):
@@ -752,7 +775,7 @@ def party_door(st, d, cam, s):
         bx = cx + (j - 1.5) * 50 * sc + 40 * sc * math.sin(s * 5 + j)
         poly(d, [(bx, cy - 170 * sc), (bx - 30 * sc, cy + 170 * sc), (bx + 30 * sc, cy + 170 * sc)], (255, 255, 255, int(70 * k)))
     for j in range(3):     # dancers inside (real dance, 93_03)
-        q = pose3("093/93_03", 2.0 + ((s - S_PARTY0) * 1.0 + j * 0.9) % 6.0, (x - 60 + j * 60, z - 20), -math.pi / 2, S * 0.75)
+        q = P3("093/93_03", 2.0 + ((s - S_PARTY0) * 1.0 + j * 0.9) % 6.0, (x - 60 + j * 60, z - 20), -math.pi / 2, S * 0.75)
         q = {kk: v + np.array([0, y, 0]) for kk, v in q.items()}
         sp = cam.pose(q)
         figure(st, sp, S * 0.75 * cam.scale_at(q["hip"]), light=(0.4, -0.9), body=(40, 20, 50), alpha=k)
@@ -900,7 +923,7 @@ def frame_story(t):
             a = smooth(prog(s, S_FEAR0, S_FEAR0 + 0.5)) * (1 - smooth(prog(s, S_UP1 - 0.6, S_UP1)))
             for j, (nm, dz) in enumerate((("FEAR", -70), ("DOUBT", 70))):
                 xx = hx + 70 if s < S_FALL else X_FALL + 120
-                q = on_floor(pose3("079/79_73", 1.0 + (s * 0.9 + j) % 4.0, (xx + 40 * j, dz), math.pi, S * 1.05), xx)
+                q = on_floor(P3("079/79_73", 1.0 + (s * 0.9 + j) % 4.0, (xx + 40 * j, dz), math.pi, S * 1.05), xx)
                 if s < S_FALL + 0.4:     # rising out of the steps
                     q = {kk: v + np.array([0, -260 * (1 - smooth(prog(s, S_FEAR0, S_FEAR0 + 0.8))), 0]) for kk, v in q.items()}
                 draw_shadow(st, cam, q, s, a, nm)
