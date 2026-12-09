@@ -53,7 +53,7 @@ XT = 2100.0                      # the top landing starts here
 HT = math.floor(XT / RUN) * RISE
 DOOR_X = XT + 470.0
 D_X = XT + 230.0                 # DISTRACTION stands on the landing
-PARTY = (380.0, -HALF - 260)     # the party door floats beside the stairs (x, z)
+PARTY = (720.0, -HALF - 120)     # the party door floats beside the stairs (x, z)
 
 
 def h(x):
@@ -291,9 +291,14 @@ def look_cam(eye, yaw, pitch, f=760, cy=0.5):
 YAW_UP = math.pi / 2           # looking up the stairs (+x)
 
 
-def pov_cam(s, pitch=-0.24):
+def pov_cam(s, pitch=None):
     p = hero_pose(s)
-    eye = p["head"] + np.array([10.0, 2.0, 0.0])
+    eye = p["head"] + np.array([-18.0, 6.0, 0.0])
+    if pitch is None:     # look up the stairs; tip down to the strike as it comes
+        k = 0.0
+        for th in (HIT_PHONE, HIT_SLOT, HIT_ALARM):
+            k = max(k, smooth(prog(s, th - 0.6, th - 0.15)) * (1 - smooth(prog(s, th + 0.3, th + 0.7))))
+        pitch = lerp(-0.24, 0.02, k)
     return look_cam(eye, YAW_UP, pitch, f=720)
 
 
@@ -310,7 +315,7 @@ def side_cam(s, yaw=math.pi * 0.98, dist=640, pitch=0.08, f=1250):
 
 
 SHOTS = [   # (start, kind)
-    (0.0, "pov"), (1.75, "chase"), (3.75, "pov"), (5.0, "side"), (6.75, "pov"), (8.2, "chase_party"), (10.0, "pov"),
+    (0.0, "pov"), (1.75, "chase"), (3.75, "side"), (5.0, "front"), (6.75, "pov"), (8.2, "chase_party"), (10.0, "pov"),
     (11.1, "chase_fear"), (12.85, "laugh"), (14.4, "pov_up"), (16.0, "chase_fast"), (S_FIGHT, "orbit"), (S_DOOR, "pov_door")]
 
 
@@ -331,12 +336,17 @@ def camera(s):
         return chase_cam(s, dist=600 - 40 * u), False
     if kind == "side":
         return side_cam(s, yaw=math.pi * (1.02 - 0.04 * u)), False
-    if kind == "chase_party":
-        return chase_cam(s, dist=700, yaw_off=-0.42 + 0.12 * u, pitch=0.14), False
+    if kind == "front":     # low, from up the stairs, looking down at him
+        p = hero_pose(s)
+        return PCam((p["hip"][0] + 40, p["hip"][1] + 30, 0.0), -math.pi / 2 + 0.5 - 0.1 * u, -0.02, 620, 1250, W, H, 0.55), False
+    if kind == "chase_party":     # behind him, turned a little toward the party door
+        p = hero_pose(s)
+        tgt = (p["hip"][0] + 220, p["hip"][1] + 100, -110.0)
+        return PCam(tgt, YAW_UP + 0.22 - 0.1 * u, 0.12, 640, 1100, W, H, 0.58), False
     if kind == "chase_fear":
         return chase_cam(s, dist=520 - 30 * u, yaw_off=-0.25, pitch=0.2), False
     if kind == "laugh":       # close and low on DISTRACTION laughing
-        return PCam((D_X, HT + 170, 0.0), YAW_UP - 0.5 - 0.08 * u, -0.12, 460 - 30 * u, 1150, W, H, 0.52), False
+        return PCam((D_X, HT + 160, 0.0), YAW_UP - 0.12 - 0.05 * u, -0.1, 430 - 30 * u, 1150, W, H, 0.5), False
     if kind == "pov_up":
         return pov_cam(s, pitch=lerp(-0.7, -0.24, smooth(prog(s, S_UP0, S_UP1)))), True
     if kind == "chase_fast":
@@ -539,7 +549,8 @@ def draw_hero(st, cam, p, s, expr="determined"):
     f = cam.facing(0.0)
     figure(st, sp, sc, light=(0.4, -0.9))
     d = ImageDraw.Draw(st)
-    face(d, sp, expr, f, s)
+    if np.dot(np.array([1.0, 0.0, 0.0]), cam.fw) < 0.55 or s >= S_FALL and s < S_UP1:   # no face when seen from behind
+        face(d, sp, expr, f, s)
     scarf(d, sp, sc, f, s)
     return sp, sc
 
@@ -600,8 +611,8 @@ def pov_limbs(st, cam, p, s, near=14.0):
     items.sort(key=lambda q: q[0])
     for _, A, B, end in items:
         pa, pb = cam.pt(A), cam.pt(B)
-        wa = 22 * S * cam.scale_at(A)
-        wb = 22 * S * cam.scale_at(B)
+        wa = 10.5 * S * cam.scale_at(A)
+        wb = 10.5 * S * cam.scale_at(B)
 
         def quad(wa_, wb_):
             dx, dy = pb[0] - pa[0], pb[1] - pa[1]
@@ -615,7 +626,7 @@ def pov_limbs(st, cam, p, s, near=14.0):
         ell(d, pb[0], pb[1], wb, wb, (242, 242, 246, 255))
         poly(d, quad(wa * 0.35, wb * 0.35), (255, 255, 255, 255))
         if end in ("hl", "hr"):     # the fist
-            r = wb * 1.45
+            r = wb * 1.35
             ell(d, pb[0], pb[1], r + 4, r + 4, (24, 22, 30, 255))
             ell(d, pb[0], pb[1], r, r, (246, 246, 250, 255))
             ell(d, pb[0] - r * 0.3, pb[1] - r * 0.3, r * 0.45, r * 0.45, (255, 255, 255, 255))
@@ -727,22 +738,25 @@ def party_door(st, d, cam, s):
         return
     x, z = PARTY
     y = h(x) + 10
-    pts = clip_poly([(x - 90, y, z), (x - 90, y + 280, z), (x + 90, y + 280, z), (x + 90, y, z)], cam)
+    pts = clip_poly([(x - 120, y, z), (x - 120, y + 360, z), (x + 120, y + 360, z), (x + 120, y, z)], cam)
     if len(pts) < 3:
         return
     cx = sum(p[0] for p in pts) / len(pts)
     cy = sum(p[1] for p in pts) / len(pts)
-    sc = cam.scale_at((x, y + 140, z))
+    sc = cam.scale_at((x, y + 180, z))
     hue = (s * 3) % 1
     col = (int(200 + 55 * math.sin(hue * 6.28)), 60, int(200 + 55 * math.cos(hue * 6.28)))
-    glow_at(st, [(cx, cy)], 380 * sc * k, col, int(150 * k))
-    poly(d, pts, (20, 10, 30, int(255 * k)), outline=col + (int(255 * k),), w=max(2, 8 * sc))
+    glow_at(st, [(cx, cy)], 420 * sc * k, col, int(170 * k))
+    poly(d, pts, (255, 120, 220, int(235 * k)), outline=col + (int(255 * k),), w=max(3, 12 * sc))
+    for j in range(4):     # light beams inside
+        bx = cx + (j - 1.5) * 50 * sc + 40 * sc * math.sin(s * 5 + j)
+        poly(d, [(bx, cy - 170 * sc), (bx - 30 * sc, cy + 170 * sc), (bx + 30 * sc, cy + 170 * sc)], (255, 255, 255, int(70 * k)))
     for j in range(3):     # dancers inside (real dance, 93_03)
-        q = pose3("093/93_03", 2.0 + ((s - S_PARTY0) * 1.0 + j * 0.9) % 6.0, (x - 50 + j * 50, z - 20), -math.pi / 2, S * 0.6)
+        q = pose3("093/93_03", 2.0 + ((s - S_PARTY0) * 1.0 + j * 0.9) % 6.0, (x - 60 + j * 60, z - 20), -math.pi / 2, S * 0.75)
         q = {kk: v + np.array([0, y, 0]) for kk, v in q.items()}
         sp = cam.pose(q)
-        figure(st, sp, S * 0.6 * cam.scale_at(q["hip"]), light=(0.4, -0.9), body=(30, 20, 40), alpha=k)
-    PW.spaced(d, cx * K, (cy - 190 * sc) * K, "PARTY TONIGHT", font(BOLD, max(8, int(46 * sc * K))), col + (int(255 * k),), 4)
+        figure(st, sp, S * 0.75 * cam.scale_at(q["hip"]), light=(0.4, -0.9), body=(40, 20, 50), alpha=k)
+    PW.spaced(d, cx * K, (cy - 250 * sc) * K, "PARTY TONIGHT", font(BOLD, max(8, int(46 * sc * K))), col + (int(255 * k),), 4)
 
 
 # ---------------------------------------------------------------- time (+ the flashback insert, slow motion)
@@ -897,7 +911,7 @@ def frame_story(t):
     if F_POWER <= s < F_POWER + 0.9:
         shatter(st, cam, hero_pose(F_POWER)["hr"] + np.array([30, 0, 0]), s, F_POWER, [(200, 130, 255), (255, 255, 255)], n=50, speed=700, seed=5)
     if pov:
-        pov_limbs(st, cam, hero_pose(s), s, near=60.0 if shot_at(s)[1] == "pov_up" else 14.0)
+        pov_limbs(st, cam, hero_pose(s), s, near=1e9 if shot_at(s)[1] == "pov_up" else 14.0)
     im = st.resize((W, H), Image.LANCZOS)
     if sh > 0:
         im = im.transform(im.size, Image.AFFINE, (1, 0, sh * math.sin(s * 91), 0, 1, sh * math.cos(s * 77)), resample=Image.BILINEAR)
@@ -922,7 +936,7 @@ def frame_story(t):
             sp = cam.pose(p)
             sc = cam.scale_at(p["head"])
             hx_, hy_ = sp["head"]
-            PW.spaced(dd, hx_, hy_ - 70 * sc - 40, nm, font(SEMI, int(min(30, max(16, 22 * sc + 6)))), col + (255,), 4)
+            PW.spaced(dd, hx_, hy_ - 70 * sc - 46, nm, font(SEMI, int(min(34, max(24, 24 * sc + 10)))), col + (255,), 4)
     hud(im, s)
     for j, (ln, col, t0) in enumerate((("IT NEVER STOPS.", (246, 240, 226), S_LINE1), ("NEITHER DID HE.", GOLD, S_LINE2))):
         al = smooth(prog(s, t0, t0 + 0.35))
