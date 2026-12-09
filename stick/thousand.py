@@ -471,16 +471,16 @@ def camera(s):
     if kind == "orbit":       # side on: the two of them, his punch lands
         mid = ((X_F + dis_x(s)) / 2, HT + 150, 0.0)
         a = lerp(math.pi * 0.2, math.pi * 0.08, smooth(prog(s, S_FIGHT, F_CRACK)))
-        return PCam(mid, math.pi + a, 0.06, 470 - 40 * u, 1250, W, H, 0.55), False
+        return PCam(mid, math.pi + a, 0.06, 600 - 50 * u, 1150, W, H, 0.55), False
     if kind == "powerup":     # low, in front of him: the cracks, the fire
         p = hero_pose(s)
         tgt = (p["hip"][0], p["hip"][1] + 70, 0.0)
-        return PCam(tgt, -math.pi / 2 + 1.0 - 0.15 * u, -0.06, 360 - 70 * smooth(clamp(u / 1.2)), 1100, W, H, 0.55), False
+        return PCam(tgt, -math.pi / 2 + 1.3 - 0.12 * u, -0.05, 520 - 90 * smooth(clamp(u / 1.2)), 1100, W, H, 0.55), False
     if kind == "combo":       # side on again for the jab, the cross and the kick
-        mid = ((X_F + dis_x(min(s, F_POWER))) / 2, HT + 140, 0.0)
-        a = lerp(math.pi * 0.1, -math.pi * 0.1, smooth(prog(s, F_J1 - 0.45, F_POWER)))
-        dist = 450 - 100 * smooth(prog(s, F_POWER - 0.5, F_POWER))
-        return PCam(mid, math.pi + a, 0.05, dist, 1250, W, H, 0.55), False
+        mid = ((X_F + dis_x(min(s, F_POWER))) / 2, HT + 125, 0.0)
+        a = lerp(math.pi * 0.06, -math.pi * 0.06, smooth(prog(s, F_J1 - 0.45, F_POWER)))
+        dist = 560 - 90 * smooth(prog(s, F_POWER - 0.5, F_POWER))
+        return PCam(mid, math.pi + a, 0.05, dist, 1150, W, H, 0.55), False
     if kind == "over_edge":   # over the edge of the summit: he falls into the fog
         hip = dis_pose(s)["hip"]
         xk = dis_x(F_POWER)
@@ -707,11 +707,11 @@ def scarf(d, p2, sc, f=1, t=0.0):
 
 
 def crack_amt(s):
-    return smooth(prog(s, F_CRACK, F_IGNITE)) * (1 - 0.6 * smooth(prog(s, S_DOOR + 0.8, S_DOOR + 1.8)))
+    return smooth(prog(s, F_CRACK, F_IGNITE)) * (1 - 0.7 * smooth(prog(s, S_DOOR + 0.3, S_DOOR + 1.2)))
 
 
 def fire_amt(s):
-    return smooth(prog(s, F_IGNITE - 0.08, F_IGNITE + 0.2)) * (1 - 0.7 * smooth(prog(s, S_DOOR + 0.8, S_DOOR + 1.8)))
+    return smooth(prog(s, F_IGNITE - 0.08, F_IGNITE + 0.2)) * (1 - smooth(prog(s, S_DOOR + 0.3, S_DOOR + 1.2)))
 
 
 _CRK = None
@@ -724,15 +724,14 @@ def _crack_lines():
         rng = np.random.default_rng(23)
         _CRK = []
         for a, b in (("neck", "hip"), ("hip", "kl"), ("kl", "fl"), ("hip", "kr"), ("kr", "fr"), ("neck", "el"), ("el", "hl"),
-                     ("neck", "er"), ("er", "hr"), ("neck", "hip")):
-            pts = [(u, rng.uniform(-1, 1) * 7) for u in np.linspace(0.05, 0.95, 7)]
+                     ("neck", "er"), ("er", "hr")):
+            pts = [(u, rng.uniform(-1, 1) * 3.5) for u in np.linspace(0.12, 0.88, 6)]
             _CRK.append((a, b, pts))
-            for _ in range(2):
+            for _ in range(1 if a == "neck" and b == "hip" else 0):
                 i = int(rng.integers(1, 6))
                 u0, j0 = pts[i]
                 sg = 1 if rng.uniform() < 0.5 else -1
-                _CRK.append((a, b, [(u0, j0), (u0 + rng.uniform(0.04, 0.1), j0 + sg * rng.uniform(8, 14)),
-                                    (u0 + rng.uniform(0.1, 0.18), j0 + sg * rng.uniform(15, 22))]))
+                _CRK.append((a, b, [(u0, j0), (u0 + rng.uniform(0.05, 0.1), j0 + sg * rng.uniform(6, 9))]))
     return _CRK
 
 
@@ -747,14 +746,13 @@ def fire_cracks(st, sp, sc, s, k):
         segs.append([(ax + (bx - ax) * u + nx * j * sc, ay + (by - ay) * u + ny * j * sc) for u, j in pts[:n]])
     hx, hy = sp["head"]
     if k > 0.5:
-        segs.append([(hx - 14 * sc, hy - 24 * sc), (hx - 4 * sc, hy - 10 * sc), (hx - 10 * sc, hy + 2 * sc), (hx - 2 * sc, hy + 12 * sc)])
-        segs.append([(hx + 16 * sc, hy - 18 * sc), (hx + 8 * sc, hy - 6 * sc)])
+        segs.append([(hx - 16 * sc, hy - 26 * sc), (hx - 9 * sc, hy - 17 * sc), (hx - 13 * sc, hy - 9 * sc)])
     pulse = 0.8 + 0.2 * math.sin(s * 13)
-    glow_at(st, [p_ for pts in segs for p_ in pts[::2]], 12 * sc, (255, 110, 20), int(150 * k * pulse), blur=0.7)
+    glow_at(st, [p_ for pts in segs for p_ in pts[::2]], 8 * sc, (255, 110, 20), int(110 * k * pulse), blur=0.7)
     for pts in segs:
-        line(d, pts, (120, 20, 6, int(255 * k)), max(1.5, 5.0 * sc))
-        line(d, pts, (255, 120, 20, int(255 * k)), max(1.2, 3.0 * sc))
-        line(d, pts, (255, 236, 150, int(255 * k)), max(0.8, 1.2 * sc))
+        line(d, pts, (150, 30, 8, int(255 * k)), max(1.2, 3.0 * sc))
+        line(d, pts, (255, 150, 40, int(255 * k)), max(0.9, 1.7 * sc))
+        line(d, pts, (255, 240, 170, int(255 * k)), max(0.6, 0.7 * sc))
 
 
 def _flame(d, x, y, r, col, a, lean=0.0):
@@ -772,18 +770,18 @@ FIRE_BONES = (("neck", "hip"), ("hip", "kl"), ("kl", "fl"), ("hip", "kr"), ("kr"
 def flames(st, sp, sc, s, amt, back=True, burst=0.0):
     """fire climbing off his body: big soft tongues behind, small bright ones in front"""
     if back:
-        glow_at(st, [sp["hip"], sp["neck"], sp["head"]], (95 + 60 * burst) * sc, (255, 90, 10), int(120 * amt), blur=0.7)
+        glow_at(st, [sp["hip"], sp["neck"], sp["head"]], (70 + 70 * burst) * sc, (255, 90, 10), int(100 * amt), blur=0.7)
     d = ImageDraw.Draw(st)
     rng = np.random.default_rng(3 if back else 4)
-    n = 46 if back else 30
+    n = 28 if back else 10
     for i in range(n):
         a, b = FIRE_BONES[int(rng.integers(0, len(FIRE_BONES)))]
         u = rng.uniform(0.0, 1.0)
         ph = (s * (1.7 if back else 2.3) + rng.uniform()) % 1.0
         (ax, ay), (bx, by) = sp[a], sp[b]
         x = ax + (bx - ax) * u + rng.normal(0, 8) * sc + 9 * sc * math.sin(s * 7 + i)
-        y = ay + (by - ay) * u - ph * (95 if back else 60) * sc * (1 + burst)
-        r = (1 - ph) ** 0.7 * (15 if back else 8) * sc * (1 + 0.6 * burst) * rng.uniform(0.7, 1.3)
+        y = ay + (by - ay) * u - ph * (75 if back else 45) * sc * (1 + burst)
+        r = (1 - ph) ** 0.7 * (9 if back else 4.5) * sc * (1 + 0.8 * burst) * rng.uniform(0.7, 1.3)
         if r < 0.8:
             continue
         col = (255, 236, 140) if ph < 0.25 else ((255, 150, 30) if ph < 0.55 else (220, 60, 20))
@@ -970,7 +968,7 @@ def draw_sprite(st, cam, name, pos, size, rot, glowc=(255, 200, 120)):
     st.alpha_composite(im, (int(x * K - im.size[0] / 2), int(y * K - im.size[1] / 2)))
 
 
-def shatter(st, cam, at, s, t_hit, cols, n=34, speed=520, seed=1):
+def shatter(st, cam, at, s, t_hit, cols, n=34, speed=520, seed=1, flash=1.0):
     u = s - t_hit
     if not (0 <= u < 0.9):
         return
@@ -992,8 +990,8 @@ def shatter(st, cam, at, s, t_hit, cols, n=34, speed=520, seed=1):
                  (x + math.cos(ang + 4.1) * r, y + math.sin(ang + 4.1) * r)], col + (a,))
     if u < 0.18:      # the impact flash
         x, y = cam.pt(at) if cam.depth(at) > 15 else (W / 2, H / 2)
-        r = min(170.0, 120 * (0.5 + u / 0.18) * max(0.3, cam.scale_at(at)))
-        glow_at(st, [(x, y)], r, (255, 240, 200), int(230 * (1 - u / 0.18)), blur=0.5)
+        r = min(170.0, 120 * (0.5 + u / 0.18) * max(0.3, cam.scale_at(at))) * flash
+        glow_at(st, [(x, y)], r, (255, 240, 200), int(230 * (1 - u / 0.18) * min(1.0, flash * 1.5)), blur=0.5)
 
 
 def snowfall(st, s, cam, amt=1.0):
@@ -1231,13 +1229,13 @@ def frame_story(t):
         at = hero_pose(th)[part]
         big = 1.6 if th == F_POWER else 1.0
         shatter(st, cam, at, s, th, [(255, 160, 30), (255, 236, 150), (190, 110, 255), (220, 60, 20)], n=int(40 * big),
-                speed=520 * big, seed=int(th * 10))
+                speed=520 * big, seed=int(th * 10), flash=0.35 * big)
         if th <= s < th + 0.5 and cam.depth(at) > 20:      # a ring of fire bursts out of the hit
             u_ = (s - th) / 0.5
             x_, y_ = cam.pt(at)
             r_ = (40 + 260 * u_) * big * cam.scale_at(at)
             ell(d, x_, y_, r_, r_ * 0.8, None, (255, 150, 40, int(230 * (1 - u_))), max(2, int(9 * (1 - u_) * cam.scale_at(at))))
-    shatter(st, cam, fight_hero(F_DHIT, False)["head"], s, F_DHIT, [(200, 130, 255), (255, 255, 255)], n=22, speed=380, seed=9)
+    shatter(st, cam, fight_hero(F_DHIT, False)["head"], s, F_DHIT, [(200, 130, 255), (255, 255, 255)], n=22, speed=380, seed=9, flash=0.3)
     if F_IGNITE <= s < F_IGNITE + 0.6:      # he ignites: a ring of fire runs over the summit
         u_ = (s - F_IGNITE) / 0.6
         c0 = hero_pose(s)["hip"]
