@@ -7,7 +7,7 @@ DISCIPLINE (red scarf) climbs and breaks every one with a real move, half the ti
 arms punch into the lens), half from behind him:
   phone (POV punch) / couch sliding down (hurdle) / NEXT EPISODE (POV kick) / pizza (roundhouse) / 777 slot
   machine (POV punch) / a PARTY door opens beside the stairs (he walks past) / 5 MORE MINUTES alarm (POV push) /
-  FEAR + DOUBT grab him: he falls, HAHAHA, 5:00 AM flashback, gets up (POV from the steps) / he sprints /
+  FEAR + DOUBT grab him: he falls, HAHAHA, he gets up / he sprints /
   the fight on the landing (orbit camera): the last punch knocks DISTRACTION through the gold door.
 IT NEVER STOPS. / NEITHER DID HE.
 
@@ -848,7 +848,7 @@ def party_door(st, d, cam, s):
 
 
 # ---------------------------------------------------------------- time (+ the flashback insert, slow motion)
-FB_DUR = 1.5
+FB_DUR = 0.0                      # the flashback was cut (owner, Dec 9)
 
 
 def rate(s):
@@ -1108,8 +1108,6 @@ def audio():
     for k in range(int((S_PARTY1 - S_PARTY0) * 2)):            # the party's muffled bass
         mix_in(out, tone(50, 0.2, (1, 2), a=0.005, d=0.18), video_of(S_PARTY0 + k * 0.5), 0.45, 0.0)
     burst(video_of(S_FALL + 0.55), 0.5, 40, 900, 1.0, 40)       # the fall
-    for e in FBV:
-        burst(e - 0.12, 0.3, 400, 6000, 0.25, 41)
     for th in (F_JAB1, F_JAB2):
         burst(video_of(th), 0.2, 60, 1200, 0.8, 42)
     burst(video_of(F_POWER), 0.8, 30, 2000, 1.0, 43)
@@ -1124,7 +1122,7 @@ def main():
     os.makedirs(os.path.join(HERE, "thousand"), exist_ok=True)
     if "--stills" in sys.argv:
         ss = [0.3, HIT_PHONE - 0.03, 2.0, HIT_COUCH - 0.1, HIT_TV - 0.03, HIT_PIZZA - 0.03, HIT_SLOT - 0.03, 9.0, HIT_ALARM - 0.03,
-              11.9, S_FALL + 0.5, 13.2, None, 14.9, 17.5, F_JAB_D, F_POWER + 0.02, F_POWER + 0.8, S_DOOR + 1.0, S_END - 0.4]
+              11.9, S_FALL + 0.5, 13.2, 14.0, 14.9, 17.5, F_JAB_D, F_POWER + 0.02, F_POWER + 0.8, S_DOOR + 1.0, S_END - 0.4]
         ts = [float(a) for a in sys.argv[2:]] or [(FBV[0] + 0.7 if x is None else video_of(x)) for x in ss]
         cols = 5
         rows = math.ceil(len(ts) / cols)
