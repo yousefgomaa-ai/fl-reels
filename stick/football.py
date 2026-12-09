@@ -37,7 +37,7 @@ from mocap import SEG  # noqa
 from tryagain2 import clip  # noqa
 
 FPS, SR = 30, 44100
-SPEED = 1.2
+SPEED = 1.32
 HERE = os.path.dirname(os.path.abspath(__file__))
 BOLD = "InterDisplay-Bold.otf"
 SEMI = "Inter-SemiBold.otf"
@@ -47,6 +47,7 @@ KICK_RUN, KICK = "011/11_01", "010/10_01"     # strike at 3.4 / 5.0
 SIDE, TRIP, DIVE, KOF, GETUP = "006/06_08", "104/104_13", "090/90_16", "090/90_18", "140/140_01"
 SHOVE, ARGUE, FLIP, DANCE = "081/81_06", "080/80_48", "087/87_03", "093/93_03"
 JOY, SAD, IDLE, WALK = "079/79_69", "079/79_71", "079/79_73", "007/07_01"
+WHEEL = "049/49_06"                            # cartwheel (1.2 - 3.4)
 PULL_A, PULL_B, ELB_A, ELB_B = "018/18_03", "019/19_03", "018/18_05", "019/19_05"
 
 # ---------------------------------------------------------------- the pitch (y up, x toward the goal, z across)
@@ -56,23 +57,29 @@ PX0, PZ = -1500.0, 1450.0         # pitch: x from PX0 to GX (+ a little), z in [
 BR = 15.0                         # ball radius
 
 # ---------------------------------------------------------------- the story (story seconds)
-A_FEINT, A_SHOT = 1.05, 2.9                   # EGO skins him, scores
+O_SHOVE1, O_SHOVE2, O_SEP, O_END = 0.6, 1.2, 1.75, 3.9     # the opening: face to face, shoves, pulled apart
+M = O_END                                     # kick-off
+A_FEINT, A_SHOT = M + 1.05, M + 2.9           # EGO skins him, scores
 A_GOAL = A_SHOT + 0.42
-B_FLIP = 3.9                                  # the backflip for the crowd
-C_GO, C_SHOVE = 5.3, 6.45                     # DISCIPLINE dribbles, EGO shoves him down
-C_SHOT = 7.55
+B_FLIP = M + 3.9                              # the backflip for the crowd
+C_GO, C_SHOVE = M + 5.3, M + 6.45             # DISCIPLINE dribbles, EGO shoves him down
+C_SHOT = M + 7.55
 C_GOAL = C_SHOT + 0.3
-LAUGH1 = (6.6, 9.0)
-D_UP, D_GO, D_PUSH, D_SEP, D_END = 8.25, 9.05, 9.6, 9.95, 11.9
-E_GO, E_NUT, E_SHOT = 11.9, 13.05, 14.95      # DISCIPLINE: nutmeg, goal
+WHEEL_T = C_GOAL + 0.3                        # the cartwheel
+LAUGH1 = (C_SHOVE + 0.15, C_GOAL + 0.4)
+D_UP = C_GOAL + 0.1
+E_GO = C_GOAL + 1.7
+E_NUT, E_SHOT = E_GO + 1.15, E_GO + 3.05      # DISCIPLINE: nutmeg, goal
 E_GOAL = E_SHOT + 0.42
 LAUGH2 = (E_NUT + 0.55, E_NUT + 2.4)
-F_SHOT = 16.45                                # quick second goal
+F_SHOT = E_SHOT + 1.5                         # quick second goal
 F_GOAL = F_SHOT + 0.33
-G_GO, G_STEAL, G_SHOT = 17.25, 18.55, 20.05   # EGO dances, DISCIPLINE takes it, top corner
+G_GO = F_SHOT + 0.8                           # EGO dances, DISCIPLINE takes it, top corner
+G_STEAL, G_SHOT = G_GO + 1.3, G_GO + 2.8
 G_GOAL = G_SHOT + 0.55
-S_LINE1, S_LINE2 = 21.7, 22.35
-S_END = 23.9
+BT0, BT1 = G_SHOT - 0.03, G_SHOT + 0.005      # bullet time: the strike frozen, the camera flies round him
+S_LINE1, S_LINE2 = G_GOAL + 1.1, G_GOAL + 1.75
+S_END = G_GOAL + 3.3
 GOALS = [(A_GOAL, "EGO"), (C_GOAL, "EGO"), (E_GOAL, "DIS"), (F_GOAL, "DIS"), (G_GOAL, "DIS")]
 
 
@@ -145,6 +152,8 @@ def heading_of(a, b):
 # plans: ("run", t0, t1, (x0, z0), (x1, z1))  - real run, legs locked to the distance covered
 #        ("clip", t0, t1, name, c0, c1, (x, z), heading, root_ref or None, (x1, z1) or None)
 EGO_START = (850.0, -180.0)
+DX0, EX0, FZ = 1430.0, 1570.0, 40.0           # the face-off
+BOX = "013/13_17"                              # the cross (hits at 17.4): a hard shove to the chest
 D_START = (1650.0, 60.0)
 _KR = 1.6      # 11_01 run-up starts here (strike 3.4)
 
@@ -156,7 +165,11 @@ def kick_spot(name, c_strike, pos, heading, root_ref, foot="fr"):
 
 PLANS = {
     "EGO": [
-        ("run", 0.0, A_FEINT, EGO_START, (1420.0, -60.0)),
+        ("clip", 0.0, O_SHOVE1 - 0.45, ARGUE, 5.4, 5.9, (EX0, FZ), math.pi, None, None),            # "come on then"
+        ("clip", O_SHOVE1 - 0.45, O_SHOVE2 - 0.05, BOX, 16.95, 17.4 + (O_SHOVE2 - 0.05 - O_SHOVE1), (EX0, FZ), math.pi, None, (EX0 - 15, FZ)),   # shoves
+        ("clip", O_SHOVE2 - 0.05, O_SEP, KOF, 0.7, 0.88, (EX0, FZ), math.pi, None, (EX0 + 40, FZ)),       # shoved back
+        ("pair", O_SEP, O_END, ELB_B, 1.7, 3.6, (EX0 + 40, FZ), 0.0),                                    # dragged off
+        ("run", M, A_FEINT, EGO_START, (1420.0, -60.0)),
         ("clip", A_FEINT, A_FEINT + 0.55, SIDE, 1.2, 2.0, (1420.0, -60.0), 0.0, 1.2, None),     # the feint
         ("run", A_FEINT + 0.55, A_SHOT - 0.95, (1500.0, 120.0), (1700.0, 150.0)),
         ("clip", A_SHOT - 0.95, A_GOAL + 0.25, KICK_RUN, 2.45, 2.45 + (A_GOAL + 0.25 - A_SHOT + 0.95), (1880.0, 140.0), 0.0, 2.45, None),
@@ -166,9 +179,9 @@ PLANS = {
         ("run", C_GO, C_SHOVE - 0.5, (1950.0, 560.0), (1560.0, 170.0)),
         ("clip", C_SHOVE - 0.5, C_SHOT - 0.6, SHOVE, 0.5, 1.6, (1560.0, 170.0), math.pi + 0.35, None, None),
         ("clip", C_SHOT - 0.6, C_SHOT + 0.5, KICK, 4.4, 5.5, (2050.0, 80.0), 0.0, 4.4, None),
-        ("clip", C_SHOT + 0.5, D_GO + 0.4, ARGUE, 5.3, 7.3, (1800.0, 80.0), math.pi, None, None),   # "come on!"
-        ("clip", D_GO + 0.4, D_PUSH + 0.35, SHOVE, 0.55, 1.4, (1800.0, 80.0), math.pi, None, None),
-        ("pair", D_SEP, D_END, ELB_B, 1.7, 3.6, (1800.0, 80.0), 0.0),                          # dragged back
+        ("clip", C_SHOT + 0.5, WHEEL_T, JOY, 0.9, 1.3, (2150.0, 80.0), -math.pi / 2, None, None),
+        ("clip", WHEEL_T, WHEEL_T + 1.35, WHEEL, 1.2, 3.4, (2150.0, 80.0), -math.pi / 2, 1.2, None),   # cartwheel
+        ("clip", WHEEL_T + 1.35, E_GO, ARGUE, 4.0, 4.6, (2150.0, 80.0), -math.pi / 2, None, None),
         ("clip", E_GO, E_NUT + 0.3, IDLE, 1.0, 2.2, (1700.0, -40.0), math.pi, None, None),      # legs apart: defend
         ("clip", E_NUT + 0.3, E_NUT + 0.85, TRIP, 0.62, 1.18, (1700.0, -40.0), 0.2, None, None),
         ("clip", E_NUT + 0.85, E_NUT + 1.5, DIVE, 3.3, 3.95, (1730.0, -30.0), math.pi + 0.2, None, None),
@@ -179,17 +192,18 @@ PLANS = {
         ("clip", G_GOAL + 0.2, 99.0, SAD, 1.0, 4.0, (1260.0, 300.0), 0.0, None, None),
     ],
     "DIS": [
-        ("clip", 0.0, A_FEINT, SIDE, 0.4, 1.0, D_START, math.pi, None, (1550.0, -60.0)),
+        ("clip", 0.0, O_SHOVE1 - 0.05, IDLE, 2.0, 2.6, (DX0, FZ), 0.0, None, None),                     # stares him down
+        ("clip", O_SHOVE1 - 0.05, O_SHOVE2 - 0.45, KOF, 0.7, 0.88, (DX0, FZ), 0.0, None, (DX0 - 25, FZ)),
+        ("clip", O_SHOVE2 - 0.45, O_SEP, BOX, 16.95, 17.4 + (O_SEP - O_SHOVE2), (DX0 - 25, FZ), 0.0, None, (DX0 - 10, FZ)),  # shoves back
+        ("pair", O_SEP, O_END, PULL_B, 1.4, 3.3, (DX0 - 25, FZ), math.pi),                             # held back
+        ("clip", M, A_FEINT, SIDE, 0.4, 1.0, D_START, math.pi, None, (1550.0, -60.0)),
         ("clip", A_FEINT + 0.05, A_FEINT + 0.75, TRIP, 0.62, 1.0, (1550.0, -60.0), math.pi - 0.9, None, None),   # sold
         ("run", A_FEINT + 0.75, A_SHOT + 0.3, (1520.0, -140.0), (1800.0, 480.0)),
         ("clip", A_SHOT + 0.3, C_GO, IDLE, 1.5, 3.5, (1800.0, 480.0), 0.3, None, None),
         ("run", C_GO, C_SHOVE, (700.0, 0.0), (1480.0, 120.0)),
         ("clip", C_SHOVE, C_SHOVE + 0.8, KOF, 0.7, 1.45, (1480.0, 120.0), 0.35, None, None),     # shoved down
         ("clip", C_SHOVE + 0.8, D_UP, KOF, 1.45, 1.45, (1480.0, 120.0), 0.35, None, None),
-        ("clip", D_UP, D_GO, GETUP, 2.2, 4.6, (1380.0, 120.0), 0.0, None, None),
-        ("run", D_GO, D_PUSH - 0.05, (1420.0, 110.0), (1640.0, 85.0)),
-        ("clip", D_PUSH - 0.05, D_SEP, KOF, 0.7, 0.86, (1640.0, 85.0), 0.0, None, None),
-        ("pair", D_SEP, D_END, PULL_B, 1.4, 3.3, (1640.0, 85.0), math.pi),                      # held back
+        ("clip", D_UP, E_GO, GETUP, 2.0, 4.6, (1380.0, 120.0), 0.0, None, None),
         ("run", E_GO, E_NUT, (850.0, -40.0), (1500.0, -40.0)),
         ("run", E_NUT, E_SHOT - 0.95, (1500.0, -40.0), (1720.0, 300.0), (1930.0, -20.0)),        # around him
         ("clip", E_SHOT - 0.95, E_SHOT + 0.6, KICK_RUN, 2.45, 3.95, (1930.0, -20.0), 0.0, 2.45, None),
@@ -201,19 +215,28 @@ PLANS = {
         ("clip", G_SHOT - 0.5, G_SHOT + 0.5, KICK, 4.5, 5.5, (1800.0, 40.0), 0.08, 4.5, None),
         ("clip", G_SHOT + 0.5, 99.0, JOY, 0.9, 2.5, (1880.0, 60.0), -math.pi / 2 + 0.4, None, None),
     ],
-    "REF": [   # the referee runs in and drags EGO away; a steward holds DISCIPLINE
-        ("clip", 0.0, D_PUSH - 1.25, IDLE, 1.0, 1.0, (2150.0, 1250.0), -math.pi / 2, None, None),
-        ("run", D_PUSH - 1.25, D_SEP, (2150.0, 1100.0), (1900.0, 90.0)),
-        ("pair", D_SEP, D_END, ELB_A, 1.7, 3.6, (1800.0, 80.0), 0.0),
-        ("clip", D_END, 99.0, IDLE, 1.0, 1.6, (2300.0, -1200.0), math.pi, None, None),
+    "REF": [   # the referee drags EGO away; a steward holds DISCIPLINE
+        ("clip", 0.0, O_SHOVE1 - 0.3, IDLE, 1.0, 1.0, (1900.0, 900.0), -math.pi / 2, None, None),
+        ("run", O_SHOVE1 - 0.3, O_SEP, (1900.0, 900.0), (1720.0, 60.0)),
+        ("pair", O_SEP, O_END, ELB_A, 1.7, 3.6, (EX0 + 40, FZ), 0.0),
     ],
     "STW": [
-        ("clip", 0.0, D_PUSH - 1.25, IDLE, 1.0, 1.0, (1350.0, 1250.0), -math.pi / 2, None, None),
-        ("run", D_PUSH - 1.25, D_SEP, (1350.0, 1100.0), (1520.0, 90.0)),
-        ("pair", D_SEP, D_END, PULL_A, 1.4, 3.3, (1640.0, 85.0), math.pi),
-        ("clip", D_END, 99.0, IDLE, 1.0, 1.6, (1700.0, -1200.0), 0.0, None, None),
+        ("clip", 0.0, O_SHOVE1 - 0.3, IDLE, 1.0, 1.0, (1100.0, 900.0), -math.pi / 2, None, None),
+        ("run", O_SHOVE1 - 0.3, O_SEP, (1100.0, 900.0), (1300.0, 60.0)),
+        ("pair", O_SEP, O_END, PULL_A, 1.4, 3.3, (DX0 - 25, FZ), math.pi),
     ],
 }
+# the others who pour onto the pitch to pull them apart (arms out: "calm down!")
+_XTRA = [((900.0, 1150.0), (1330.0, -120.0)), ((2100.0, 1150.0), (1700.0, -140.0)), ((1200.0, 1200.0), (1250.0, 230.0)),
+         ((1800.0, 1200.0), (1760.0, 250.0)), ((1500.0, 1250.0), (1500.0, 260.0)), ((700.0, 1000.0), (1180.0, 60.0))]
+for _k, (_a, _b) in enumerate(_XTRA):
+    _hd = math.atan2(FZ - _b[1], (DX0 + EX0) / 2 - _b[0])
+    _t0 = O_SHOVE1 - 0.2 + 0.08 * _k
+    PLANS["X%d" % _k] = [
+        ("clip", 0.0, _t0, IDLE, 1.0 + _k * 0.3, 1.0 + _k * 0.3, _a, -math.pi / 2, None, None),
+        ("run", _t0, O_SEP + 0.25 + 0.05 * _k, _a, _b),
+        ("clip", O_SEP + 0.25 + 0.05 * _k, 99.0, ARGUE, 3.4 + _k * 0.55, 5.6 + _k * 0.55, _b, _hd, None, None),
+    ]
 PAIRS = {ELB_B: ELB_A, ELB_A: ELB_A, PULL_B: PULL_A, PULL_A: PULL_A}   # the pair shares A's axis
 
 
@@ -309,7 +332,7 @@ def raw_pose(who, sg, s):
         for j in ("kl", "kr"):
             p[j] = p[j] - np.array([0.0, 8.0, 0.0])
         p = {j: v - np.array([0.0, 10.0, 0.0]) if j not in ("fl", "fr") else v for j, v in p.items()}
-    if nm in (DIVE, KOF, GETUP, TRIP):
+    if nm in (DIVE, KOF, GETUP, TRIP, WHEEL, FLIP):
         p = floor_it(p, 6.0)
     return p
 
@@ -384,6 +407,8 @@ def _in_net(at, s, t):
 
 
 def ball(s):
+    if s < M:      # on the spot between them while they fight
+        return np.array([(DX0 + EX0) / 2 + 10, BR, FZ + 160])
     # A: EGO dribbles, feints, shoots
     if s < A_FEINT:
         return dribble("EGO", s)
@@ -583,14 +608,16 @@ def crowd_mode(s):
     for tg, _ in GOALS:
         if tg <= s < tg + 1.6:
             return "cheer", tg
-    if D_PUSH - 0.3 <= s < D_END:
-        return "cheer", D_PUSH - 0.3          # on their feet for the fight
-    if B_FLIP + 0.3 <= s < B_FLIP + 1.6:
+    if O_SHOVE1 - 0.2 <= s < M:
+        return "cheer", O_SHOVE1 - 0.2        # on their feet for the fight
+    if B_FLIP + 0.3 <= s < B_FLIP + 1.6 or WHEEL_T <= s < WHEEL_T + 1.3:
         return "cheer", B_FLIP + 0.3
     if G_GO <= s < G_STEAL:
         return "cheer", G_GO
     if s >= G_GOAL:
         return "cheer", G_GOAL
+    if s < O_SHOVE1 - 0.2:
+        return "idle", 0.0
     return "idle", 0.0
 
 
@@ -860,7 +887,7 @@ def net_bulge(s):
     best = None
     for tg, _ in GOALS:
         if tg <= s < tg + 1.2:
-            best = (NETS[tg], math.exp(-(s - tg) * 3.5) * math.cos((s - tg) * 16) * 70)
+            best = (NETS[tg], math.exp(-(s - tg) * 3.5) * math.cos((s - tg) * 16) * (170 if tg == G_GOAL else 95))
     return best
 
 
@@ -928,19 +955,21 @@ LOOK = {"DIS": dict(body=(255, 255, 255), label="DISCIPLINE", lc=(255, 255, 255)
         "EGO": dict(body=(178, 180, 192), label="EGO", lc=(255, 255, 255)),
         "REF": dict(body=(44, 44, 50), label="REFEREE", lc=(250, 220, 90)),
         "STW": dict(body=(70, 96, 150), label="STEWARD", lc=(170, 200, 255))}
+for _k in range(6):
+    LOOK["X%d" % _k] = dict(body=(150 + 12 * (_k % 3), 150 + 12 * (_k % 3), 162 + 10 * (_k % 2)), label="", lc=(255, 255, 255))
 
 
 def expr_of(who, s):
     if who == "DIS":
         if C_SHOVE <= s < D_UP:
             return "shocked" if s < C_SHOVE + 0.6 else "sad"
-        if D_UP <= s < D_END:
-            return "determined"
         if s >= E_GOAL and s < E_GOAL + 0.7 or s >= G_GOAL:
             return "happy"
         return "determined"
     if who == "EGO":
-        if LAUGH1[0] <= s < LAUGH1[1] or A_GOAL <= s < C_GO:
+        if s < M:
+            return "smug" if s < O_SHOVE2 else "shocked"
+        if LAUGH1[0] <= s < LAUGH1[1] or A_GOAL <= s < C_GO or WHEEL_T <= s < E_GO:
             return "laugh"
         if E_NUT <= s < F_SHOT:
             return "shocked" if s < E_NUT + 0.9 else "cry"
@@ -1008,11 +1037,12 @@ def eye_cam(eye, tgt, f=1150, cy=0.58):
     return PCam(tuple(tgt), yaw, pitch, dist, f, W, H, cy)
 
 
-SHOTS = [(0.0, "a_open"), (A_FEINT - 0.2, "a_feint"), (A_SHOT - 0.5, "a_shot"), (A_GOAL + 0.25, "b_flip"),
-         (C_GO, "c_drib"), (C_SHOVE + 0.25, "c_laugh"), (C_SHOT - 0.6, "c_shot"), (C_GOAL + 0.2, "d_up"),
-         (D_GO + 0.3, "d_fight"), (E_GO, "e_drib"), (E_NUT + 0.45, "e_laugh"), (E_SHOT - 0.5, "e_shot"),
+SHOTS = [(0.0, "o_face"), (O_SHOVE1 - 0.08, "o_shove"), (O_SEP - 0.1, "o_orbit"),
+         (M, "a_open"), (A_FEINT - 0.2, "a_feint"), (A_SHOT - 0.5, "a_shot"), (A_GOAL + 0.25, "b_flip"),
+         (C_GO, "c_drib"), (C_SHOVE + 0.25, "c_laugh"), (C_SHOT - 0.6, "c_shot"), (C_GOAL + 0.2, "c_wheel"),
+         (E_GO, "e_drib"), (E_NUT + 0.45, "e_laugh"), (E_SHOT - 0.5, "e_shot"),
          (F_SHOT - 0.7, "f_goal"), (G_GO, "g_dance"), (G_STEAL - 0.15, "g_run"), (G_SHOT - 0.35, "g_shot"),
-         (G_GOAL + 0.05, "g_net"), (G_GOAL + 1.0, "end")]
+         (BT0, "bullet"), (BT1, "g_fly"), (G_GOAL + 0.05, "g_net"), (G_GOAL + 1.0, "end")]
 
 
 def _chain():
@@ -1046,6 +1076,24 @@ def shot_at(s):
 def camera(s):
     t0, kind = shot_at(s)
     u = s - t0
+    if kind == "o_face":       # low and close: face to face, the stand behind
+        k = smooth(clamp(u / 0.7))
+        return eye_cam((1430, 150, lerp(-700, -620, k)), (1505, 170, FZ), 1250, 0.6)
+    if kind == "o_shove":      # tighter: the shoves
+        return eye_cam((1440, 160, -560), (1505, 165, FZ), 1250, 0.6)
+    if kind == "o_orbit":      # the camera circles the scrum as they pour in
+        a = lerp(-0.55, 0.5, smooth(clamp(u / (O_END - O_SEP + 0.1))))
+        return PCam((1510, 150, FZ), a, 0.12, 900, 1200, W, H, 0.6)
+    if kind == "c_wheel":      # EGO cartwheels away, DISCIPLINE on the floor
+        p = pose_of("EGO", s)
+        return PCam(((p["hip"][0] + 1480) / 2, 150, p["hip"][2] * 0.5 + 60), 0.2, 0.05, 1150, 1150, W, H, 0.6)
+    if kind == "bullet":       # time stops: the camera flies round him on the strike
+        k = smooth(prog(s, BT0, BT1))
+        p = pose_of("DIS", s)
+        return PCam((p["hip"][0] + 20, 120, p["hip"][2]), lerp(-0.35, 2.3, k), 0.07, 520, 1150, W, H, 0.58)
+    if kind == "g_fly":        # unfrozen: the ball curls into the top corner
+        k = smooth(prog(s, BT1, G_GOAL))
+        return eye_cam((1430, 150, -300), (lerp(1950, GX, k), lerp(110, 220, k), lerp(60, 380, k)), 1150, 0.6)
     if kind == "a_open":       # from the side, low: the duel, the packed stand behind
         return follow(s, "EGO", yaw=0.22 - 0.04 * u, dist=900 - 50 * u, pitch=0.05, lead=230, cy=0.62)
     if kind == "a_feint":      # low, close: the feint
@@ -1062,11 +1110,6 @@ def camera(s):
         return PCam((1600, 230, 400), 0.12, 0.07, 1100 + 60 * u, 1150, W, H, 0.6)
     if kind == "c_shot":
         return PCam((2250, 130, 60), math.pi / 2 - 0.75, 0.05, 760, 1150, W, H, 0.6)
-    if kind == "d_up":          # he gets up
-        return follow(s, "DIS", yaw=0.35, dist=700, pitch=0.03, lead=160, f=1150, cy=0.62)
-    if kind == "d_fight":       # side on to the fight, the stand on its feet behind
-        mid = (1720, 160, 80)
-        return PCam(mid, 0.05 - 0.05 * u, 0.04, 820 - 50 * u, 1200, W, H, 0.6)
     if kind == "e_drib":        # behind him, low: the ball goes through EGO's legs
         p = pose_of("DIS", s)
         tgt = (min(p["hip"][0] + 280, 1760), 120, -40)
@@ -1101,11 +1144,13 @@ def rate(s):
             r = min(r, 0.55)
     if G_SHOT - 0.2 <= s < G_GOAL + 0.1:
         r = min(r, 0.35)
-    if G_SHOT <= s < G_SHOT + 0.04:
-        r = min(r, 0.12)
+    if BT0 <= s < BT1:                 # bullet time: ~1.3 s of video for 0.035 s of story
+        r = min(r, 0.021)
+    if O_SHOVE1 - 0.08 <= s < O_SHOVE1 + 0.18 or O_SHOVE2 - 0.08 <= s < O_SHOVE2 + 0.18:
+        r = min(r, 0.45)
     if A_FEINT <= s < A_FEINT + 0.35 or E_NUT <= s < E_NUT + 0.4:
         r = min(r, 0.5)
-    if C_SHOVE - 0.1 <= s < C_SHOVE + 0.25 or D_PUSH - 0.1 <= s < D_PUSH + 0.2:
+    if C_SHOVE - 0.1 <= s < C_SHOVE + 0.25:
         r = min(r, 0.45)
     return r * SPEED
 
@@ -1153,11 +1198,100 @@ def goal_text(im, s):
             text(im, W / 2, 620, "GOAL!", int(150 * z), col=(255, 255, 255) if who == "DIS" else (255, 200, 80), a=al)
 
 
+# ---------------------------------------------------------------- effects
+KICKS = [("EGO", A_SHOT), ("EGO", C_SHOT), ("DIS", E_SHOT), ("DIS", F_SHOT), ("DIS", G_SHOT)]
+SHAKES = [(O_SHOVE1, 16), (O_SHOVE2, 16), (C_SHOVE, 14)] + [(th, 10) for _, th in KICKS] + [(tg, 12) for tg, _ in GOALS] + [(G_GOAL, 26)]
+
+
+def shake(s):
+    v = 0.0
+    for at, amp in SHAKES:
+        if at <= s < at + 0.3:
+            v = max(v, amp * (1 - (s - at) / 0.3))
+    return v
+
+
+FLARE_X = [-600.0, 0.0, 600.0, 1150.0, 1700.0, 2250.0, 2800.0]
+
+
+def flares(st, cam, s):
+    """red flares + smoke along the front of the stand after every goal"""
+    act = [tg for tg, _ in GOALS if tg <= s < tg + 2.6]
+    if not act:
+        return
+    u = s - act[-1]
+    amt = smooth(clamp(u / 0.3)) * (1 - smooth(prog(u, 2.0, 2.6)))
+    d = ImageDraw.Draw(st)
+    pts = [(x, 150.0, FAR_Z + 40) for x in FLARE_X] + [(END_X + 40, 150.0, z) for z in (-700.0, 0.0, 700.0)]
+    for i, q in enumerate(pts):
+        if cam.depth(q) < 400:
+            continue
+        x, y = cam.pt(q)
+        if not (-100 < x < W + 100 and -100 < y < H + 100):
+            continue
+        sc = cam.scale_at(q)
+        for k in range(5):          # grey smoke drifting up
+            ph = (u * 0.45 + k / 5) % 1.0
+            r = min(36.0, (20 + 70 * ph) * sc)
+            ell(d, x + 25 * sc * math.sin(k + i + u), y - min(160.0, (40 + 300 * ph) * sc), r, r * 0.8, (118, 118, 124, int(60 * amt * (1 - ph))))
+        fl = 1 + 0.3 * math.sin(s * 40 + i * 3)
+        glow_at(st, [(x, y)], min(70.0, 120 * sc), (255, 60, 30), int(190 * amt), blur=0.6)
+        ell(d, x, y, max(1.5, 7 * sc * fl), max(2.0, 11 * sc * fl), (255, 230, 200, int(255 * amt)))
+
+
+def confetti(im, s):
+    """gold and white confetti falls over the screen after DISCIPLINE's goals"""
+    act = [tg for tg, w in GOALS if w == "DIS" and tg <= s < tg + 2.2]
+    if not act:
+        return
+    u = s - act[-1]
+    big = act[-1] == G_GOAL
+    rng = np.random.default_rng(int(act[-1] * 10))
+    d = ImageDraw.Draw(im)
+    n = 140 if big else 60
+    for k in range(n):
+        x0 = rng.uniform(-50, W + 50)
+        y0 = rng.uniform(-900, -20)
+        v = rng.uniform(380, 620)
+        y = y0 + v * u
+        x = x0 + 40 * math.sin(u * rng.uniform(2, 5) + k)
+        if -20 < y < H:
+            a = rng.uniform(0, 6.28) + u * rng.uniform(4, 9)
+            w, h = rng.uniform(7, 13), rng.uniform(3, 6) * abs(math.cos(a))
+            col = [(255, 210, 80), (255, 255, 255), (255, 120, 60), (120, 200, 255)][k % 4]
+            al = int(255 * (1 - smooth(prog(u, 1.6, 2.2))))
+            ca, sa = math.cos(a), math.sin(a)
+            d.polygon([(x + ca * w - sa * h, y + sa * w + ca * h), (x - ca * w - sa * h, y - sa * w + ca * h),
+                       (x - ca * w + sa * h, y - sa * w - ca * h), (x + ca * w + sa * h, y + sa * w - ca * h)], fill=col + (al,))
+
+
+def net_rip(st, cam, s):
+    """the last one rips the net: white threads burst out the back"""
+    u = s - G_GOAL
+    if not (0 <= u < 0.9):
+        return
+    at = NETS[G_GOAL]
+    if cam.depth(at) < 30:
+        return
+    d = ImageDraw.Draw(st)
+    rng = np.random.default_rng(77)
+    for k in range(40):
+        v = rng.normal(size=3)
+        v[0] = abs(v[0]) * 1.5 + 0.4
+        v /= np.linalg.norm(v)
+        p = at + v * 650 * u * rng.uniform(0.5, 1.2) + np.array([0, -400 * u * u, 0])
+        q = p - v * 40
+        if cam.depth(p) > 30 and cam.depth(q) > 30:
+            line(d, [cam.pt(p), cam.pt(q)], (255, 255, 255, int(255 * (1 - u / 0.9))), 2.0)
+    if u < 0.2:
+        x, y = cam.pt(at)
+        glow_at(st, [(x, y)], 160, (255, 240, 200), int(240 * (1 - u / 0.2)), blur=0.5)
+
+
 # ---------------------------------------------------------------- frame
 _yy, _xx = np.mgrid[0:H, 0:W].astype(np.float32)
 VIG = (0.45 + 0.65 * np.exp(-(((_xx - 540) / 760) ** 2 + ((_yy - 1000) / 1150) ** 2)))[..., None]
 TOPDARK = np.clip((_yy[..., None] - 150) / 900, 0, 1)
-KICKS = [("EGO", A_SHOT), ("EGO", C_SHOT), ("DIS", E_SHOT), ("DIS", F_SHOT), ("DIS", G_SHOT)]
 
 
 def frame_story(t):
@@ -1172,9 +1306,10 @@ def frame_story(t):
     if mode != "laugh":
         phone_lights(st, cam, heads, s)
     draw_pitch(st, cam)
+    flares(st, cam, s)
     draw_goal(st, cam, s, front=False)
     items = []
-    whos = ["EGO", "DIS"] + (["REF", "STW"] if D_PUSH - 1.3 <= s < E_GO else [])
+    whos = ["EGO", "DIS"] + (["REF", "STW"] + ["X%d" % k for k in range(6)] if s < M else [])
     for w in whos:
         p = pose_of(w, s)
         items.append((cam.depth(p["hip"]), "p", (w, p)))
@@ -1191,25 +1326,43 @@ def frame_story(t):
             if min(cam.depth(v) for v in p.values()) < 200:    # right at the lens: leave him out
                 continue
             sp, sc = draw_player(st, cam, w, p, s)
-            if w in ("EGO", "DIS") or (D_SEP <= s < D_END):
+            if w in ("EGO", "DIS"):
                 labs.append((sp, sc, w))
         elif kind == "b":
             draw_ball(st, cam, data, s)
         else:
             draw_goal(st, cam, s, front=True)
     d = ImageDraw.Draw(st)
-    for who, th in KICKS:      # the strike: a white whip + the ball's trail
-        if th <= s < th + 0.45:
-            pts = [ball(s - k * 0.025) for k in range(10)]
+    for (who, th), (tg, _) in zip(KICKS, GOALS):      # the strike: a glowing trail all the way to the net
+        if th <= s < tg + 0.05:
+            fire = th == G_SHOT
+            pts = [ball(max(th, s - k * 0.02)) for k in range(14)]
             pts = [cam.pt(q) for q in pts if cam.depth(q) > 20]
             for k in range(len(pts) - 1):
-                line(d, [pts[k], pts[k + 1]], (255, 255, 255, int(160 * (1 - k / 10))), max(1, (10 - k) * 1.2))
+                c0 = (255, 170, 40) if fire else ((255, 214, 110) if who == "EGO" else (190, 230, 255))
+                line(d, [pts[k], pts[k + 1]], c0 + (int(220 * (1 - k / 14)),), max(1.5, (14 - k) * 1.4))
+            if pts:
+                glow_at(st, [pts[0]], 34, (255, 150, 40) if fire else (255, 255, 230), 170, blur=0.6)
+            if fire and len(pts) > 2:      # the ball is on fire
+                rng = np.random.default_rng(int(s * 200))
+                for k in range(16):
+                    j = int(rng.integers(0, min(6, len(pts))))
+                    x, y = pts[j]
+                    r = rng.uniform(4, 12) * (1 - j / 7)
+                    ell(d, x + rng.normal(0, 5), y + rng.normal(0, 5) - r, r * 0.7, r * 1.3, ((255, 230, 120) if k % 3 == 0 else (255, 120, 30)) + (220,))
         if th <= s < th + 0.15 and cam.depth(ball(th)) > 20:
             x, y = cam.pt(ball(th))
             glow_at(st, [(x, y)], 60 * cam.scale_at(ball(th)) + 20, (255, 255, 240), int(220 * (1 - (s - th) / 0.15)), blur=0.5)
+    net_rip(st, cam, s)
     draw_towers(st, cam, beams=True)
     im = st.resize((W, H), Image.LANCZOS)
+    sh = shake(s)
+    if sh > 0:
+        im = im.transform(im.size, Image.AFFINE, (1, 0, sh * math.sin(s * 97), 0, 1, sh * math.cos(s * 83)), resample=Image.BILINEAR)
     a = np.asarray(im.convert("RGB"), np.float32) * VIG
+    if BT0 <= s < BT1 + 0.01:         # bullet time: cold, desaturated, the world stopped
+        g = a.mean(-1, keepdims=True)
+        a = (a * 0.45 + g * 0.55) * np.array([0.85, 0.95, 1.12], np.float32)
     if s >= S_LINE1 - 0.4:
         k = smooth(prog(s, S_LINE1 - 0.4, S_LINE1 + 0.2))
         a = a * (1 - k * 0.7 * (1 - TOPDARK))
@@ -1220,6 +1373,7 @@ def frame_story(t):
         laugh_words(dd, heads, s, crowd_mode(s)[1])
     for sp, sc, w in labs:
         label(dd, sp, sc, w)
+    confetti(im, s)
     goal_text(im, s)
     scoreboard(im, s)
     for j, (ln, col, t0) in enumerate((("EGO PLAYS FOR THE CROWD.", (246, 240, 226), S_LINE1),
@@ -1270,11 +1424,13 @@ def audio():
         mix_in(out, tone(70, 0.2, (1, 2), a=0.002, d=0.18), video_of(th), 0.5, 0.0)
     for tg, _ in GOALS:
         burst(video_of(tg), 0.35, 1500, 6000, 0.35, 21)        # the net
-    for th in (C_SHOVE, D_PUSH):
+    for th in (C_SHOVE, O_SHOVE1, O_SHOVE2):
         burst(video_of(th), 0.25, 50, 700, 0.8, 31)
+    burst(video_of(BT0), 0.6, 200, 4000, 0.5, 41)                    # time stops: a whoosh
+    mix_in(out, tone(50, 1.4, (1, 2), a=0.05, d=1.2), video_of(BT0), 0.5, 0.0)
     w = np.sin(2 * math.pi * 2900 * np.arange(int(0.6 * SR)) / SR) * (0.6 + 0.4 * np.sin(np.arange(int(0.6 * SR)) / SR * 2 * math.pi * 28))
     w *= env(len(w), 0.01, 0.5)
-    mix_in(out, w * 0.25, video_of(D_SEP - 0.1), 1.0, 0.0)          # the referee's whistle
+    mix_in(out, w * 0.25, video_of(O_SEP - 0.1), 1.0, 0.0)          # the referee's whistle
     out *= np.clip((DUR - tt) / 0.8, 0.0, 1)[:, None]
     out /= max(1.0, np.abs(out).max() / 0.9)
     return out
@@ -1283,9 +1439,9 @@ def audio():
 def main():
     os.makedirs(os.path.join(HERE, "football"), exist_ok=True)
     if "--stills" in sys.argv:
-        ss = [0.5, A_FEINT + 0.2, A_SHOT + 0.05, B_FLIP + 0.65, C_GO + 0.6, C_SHOVE + 0.05, C_SHOVE + 0.9, C_SHOT + 0.1,
-              D_UP + 0.4, D_PUSH + 0.05, D_SEP + 0.8, E_NUT + 0.2, E_NUT + 0.9, E_SHOT + 0.1, F_SHOT + 0.2, G_GO + 0.7,
-              G_STEAL + 0.4, G_SHOT + 0.2, G_GOAL + 0.3, S_END - 0.4]
+        ss = [0.3, O_SHOVE1 + 0.02, O_SHOVE2 + 0.02, O_SEP + 0.6, O_END - 0.3, A_FEINT + 0.2, A_SHOT + 0.05, B_FLIP + 0.65,
+              C_SHOVE + 0.05, C_GOAL + 0.3, WHEEL_T + 0.6, E_NUT + 0.2, E_NUT + 0.9, E_SHOT + 0.1, F_SHOT + 0.2, G_GO + 0.7,
+              G_STEAL + 0.4, BT0 + 0.01, BT0 + 0.025, G_SHOT + 0.2, G_GOAL + 0.3, S_END - 0.4]
         ts = [float(a) for a in sys.argv[2:]] or [video_of(x) for x in ss]
         cols = 5
         rows = math.ceil(len(ts) / cols)
