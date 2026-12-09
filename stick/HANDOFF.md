@@ -183,3 +183,12 @@ Music: Bittersweet (bench) + Rynos Theme (hit at the door). Old v1: stick/money.
   (SOCIAL MEDIA, LAZINESS, BINGE WATCHING, JUNK FOOD, GAMBLING, OVERSLEEPING), strikes are real power
   punches/kicks (13_17 power, 113_13, 86_08) with slow-mo + hit-stop, flashback cut (`FB_DUR = 0`).
 - `pov_cam`/`pov_limbs` still in the file but unused.
+
+### 1000 Steps v4 (`stick/thousand-steps.mp4`, 25.2 s; silent copy `stick/thousand-steps-nosound.mp4`)
+- Fixed: the fall / get-up floated ~110 above the stairs; `ground_stairs()` rests the lowest joint on the step edges.
+- New finale on the flat summit (gate moved to XT+320): DISTRACTION punches first (lands on the face), the hero
+  cracks (`fire_cracks`) and ignites (`flames`, fire ring), DISTRACTION gets scared (79_73), then jab (13_17 1.95),
+  power cross (13_17 17.4), high kick (113_13 at 8.2 = the real top of the kick). `_contact_x()` places DISTRACTION
+  so each fist / foot really meets his chest. Side-on camera for the combo, low front camera for the power-up.
+- Pace: `SPEED_FAST = 1.55` everywhere except while a temptation is in the air (`SPEED = 1.28`, owner's request).
+- Owner adds his own YouTube audio: always deliver a silent copy too (`ffmpeg -i in.mp4 -c:v copy -an out.mp4`).
