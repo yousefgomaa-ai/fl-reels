@@ -56,14 +56,14 @@ PX0, PZ = -1500.0, 1450.0         # pitch: x from PX0 to GX (+ a little), z in [
 BR = 15.0                         # ball radius
 
 # ---------------------------------------------------------------- the story (story seconds)
-A_FEINT, A_SHOT = 1.45, 2.85                  # EGO skins him, scores
+A_FEINT, A_SHOT = 1.05, 2.9                   # EGO skins him, scores
 A_GOAL = A_SHOT + 0.42
 B_FLIP = 3.9                                  # the backflip for the crowd
 C_GO, C_SHOVE = 5.3, 6.45                     # DISCIPLINE dribbles, EGO shoves him down
 C_SHOT = 7.55
 C_GOAL = C_SHOT + 0.3
 LAUGH1 = (6.6, 9.0)
-D_UP, D_GO, D_PUSH, D_SEP, D_END = 8.25, 9.05, 9.6, 9.95, 11.8
+D_UP, D_GO, D_PUSH, D_SEP, D_END = 8.25, 9.05, 9.6, 9.95, 11.9
 E_GO, E_NUT, E_SHOT = 11.9, 13.05, 14.95      # DISCIPLINE: nutmeg, goal
 E_GOAL = E_SHOT + 0.42
 LAUGH2 = (E_NUT + 0.55, E_NUT + 2.4)
@@ -158,19 +158,17 @@ PLANS = {
     "EGO": [
         ("run", 0.0, A_FEINT, EGO_START, (1420.0, -60.0)),
         ("clip", A_FEINT, A_FEINT + 0.55, SIDE, 1.2, 2.0, (1420.0, -60.0), 0.0, 1.2, None),     # the feint
-        ("run", A_FEINT + 0.55, A_SHOT - 0.95, (1500.0, 120.0), (1880.0, 140.0)),
-        ("clip", A_SHOT - 0.95, A_SHOT + 0.6, KICK_RUN, 2.45, 3.95, (1880.0, 140.0), 0.0, 2.45, None),
-        ("run", A_SHOT + 0.6, B_FLIP, (2050.0, 160.0), (2250.0, 700.0)),                      # to the crowd
+        ("run", A_FEINT + 0.55, A_SHOT - 0.95, (1500.0, 120.0), (1700.0, 150.0)),
+        ("clip", A_SHOT - 0.95, A_GOAL + 0.25, KICK_RUN, 2.45, 2.45 + (A_GOAL + 0.25 - A_SHOT + 0.95), (1880.0, 140.0), 0.0, 2.45, None),
+        ("clip", A_GOAL + 0.25, B_FLIP, JOY, 0.9, 1.4, (2250.0, 700.0), -math.pi / 2, None, None),
         ("clip", B_FLIP, B_FLIP + 1.3, FLIP, 0.75, 2.05, (2250.0, 700.0), -math.pi / 2, 0.75, None),
-        ("clip", B_FLIP + 1.3, C_GO + 0.3, ARGUE, 3.5, 4.6, (2250.0, 760.0), -math.pi / 2 - 0.3, None, None),
-        ("run", C_GO + 0.3, C_SHOVE - 0.5, (2150.0, 600.0), (1560.0, 170.0)),
-        ("clip", C_SHOVE - 0.5, C_SHOVE + 0.55, SHOVE, 0.5, 1.5, (1560.0, 170.0), math.pi + 0.35, None, None),
-        ("run", C_SHOVE + 0.55, C_SHOT - 0.5, (1520.0, 150.0), (2050.0, 80.0)),
-        ("clip", C_SHOT - 0.5, C_SHOT + 0.5, KICK, 4.5, 5.5, (2050.0, 80.0), 0.0, 4.5, None),
-        ("clip", C_SHOT + 0.5, D_GO + 0.4, ARGUE, 5.3, 7.3, (2150.0, 80.0), math.pi, None, None),   # "come on!"
-        ("clip", D_GO + 0.4, D_PUSH + 0.35, SHOVE, 0.55, 1.4, (2150.0, 80.0), math.pi, None, None),
-        ("pair", D_SEP, D_END, ELB_B, 1.7, 3.6, (2150.0, 80.0), 0.0),                          # dragged back
-        ("run", D_END, E_GO, (2250.0, 120.0), (1700.0, -40.0)),
+        ("clip", B_FLIP + 1.3, C_GO, ARGUE, 3.5, 4.0, (2250.0, 760.0), -math.pi / 2 - 0.3, None, None),
+        ("run", C_GO, C_SHOVE - 0.5, (1950.0, 560.0), (1560.0, 170.0)),
+        ("clip", C_SHOVE - 0.5, C_SHOT - 0.6, SHOVE, 0.5, 1.6, (1560.0, 170.0), math.pi + 0.35, None, None),
+        ("clip", C_SHOT - 0.6, C_SHOT + 0.5, KICK, 4.4, 5.5, (2050.0, 80.0), 0.0, 4.4, None),
+        ("clip", C_SHOT + 0.5, D_GO + 0.4, ARGUE, 5.3, 7.3, (1800.0, 80.0), math.pi, None, None),   # "come on!"
+        ("clip", D_GO + 0.4, D_PUSH + 0.35, SHOVE, 0.55, 1.4, (1800.0, 80.0), math.pi, None, None),
+        ("pair", D_SEP, D_END, ELB_B, 1.7, 3.6, (1800.0, 80.0), 0.0),                          # dragged back
         ("clip", E_GO, E_NUT + 0.3, IDLE, 1.0, 2.2, (1700.0, -40.0), math.pi, None, None),      # legs apart: defend
         ("clip", E_NUT + 0.3, E_NUT + 0.85, TRIP, 0.62, 1.18, (1700.0, -40.0), 0.2, None, None),
         ("clip", E_NUT + 0.85, E_NUT + 1.5, DIVE, 3.3, 3.95, (1730.0, -30.0), math.pi + 0.2, None, None),
@@ -189,32 +187,31 @@ PLANS = {
         ("clip", C_SHOVE, C_SHOVE + 0.8, KOF, 0.7, 1.45, (1480.0, 120.0), 0.35, None, None),     # shoved down
         ("clip", C_SHOVE + 0.8, D_UP, KOF, 1.45, 1.45, (1480.0, 120.0), 0.35, None, None),
         ("clip", D_UP, D_GO, GETUP, 2.2, 4.6, (1380.0, 120.0), 0.0, None, None),
-        ("run", D_GO, D_PUSH - 0.05, (1420.0, 110.0), (1990.0, 85.0)),
-        ("clip", D_PUSH - 0.05, D_SEP, KOF, 0.7, 0.86, (1990.0, 85.0), 0.0, None, None),
-        ("pair", D_SEP, D_END, PULL_B, 1.4, 3.3, (1990.0, 85.0), math.pi),                      # held back
-        ("clip", D_END, E_GO, IDLE, 1.0, 1.5, (1600.0, 60.0), 0.0, None, None),
+        ("run", D_GO, D_PUSH - 0.05, (1420.0, 110.0), (1640.0, 85.0)),
+        ("clip", D_PUSH - 0.05, D_SEP, KOF, 0.7, 0.86, (1640.0, 85.0), 0.0, None, None),
+        ("pair", D_SEP, D_END, PULL_B, 1.4, 3.3, (1640.0, 85.0), math.pi),                      # held back
         ("run", E_GO, E_NUT, (850.0, -40.0), (1500.0, -40.0)),
         ("run", E_NUT, E_SHOT - 0.95, (1500.0, -40.0), (1720.0, 300.0), (1930.0, -20.0)),        # around him
         ("clip", E_SHOT - 0.95, E_SHOT + 0.6, KICK_RUN, 2.45, 3.95, (1930.0, -20.0), 0.0, 2.45, None),
-        ("clip", E_SHOT + 0.6, F_SHOT - 0.5, JOY, 0.9, 1.5, (2050.0, 0.0), 0.0, None, None),
-        ("clip", F_SHOT - 0.5, F_SHOT + 0.5, KICK, 4.5, 5.5, (2120.0, 260.0), -0.12, 4.5, None),
-        ("clip", F_SHOT + 0.5, G_GO + 0.3, IDLE, 1.0, 2.0, (2150.0, 260.0), math.pi, None, None),
-        ("run", G_GO + 0.3, G_STEAL, (1700.0, -250.0), (1180.0, 220.0)),                         # creeps up...
+        ("clip", E_SHOT + 0.6, F_SHOT - 0.7, JOY, 0.9, 1.5, (2050.0, 0.0), 0.0, None, None),
+        ("clip", F_SHOT - 0.7, F_SHOT + 0.5, KICK, 4.3, 5.5, (2120.0, 260.0), -0.12, 4.3, None),
+        ("clip", F_SHOT + 0.5, G_GO, IDLE, 1.0, 2.0, (2150.0, 260.0), math.pi, None, None),
+        ("run", G_GO, G_STEAL, (1700.0, -250.0), (1180.0, 220.0)),                               # creeps up...
         ("run", G_STEAL, G_SHOT - 0.5, (1180.0, 220.0), (1800.0, 40.0)),                         # ...and is gone
         ("clip", G_SHOT - 0.5, G_SHOT + 0.5, KICK, 4.5, 5.5, (1800.0, 40.0), 0.08, 4.5, None),
         ("clip", G_SHOT + 0.5, 99.0, JOY, 0.9, 2.5, (1880.0, 60.0), -math.pi / 2 + 0.4, None, None),
     ],
     "REF": [   # the referee runs in and drags EGO away; a steward holds DISCIPLINE
-        ("clip", 0.0, D_PUSH - 0.6, IDLE, 1.0, 1.0, (2500.0, 1250.0), -math.pi / 2, None, None),
-        ("run", D_PUSH - 0.6, D_SEP, (2450.0, 1100.0), (2250.0, 90.0)),
-        ("pair", D_SEP, D_END, ELB_A, 1.7, 3.6, (2150.0, 80.0), 0.0),
-        ("clip", D_END, 99.0, IDLE, 1.0, 1.0, (2300.0, -1200.0), math.pi / 2, None, None),
+        ("clip", 0.0, D_PUSH - 1.25, IDLE, 1.0, 1.0, (2150.0, 1250.0), -math.pi / 2, None, None),
+        ("run", D_PUSH - 1.25, D_SEP, (2150.0, 1100.0), (1900.0, 90.0)),
+        ("pair", D_SEP, D_END, ELB_A, 1.7, 3.6, (1800.0, 80.0), 0.0),
+        ("clip", D_END, 99.0, IDLE, 1.0, 1.6, (2300.0, -1200.0), math.pi, None, None),
     ],
     "STW": [
-        ("clip", 0.0, D_PUSH - 0.6, IDLE, 1.0, 1.0, (1600.0, 1250.0), -math.pi / 2, None, None),
-        ("run", D_PUSH - 0.6, D_SEP, (1650.0, 1100.0), (1870.0, 90.0)),
-        ("pair", D_SEP, D_END, PULL_A, 1.4, 3.3, (1990.0, 85.0), math.pi),
-        ("clip", D_END, 99.0, IDLE, 1.0, 1.0, (1700.0, -1200.0), math.pi / 2, None, None),
+        ("clip", 0.0, D_PUSH - 1.25, IDLE, 1.0, 1.0, (1350.0, 1250.0), -math.pi / 2, None, None),
+        ("run", D_PUSH - 1.25, D_SEP, (1350.0, 1100.0), (1520.0, 90.0)),
+        ("pair", D_SEP, D_END, PULL_A, 1.4, 3.3, (1640.0, 85.0), math.pi),
+        ("clip", D_END, 99.0, IDLE, 1.0, 1.6, (1700.0, -1200.0), 0.0, None, None),
     ],
 }
 PAIRS = {ELB_B: ELB_A, ELB_A: ELB_A, PULL_B: PULL_A, PULL_A: PULL_A}   # the pair shares A's axis
@@ -1000,6 +997,26 @@ SHOTS = [(0.0, "a_open"), (A_FEINT - 0.2, "a_feint"), (A_SHOT - 0.5, "a_shot"), 
          (G_GOAL + 0.05, "g_net"), (G_GOAL + 1.0, "end")]
 
 
+def _chain():
+    """every move starts where the last one ended (a jump is allowed only on a camera cut)"""
+    cuts = [t for t, _ in SHOTS]
+    for who, pl in PLANS.items():
+        for i in range(1, len(pl)):
+            sg = pl[i]
+            t = sg[1]
+            if any(abs(t - c) < 0.03 for c in cuts) or sg[0] == "pair":
+                continue
+            end = raw_pose(who, pl[i - 1], t - 1e-4)["hip"]
+            if sg[0] == "run":
+                pl[i] = sg[:3] + ((float(end[0]), float(end[2])),) + sg[4:]
+            else:
+                st = raw_pose(who, sg, t + 1e-4)["hip"]
+                dx, dz = float(end[0] - st[0]), float(end[2] - st[2])
+                pos = (sg[6][0] + dx, sg[6][1] + dz)
+                pos1 = None if sg[9] is None else (sg[9][0] + dx, sg[9][1] + dz)
+                pl[i] = sg[:6] + (pos,) + sg[7:9] + (pos1,)
+
+
 def shot_at(s):
     cur = SHOTS[0]
     for sh in SHOTS:
@@ -1027,9 +1044,9 @@ def camera(s):
     if kind == "c_shot":
         return PCam((2250, 130, 60), math.pi / 2 - 0.75, 0.05, 760, 1150, W, H, 0.6)
     if kind == "d_up":          # he gets up
-        return follow(s, "DIS", yaw=-0.45, dist=640, pitch=0.03, lead=60, f=1150, cy=0.62)
+        return follow(s, "DIS", yaw=0.35, dist=700, pitch=0.03, lead=160, f=1150, cy=0.62)
     if kind == "d_fight":       # side on to the fight, the stand on its feet behind
-        mid = (2070, 160, 80)
+        mid = (1720, 160, 80)
         return PCam(mid, 0.05 - 0.05 * u, 0.04, 820 - 50 * u, 1200, W, H, 0.6)
     if kind == "e_drib":        # behind him, low: the ball goes through EGO's legs
         p = pose_of("DIS", s)
@@ -1053,6 +1070,9 @@ def camera(s):
         return PCam((GX, 190, 320), math.pi / 2 - 0.05, 0.03, 760 + 60 * u, 1100, W, H, 0.58)
     # the end: DISCIPLINE calm, EGO sad, the stand going mad
     return PCam((1600, 170, 160), 0.2, 0.03, 950 + 50 * u, 1150, W, H, 0.64)
+
+
+_chain()
 
 
 # ---------------------------------------------------------------- time
@@ -1136,7 +1156,7 @@ def frame_story(t):
     draw_pitch(st, cam)
     draw_goal(st, cam, s, front=False)
     items = []
-    whos = ["EGO", "DIS"] + (["REF", "STW"] if D_PUSH - 0.7 <= s < D_END + 0.3 else [])
+    whos = ["EGO", "DIS"] + (["REF", "STW"] if D_PUSH - 1.3 <= s < E_GO else [])
     for w in whos:
         p = pose_of(w, s)
         items.append((cam.depth(p["hip"]), "p", (w, p)))
