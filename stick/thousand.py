@@ -39,7 +39,8 @@ from money import put, track, text  # noqa
 from orbit3d import pose3, blend3, PCam  # noqa
 
 FPS, SR = 30, 44100
-SPEED = 1.28
+SPEED = 1.28                     # while a temptation is in the air (owner: don't rush them)
+SPEED_FAST = 1.55                # everything else (owner: faster pace)
 HERE = os.path.dirname(os.path.abspath(__file__))
 BOLD = "InterDisplay-Bold.otf"
 SEMI = "Inter-SemiBold.otf"
@@ -1060,7 +1061,10 @@ def rate(s):
             r = min(r, 0.12)
     if S_FALL <= s < S_FALL + 0.6:
         r = min(r, 0.6)
-    return r * SPEED
+    for nm, t0, th, *_ in THROWS:     # the temptations keep their pace
+        if t0 - 0.1 <= s < th + 0.35:
+            return r * SPEED
+    return r * SPEED_FAST
 
 
 _V, _S = [0.0], [0.0]
