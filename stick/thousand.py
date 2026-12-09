@@ -39,7 +39,7 @@ from money import put, track, text  # noqa
 from orbit3d import pose3, blend3, PCam  # noqa
 
 FPS, SR = 30, 44100
-SPEED = 1.24
+SPEED = 1.28
 HERE = os.path.dirname(os.path.abspath(__file__))
 BOLD = "InterDisplay-Bold.otf"
 SEMI = "Inter-SemiBold.otf"
@@ -51,9 +51,9 @@ THICK = 520.0                    # rock under the steps
 STAIR, ST_A, ST_T, ST_LOW0 = "083/83_27", 4.55, 1.3, 9.0    # two steps per cycle; lowest foot at the cycle start
 XT = 2100.0                      # the top landing starts here
 HT = math.floor(XT / RUN) * RISE
-GATE_X = XT + 170.0              # a stone gate on the summit, gold light inside
+GATE_X = XT + 320.0              # a stone gate on the summit, gold light inside
 DOOR_X = GATE_X
-D_X = XT + 60.0                  # DISTRACTION stands at the top of the stairs
+D_X = XT + 160.0                 # DISTRACTION stands on the summit, in front of the gate
 PARTY = (720.0, -HALF - 120)     # the party door floats beside the stairs (x, z)
 
 
@@ -83,9 +83,10 @@ PLAN = [
     ("fall", 12.3, 13.4, None, None, None),                  # ...grab him: he falls
     ("lie", 13.4, 14.4, None, None, None),
     ("getup", 14.4, 16.0, None, None, None),
-    ("climb", 16.0, 19.4, 540, 1925),                        # the sprint (fast)
-    ("fight", 19.4, 24.2, None, None, None),
-    ("door", 24.2, 26.6, None, None, None),
+    ("climb", 16.0, 19.0, 540, XT - 10),                     # the sprint (fast)
+    ("walkon", 19.0, 19.4, None, None, None),                # onto the summit
+    ("fight", 19.4, 24.35, None, None, None),
+    ("door", 24.35, 26.8, None, None, None),
 ]
 HIT_PHONE, HIT_COUCH, HIT_TV, HIT_PIZZA, HIT_SLOT, HIT_ALARM = 1.25, 2.95, 4.4, 6.05, 7.65, 10.6
 HITS = (HIT_PHONE, HIT_TV, HIT_PIZZA, HIT_SLOT, HIT_ALARM)
@@ -96,14 +97,13 @@ S_FEAR0, S_FALL, S_LAUGH0, S_LAUGH1 = 11.1, 12.3, 12.9, 14.4
 S_FB = 13.5                       # the flashback is inserted here
 S_UP0, S_UP1 = 14.4, 16.0
 S_FIGHT = 19.4
-F_JAB_D, F_JAB1, F_JAB2, F_POWER = 20.3, 21.1, 21.8, 22.9
-F_SWITCH = F_POWER - 0.55        # from boxing into the high kick (113_13, foot up at 8.05)
-S_DOOR = 24.2
-S_LINE1, S_LINE2 = 25.3, 26.0
-S_END = 27.4
+# the fight: DISTRACTION hits first, he cracks and catches fire, then jab, cross, high kick (all landing)
+F_DHIT, F_CRACK, F_IGNITE, F_J1, F_J2, F_POWER = 19.85, 20.25, 20.95, 21.6, 22.2, 23.0
+S_DOOR = 24.35
+S_LINE1, S_LINE2 = 25.45, 26.15
+S_END = 27.55
 X_FALL = 520.0
-X_F = 1950.0                      # where he stands to fight (on the stairs)
-XD_F = X_F + 126.0                # DISTRACTION, three steps above him
+X_F = XT + 40.0                   # where he stands to fight (on the summit)
 
 PURPLE = (140, 80, 220)
 
@@ -143,6 +143,8 @@ def hero_x(s):
         return lerp(X_F, GATE_X - 10, smooth(prog(s, S_DOOR, S_DOOR + 2.0)))
     if s >= S_FIGHT:
         return X_F
+    if s >= 19.0:
+        return lerp(XT - 10, X_F, (s - 19.0) / 0.4)
     last = 0.0
     for sg in PLAN:
         if sg[1] > s:
@@ -167,6 +169,13 @@ def on_floor(p, x):
     return {j: v + np.array([0.0, dy, 0.0]) for j, v in p.items()}
 
 
+def ground_stairs(p, margin=10.0, w=1.0):
+    """move a body so its lowest joint rests on the stairs under it (w = how much)"""
+    g = min(v[1] - h(v[0]) for v in p.values())
+    dy = (margin - g) * w
+    return {j: v + np.array([0.0, dy, 0.0]) for j, v in p.items()}
+
+
 def tilt(p, hipx):
     """lay a lying body along the slope of the stairs"""
     k = RISE / RUN
@@ -181,10 +190,44 @@ def b3(a, b, k):
     return blend3(a, b, k)
 
 
-def fight_clip_t(s):
-    """hero boxing (13_17): guard, jab, jab"""
-    ks = np.array([(S_FIGHT, 1.2), (F_JAB1 - 0.35, 1.6), (F_JAB1, 1.95), (F_JAB2 - 0.35, 3.0), (F_JAB2, 3.3), (F_SWITCH, 3.8)])
-    return float(np.interp(s, ks[:, 0], ks[:, 1]))
+def _box(t, x=None):
+    x = X_F if x is None else x
+    return on_floor(P3("013/13_17", t, (x, 0.0), 0.0, S), x)
+
+
+FIGHT_MOVES = [   # hero: (from, to, clip, [(story s, clip t), ...])
+    (S_FIGHT, F_J1 - 0.35, "013/13_17", [(S_FIGHT, 1.2), (F_DHIT, 1.45), (F_J1 - 0.35, 1.6)]),
+    (F_J1 - 0.35, F_J1 + 0.3, "013/13_17", [(F_J1 - 0.35, 1.6), (F_J1, 1.95), (F_J1 + 0.3, 2.3)]),          # jab
+    (F_J1 + 0.3, F_J2 + 0.4, "013/13_17", [(F_J1 + 0.3, 16.95), (F_J2, 17.4), (F_J2 + 0.4, 17.85)]),       # power cross
+    (F_J2 + 0.4, 99.0, "113/113_13", [(F_J2 + 0.4, 7.55), (F_POWER, 8.2), (F_POWER + 0.5, 8.65), (F_POWER + 1.1, 9.3)]),   # high kick
+]
+
+
+def _move_pose(mv, s):
+    s0, s1, nm, ks = mv
+    ks = np.array(ks)
+    t = float(np.interp(s, ks[:, 0], ks[:, 1]))
+    return on_floor(P3(nm, t, (X_F, 0.0), 0.0, S), X_F)
+
+
+def fight_hero(s, react=True):
+    for i, mv in enumerate(FIGHT_MOVES):
+        if mv[0] <= s < mv[1] or i == len(FIGHT_MOVES) - 1:
+            p = _move_pose(mv, s)
+            if i and s < mv[0] + 0.12:          # ease out of the last move
+                p = b3(_move_pose(FIGHT_MOVES[i - 1], mv[0] - 0.001), p, smooth((s - mv[0]) / 0.12))
+            break
+    if react and F_DHIT <= s < F_DHIT + 0.6:     # DISTRACTION's punch snaps his head back
+        k = 0.6 * (1 - smooth(prog(s, F_DHIT + 0.12, F_DHIT + 0.6)))
+        q = on_floor(P3("090/90_18", 0.7 + 0.15 * prog(s, F_DHIT, F_DHIT + 0.3), (X_F, 0.0), 0.0, S), X_F)
+        p = b3(p, q, k)
+        p = {j: v + np.array([-18.0 * k, 0.0, 0.0]) for j, v in p.items()}
+    return p
+
+
+def hit_part(s):
+    p = fight_hero(s, False)
+    return "hr" if p["hr"][0] >= p["hl"][0] else "hl"
 
 
 def raw_hero(s):
@@ -203,20 +246,19 @@ def raw_hero(s):
             p = P3("104/104_13", lerp(0.62, 1.18, u / 0.5), (x, 0.0), 0.0, S)
         else:
             p = P3("090/90_16", lerp(3.3, 3.95, (u - 0.5) / 0.5), (x + 30, 0.0), math.pi, S)
-        return tilt(on_floor(p, x), x)
+        p = tilt(on_floor(p, x), x)
+        return ground_stairs(p, margin=lerp(30, 10, clamp((u - 0.5) / 0.5))) if u >= 0.5 else p
     if kind == "lie":
-        return tilt(on_floor(P3("140/140_01", 1.7, (X_FALL + 40, 0.0), 0.0, S), X_FALL + 40), X_FALL + 40)
+        return ground_stairs(tilt(on_floor(P3("140/140_01", 1.7, (X_FALL + 40, 0.0), 0.0, S), X_FALL + 40), X_FALL + 40))
     if kind == "getup":
         u = (s - S_UP0) / (S_UP1 - S_UP0)
         p = on_floor(P3("140/140_01", lerp(1.7, 4.6, u), (X_FALL + 40, 0.0), 0.0, S), X_FALL + 40)
-        return tilt(p, X_FALL + 40) if u < 0.6 else b3(tilt(p, X_FALL + 40), p, smooth((u - 0.6) / 0.4))
+        p = tilt(p, X_FALL + 40) if u < 0.6 else b3(tilt(p, X_FALL + 40), p, smooth((u - 0.6) / 0.4))
+        return ground_stairs(p)
+    if kind == "walkon":
+        return on_floor(P3("007/07_01", 0.3 + (s * 1.0) % 1.2, (x, 0.0), 0.0, S), x)
     if kind == "fight":
-        box = on_floor(P3("013/13_17", fight_clip_t(min(s, F_SWITCH)), (X_F, 0.0), 0.0, S), X_F)
-        if s < F_SWITCH:
-            return box
-        kt = float(np.interp(s, [F_SWITCH, F_POWER, F_POWER + 0.6], [7.55, 8.05, 8.65]))
-        kick = on_floor(P3("113/113_13", kt, (X_F, 0.0), 0.0, S), X_F)
-        return b3(box, kick, smooth((s - F_SWITCH) / 0.2))
+        return fight_hero(s)
     if x < XT:                # the last steps, then through the gate
         return climb_pose(x)
     return on_floor(P3("007/07_01", 0.3 + ((s - S_DOOR) * 1.0) % 1.2, (x, 0.0), 0.0, S), x)
@@ -237,6 +279,48 @@ def hero_pose(s):
 
 
 # ---------------------------------------------------------------- DISTRACTION
+def _dis_fight_raw(s, xd):
+    """guard / attack / scared, before the hit reactions"""
+    if s < F_DHIT + 0.35:
+        ks = np.array([(S_FIGHT - 0.8, 1.2), (F_DHIT - 0.35, 8.55), (F_DHIT, 8.9), (F_DHIT + 0.35, 9.25)])
+        return on_floor(P3("013/13_17", float(np.interp(s, ks[:, 0], ks[:, 1])), (xd, 0.0), math.pi, S * 1.08), xd)
+    guard = on_floor(P3("013/13_17", 1.2 + 0.2 * (1 + math.sin((s - F_DHIT) * 3.0)), (xd, 0.0), math.pi, S * 1.08), xd)
+    if s < F_IGNITE - 0.1:
+        return b3(on_floor(P3("013/13_17", 9.25, (xd, 0.0), math.pi, S * 1.08), xd), guard, smooth(prog(s, F_DHIT + 0.35, F_DHIT + 0.6)))
+    scared = on_floor(P3("079/79_73", 1.2 + (s - F_IGNITE) * 0.9, (xd, 0.0), math.pi, S * 1.08), xd)
+    k = smooth(prog(s, F_IGNITE - 0.1, F_IGNITE + 0.15)) * (1 - smooth(prog(s, F_J1 - 0.45, F_J1 - 0.2)))
+    return b3(guard, scared, k)
+
+
+def _chest(p):
+    return p["hip"] + (p["neck"] - p["hip"]) * 0.7
+
+
+def _contact_x():
+    """where DISTRACTION must stand so each punch / kick meets his chest (and his punch meets the hero's head)"""
+    out = {}
+    q = _dis_fight_raw(F_DHIT, 0.0)
+    fist = min((q["hl"], q["hr"]), key=lambda v: v[0])
+    out["d"] = fight_hero(F_DHIT, False)["head"][0] + 6 - fist[0]
+    for nm, th, part in (("j1", F_J1, None), ("j2", F_J2, None), ("k", F_POWER, "fr")):
+        tip = fight_hero(th, False)[part or hit_part(th)]
+        out[nm] = tip[0] + 8 - _chest(_dis_fight_raw(th, 0.0))[0]
+    return out
+
+
+_CX = {}
+
+
+def dis_x(s):
+    if not _CX:
+        _CX.update(_contact_x())
+    c = _CX
+    ks = np.array([(S_FIGHT - 1.0, D_X), (F_DHIT - 0.35, c["d"]), (F_DHIT + 0.4, c["d"] + 10), (F_IGNITE, c["d"] + 10),
+                   (F_IGNITE + 0.3, c["d"] + 40), (F_J1 - 0.3, c["j1"]), (F_J1 + 0.3, c["j1"] + 22), (F_J2 - 0.3, c["j2"]),
+                   (F_J2 + 0.35, c["j2"] + 26), (F_POWER - 0.3, c["k"]), (F_POWER, c["k"])])
+    return float(np.interp(s, ks[:, 0], ks[:, 1]))
+
+
 def dis_pose(s):
     x = D_X
     if s < S_FALL:
@@ -246,20 +330,18 @@ def dis_pose(s):
         return on_floor(P3("079/79_70", ct, (x, 0.0), math.pi, S * 1.08), x)
     if s < S_FIGHT - 0.8:
         return on_floor(P3("079/79_73", 1.5 + ((s - S_UP1) * 0.8) % 4.0, (x, 0.0), math.pi, S * 1.08), x)
-    xd = XD_F if s >= S_FIGHT else lerp(D_X, XD_F, smooth(prog(s, S_FIGHT - 0.8, S_FIGHT)))
+    xd = dis_x(min(s, F_POWER))
     if s < F_POWER:
-        ks = np.array([(S_FIGHT - 0.8, 1.2), (F_JAB_D - 0.35, 8.55), (F_JAB_D, 8.9), (F_JAB1, 9.3), (F_JAB2, 9.6), (F_POWER, 10.0)])
-        ct = float(np.interp(s, ks[:, 0], ks[:, 1]))
-        p = on_floor(P3("013/13_17", ct, (xd, 0.0), math.pi, S * 1.08), xd)
-        for hit in (F_JAB1, F_JAB2):          # his head snaps on the jabs
-            if hit <= s < hit + 0.35:
-                q = on_floor(P3("090/90_18", 0.75 + 0.2 * (s - hit) / 0.35, (xd, 0.0), math.pi, S * 1.08), xd)
-                p = b3(p, q, 0.55 * (1 - (s - hit) / 0.35))
+        p = _dis_fight_raw(s, xd)
+        for hit in (F_J1, F_J2):          # each punch knocks him back
+            if hit <= s < hit + 0.45:
+                q = on_floor(P3("090/90_18", 0.7 + 0.18 * (s - hit) / 0.45, (xd, 0.0), math.pi, S * 1.08), xd)
+                p = b3(p, q, 0.8 * (1 - smooth((s - hit) / 0.45)))
         return p
-    # the kick: flung off the side of the stairs, into the void
+    # the kick: launched backwards off the side of the summit, into the void
     u = s - F_POWER
     p = on_floor(P3("090/90_18", lerp(0.7, 1.45, clamp(u / 0.7)), (xd, 0.0), math.pi, S * 1.08), xd)
-    off = np.array([40.0 * u, 160 * u - 700 * u * u, -520.0 * min(u, 1.6)])
+    off = np.array([150.0 * min(u, 1.2), 230 * u - 380 * u * u, -480.0 * min(u, 1.6)])
     return {j: v + off for j, v in p.items()}
 
 
@@ -342,7 +424,8 @@ def side_cam(s, yaw=math.pi * 0.98, dist=640, pitch=0.08, f=1250):
 
 SHOTS = [   # (start, kind)
     (0.0, "chase_r"), (1.75, "chase"), (3.75, "side"), (5.0, "front"), (6.75, "chase_l"), (8.2, "chase_party"), (10.0, "side"),
-    (11.1, "chase_fear"), (12.85, "laugh"), (14.4, "getup"), (16.0, "chase_fast"), (S_FIGHT, "orbit"), (F_POWER + 0.35, "over_edge"), (S_DOOR, "chase_door")]
+    (11.1, "chase_fear"), (12.85, "laugh"), (14.4, "getup"), (16.0, "chase_fast"), (S_FIGHT, "orbit"), (F_CRACK - 0.1, "powerup"), (F_J1 - 0.45, "combo"),
+    (F_POWER + 0.35, "over_edge"), (S_DOOR, "chase_door")]
 
 
 def shot_at(s):
@@ -384,14 +467,23 @@ def camera(s):
         return pov_cam(s, pitch=lerp(-0.7, -0.24, smooth(prog(s, S_UP0, S_UP1)))), True
     if kind == "chase_fast":
         return chase_cam(s, dist=480, yaw_off=0.1 + 0.1 * math.sin(u), pitch=0.12, f=1000), False
-    if kind == "orbit":
-        mid = ((X_F + XD_F) / 2, h(X_F) + 170, 0.0)
-        a = lerp(math.pi * 0.12, -math.pi * 0.12, smooth(prog(s, S_FIGHT, F_POWER)))
-        dist = 470 - 110 * smooth(prog(s, F_POWER - 0.6, F_POWER))
-        return PCam(mid, math.pi + a, 0.06, dist, 1300, W, H, 0.55), False
-    if kind == "over_edge":   # over the edge of the stairs: he falls into the fog
+    if kind == "orbit":       # side on: the two of them, his punch lands
+        mid = ((X_F + dis_x(s)) / 2, HT + 150, 0.0)
+        a = lerp(math.pi * 0.2, math.pi * 0.08, smooth(prog(s, S_FIGHT, F_CRACK)))
+        return PCam(mid, math.pi + a, 0.06, 470 - 40 * u, 1250, W, H, 0.55), False
+    if kind == "powerup":     # low, in front of him: the cracks, the fire
+        p = hero_pose(s)
+        tgt = (p["hip"][0], p["hip"][1] + 70, 0.0)
+        return PCam(tgt, -math.pi / 2 + 1.0 - 0.15 * u, -0.06, 360 - 70 * smooth(clamp(u / 1.2)), 1100, W, H, 0.55), False
+    if kind == "combo":       # side on again for the jab, the cross and the kick
+        mid = ((X_F + dis_x(min(s, F_POWER))) / 2, HT + 140, 0.0)
+        a = lerp(math.pi * 0.1, -math.pi * 0.1, smooth(prog(s, F_J1 - 0.45, F_POWER)))
+        dist = 450 - 100 * smooth(prog(s, F_POWER - 0.5, F_POWER))
+        return PCam(mid, math.pi + a, 0.05, dist, 1250, W, H, 0.55), False
+    if kind == "over_edge":   # over the edge of the summit: he falls into the fog
         hip = dis_pose(s)["hip"]
-        tgt = (XD_F, max(h(XD_F) - 260, (h(XD_F) + hip[1]) / 2), max(-420, (hip[2] - HALF) / 2))
+        xk = dis_x(F_POWER)
+        tgt = (xk + 100, max(HT - 260, (HT + hip[1]) / 2), max(-460, (hip[2] - HALF - 90) / 2))
         return PCam(tgt, math.pi * 0.5 + 0.35, 0.95, 820, 1100, W, H, 0.5), False
     return pov_cam(s, pitch=-0.05), True
 
@@ -613,15 +705,110 @@ def scarf(d, p2, sc, f=1, t=0.0):
     poly(d, [(nx, ny), (nx - f * 54 * sc, ny + 20 * sc + wv), (nx - f * 40 * sc, ny + 40 * sc + wv)], (214, 44, 44, 255))
 
 
+def crack_amt(s):
+    return smooth(prog(s, F_CRACK, F_IGNITE)) * (1 - 0.6 * smooth(prog(s, S_DOOR + 0.8, S_DOOR + 1.8)))
+
+
+def fire_amt(s):
+    return smooth(prog(s, F_IGNITE - 0.08, F_IGNITE + 0.2)) * (1 - 0.7 * smooth(prog(s, S_DOOR + 0.8, S_DOOR + 1.8)))
+
+
+_CRK = None
+
+
+def _crack_lines():
+    """fixed jagged cracks per bone (u along the bone, sideways jitter), with branches"""
+    global _CRK
+    if _CRK is None:
+        rng = np.random.default_rng(23)
+        _CRK = []
+        for a, b in (("neck", "hip"), ("hip", "kl"), ("kl", "fl"), ("hip", "kr"), ("kr", "fr"), ("neck", "el"), ("el", "hl"),
+                     ("neck", "er"), ("er", "hr"), ("neck", "hip")):
+            pts = [(u, rng.uniform(-1, 1) * 7) for u in np.linspace(0.05, 0.95, 7)]
+            _CRK.append((a, b, pts))
+            for _ in range(2):
+                i = int(rng.integers(1, 6))
+                u0, j0 = pts[i]
+                sg = 1 if rng.uniform() < 0.5 else -1
+                _CRK.append((a, b, [(u0, j0), (u0 + rng.uniform(0.04, 0.1), j0 + sg * rng.uniform(8, 14)),
+                                    (u0 + rng.uniform(0.1, 0.18), j0 + sg * rng.uniform(15, 22))]))
+    return _CRK
+
+
+def fire_cracks(st, sp, sc, s, k):
+    d = ImageDraw.Draw(st)
+    segs = []
+    for a, b, pts in _crack_lines():
+        (ax, ay), (bx, by) = sp[a], sp[b]
+        L = math.hypot(bx - ax, by - ay) + 1e-6
+        nx, ny = -(by - ay) / L, (bx - ax) / L
+        n = max(2, int(round(len(pts) * min(1.0, k * 1.3))))
+        segs.append([(ax + (bx - ax) * u + nx * j * sc, ay + (by - ay) * u + ny * j * sc) for u, j in pts[:n]])
+    hx, hy = sp["head"]
+    if k > 0.5:
+        segs.append([(hx - 14 * sc, hy - 24 * sc), (hx - 4 * sc, hy - 10 * sc), (hx - 10 * sc, hy + 2 * sc), (hx - 2 * sc, hy + 12 * sc)])
+        segs.append([(hx + 16 * sc, hy - 18 * sc), (hx + 8 * sc, hy - 6 * sc)])
+    pulse = 0.8 + 0.2 * math.sin(s * 13)
+    glow_at(st, [p_ for pts in segs for p_ in pts[::2]], 12 * sc, (255, 110, 20), int(150 * k * pulse), blur=0.7)
+    for pts in segs:
+        line(d, pts, (120, 20, 6, int(255 * k)), max(1.5, 5.0 * sc))
+        line(d, pts, (255, 120, 20, int(255 * k)), max(1.2, 3.0 * sc))
+        line(d, pts, (255, 236, 150, int(255 * k)), max(0.8, 1.2 * sc))
+
+
+def _flame(d, x, y, r, col, a, lean=0.0):
+    """a teardrop flame tongue, point up"""
+    pts = [(x + lean * r * 1.6, y - r * 2.6)]
+    for ang in np.linspace(-0.25, math.pi + 0.25, 9):
+        pts.append((x + math.cos(ang) * r, y + math.sin(ang) * r * 0.9))
+    poly(d, pts, col + (int(a),))
+
+
+FIRE_BONES = (("neck", "hip"), ("hip", "kl"), ("kl", "fl"), ("hip", "kr"), ("kr", "fr"), ("neck", "el"), ("el", "hl"),
+              ("neck", "er"), ("er", "hr"), ("head", "neck"))
+
+
+def flames(st, sp, sc, s, amt, back=True, burst=0.0):
+    """fire climbing off his body: big soft tongues behind, small bright ones in front"""
+    if back:
+        glow_at(st, [sp["hip"], sp["neck"], sp["head"]], (95 + 60 * burst) * sc, (255, 90, 10), int(120 * amt), blur=0.7)
+    d = ImageDraw.Draw(st)
+    rng = np.random.default_rng(3 if back else 4)
+    n = 46 if back else 30
+    for i in range(n):
+        a, b = FIRE_BONES[int(rng.integers(0, len(FIRE_BONES)))]
+        u = rng.uniform(0.0, 1.0)
+        ph = (s * (1.7 if back else 2.3) + rng.uniform()) % 1.0
+        (ax, ay), (bx, by) = sp[a], sp[b]
+        x = ax + (bx - ax) * u + rng.normal(0, 8) * sc + 9 * sc * math.sin(s * 7 + i)
+        y = ay + (by - ay) * u - ph * (95 if back else 60) * sc * (1 + burst)
+        r = (1 - ph) ** 0.7 * (15 if back else 8) * sc * (1 + 0.6 * burst) * rng.uniform(0.7, 1.3)
+        if r < 0.8:
+            continue
+        col = (255, 236, 140) if ph < 0.25 else ((255, 150, 30) if ph < 0.55 else (220, 60, 20))
+        if back and ph > 0.75:
+            col = (60, 36, 40)
+        _flame(d, x, y, r, col, 230 * amt * (1 - ph * 0.6), lean=0.25 * math.sin(s * 5 + i))
+
+
 def draw_hero(st, cam, p, s, expr="determined"):
     sp = cam.pose(p)
     sc = S * cam.scale_at(p["hip"])
     f = cam.facing(0.0)
-    figure(st, sp, sc, light=(0.4, -0.9))
+    ck, fa = crack_amt(s), fire_amt(s)
+    burst = max(0.0, 1 - abs(s - F_IGNITE - 0.1) / 0.35)
+    if fa > 0:
+        flames(st, sp, sc, s, fa, True, burst)
+    body = tuple(int(lerp(c, w, ck)) for c, w in zip((255, 255, 255), (255, 226, 200)))
+    figure(st, sp, sc, light=(0.4, -0.9), body=body)
     d = ImageDraw.Draw(st)
     if np.dot(np.array([1.0, 0.0, 0.0]), cam.fw) < 0.55 or s >= S_FALL and s < S_UP1:   # no face when seen from behind
         face(d, sp, expr, f, s)
     scarf(d, sp, sc, f, s)
+    if ck > 0:
+        fire_cracks(st, sp, sc, s, ck)
+    if fa > 0:
+        flames(st, sp, sc, s, fa, False, burst)
     return sp, sc
 
 
@@ -862,9 +1049,15 @@ def rate(s):
         r = min(r, 0.3)
     if F_POWER <= s < F_POWER + 0.06:
         r = min(r, 0.1)
-    for th in (F_JAB1, F_JAB2):
-        if th - 0.1 <= s < th + 0.12:
-            r = min(r, 0.5)
+    if F_DHIT - 0.15 <= s < F_DHIT + 0.15:
+        r = min(r, 0.5)
+    if F_IGNITE - 0.1 <= s < F_IGNITE + 0.3:
+        r = min(r, 0.55)
+    for th in (F_J1, F_J2):
+        if th - 0.15 <= s < th + 0.15:
+            r = min(r, 0.45)
+        if th <= s < th + 0.04:
+            r = min(r, 0.12)
     if S_FALL <= s < S_FALL + 0.6:
         r = min(r, 0.6)
     return r * SPEED
@@ -945,7 +1138,7 @@ def frame_story(t):
     cam, pov = camera(s)
     sh = 0.0
     for at, amp in ((HIT_PHONE, 16), (HIT_COUCH, 8), (HIT_TV, 16), (HIT_PIZZA, 10), (HIT_SLOT, 18), (HIT_ALARM, 12), (S_FALL + 0.55, 20),
-                    (F_JAB1, 8), (F_JAB2, 8), (F_POWER, 30)):
+                    (F_DHIT, 12), (F_IGNITE, 16), (F_J1, 16), (F_J2, 22), (F_POWER, 30)):
         if at <= s < at + 0.35:
             sh = max(sh, amp * (1 - (s - at) / 0.35))
     st = Image.new("RGBA", (W * K, H * K), (0, 0, 0, 0))
@@ -985,7 +1178,7 @@ def frame_story(t):
         elif kind == "door":
             draw_door(st, d, cam, s)
         elif kind == "dis":
-            expr = "laugh" if S_FALL <= s < S_UP1 else ("shocked" if s >= F_POWER else ("nervous" if s >= S_UP1 else "smug"))
+            expr = "laugh" if S_FALL <= s < S_UP1 else ("shocked" if s >= F_IGNITE else ("nervous" if S_UP1 <= s < S_FIGHT else "smug"))
             draw_dis(st, cam, dis_pose(s), s, expr, a=1 - smooth(prog(s, F_POWER + 1.15, S_DOOR)))
         elif kind == "hero":
             draw_hero(st, cam, hero_pose(s), s, hero_expr(s))
@@ -1022,8 +1215,33 @@ def frame_story(t):
     for nm, t0, th, part, sz, spin in THROWS:
         if nm != "couch":
             shatter(st, cam, strike_point(nm), s, th, IMPACT_COLS[nm], n=46 if nm == "slot" else 34, seed=len(nm) * 7)
-    if F_POWER <= s < F_POWER + 0.9:
-        shatter(st, cam, hero_pose(F_POWER)["fr"] + np.array([30, 0, 0]), s, F_POWER, [(200, 130, 255), (255, 255, 255)], n=50, speed=700, seed=5)
+    for th, part in ((F_J1, None), (F_J2, None), (F_POWER, "fr")):     # the fire trail of each strike, then the hit
+        part = part or hit_part(th)
+        if th - 0.25 <= s < th + 0.06:
+            pts = [hero_pose(s - kk * 0.02)[part] for kk in range(12)]
+            pts = [cam.pt(q) for q in pts if cam.depth(q) > 20]
+            for kk in range(len(pts) - 1):
+                w_ = 30 * (1 - kk / 12) * cam.scale_at(hero_pose(s)[part])
+                col = (255, 240, 170) if kk < 3 else ((255, 150, 30) if kk < 7 else (220, 60, 20))
+                line(d, [pts[kk], pts[kk + 1]], col + (int(230 * (1 - kk / 12)),), max(1, w_))
+        at = hero_pose(th)[part]
+        big = 1.6 if th == F_POWER else 1.0
+        shatter(st, cam, at, s, th, [(255, 160, 30), (255, 236, 150), (190, 110, 255), (220, 60, 20)], n=int(40 * big),
+                speed=520 * big, seed=int(th * 10))
+        if th <= s < th + 0.5 and cam.depth(at) > 20:      # a ring of fire bursts out of the hit
+            u_ = (s - th) / 0.5
+            x_, y_ = cam.pt(at)
+            r_ = (40 + 260 * u_) * big * cam.scale_at(at)
+            ell(d, x_, y_, r_, r_ * 0.8, None, (255, 150, 40, int(230 * (1 - u_))), max(2, int(9 * (1 - u_) * cam.scale_at(at))))
+    shatter(st, cam, fight_hero(F_DHIT, False)["head"], s, F_DHIT, [(200, 130, 255), (255, 255, 255)], n=22, speed=380, seed=9)
+    if F_IGNITE <= s < F_IGNITE + 0.6:      # he ignites: a ring of fire runs over the summit
+        u_ = (s - F_IGNITE) / 0.6
+        c0 = hero_pose(s)["hip"]
+        ring = [(c0[0] + math.cos(a_) * (40 + 420 * u_), HT + 4, math.sin(a_) * (40 + 420 * u_)) for a_ in np.linspace(0, 2 * math.pi, 40)]
+        ring = [cam.pt(q) for q in ring if cam.depth(q) > 20]
+        if len(ring) > 3:
+            line(d, ring, (255, 150, 40, int(240 * (1 - u_))), max(2, 12 * (1 - u_)))
+            line(d, ring, (255, 236, 160, int(240 * (1 - u_))), max(1, 4 * (1 - u_)))
     if pov:
         near_hit = False
         pov_limbs(st, cam, hero_pose(s), s, near=14.0 if near_hit else 1e9)
@@ -1063,9 +1281,11 @@ def frame_story(t):
         al = smooth(prog(s, t0, t0 + 0.35))
         if al > 0:
             text(im, W / 2, 330 + j * 104, ln, 88, col=col, a=al)
-    for at, amt in ((HIT_PHONE, 40), (HIT_TV, 40), (HIT_PIZZA, 30), (HIT_SLOT, 45), (HIT_ALARM, 30), (F_POWER, 70)):
+    for at, amt in ((HIT_PHONE, 40), (HIT_TV, 40), (HIT_PIZZA, 30), (HIT_SLOT, 45), (HIT_ALARM, 30), (F_J1, 35), (F_J2, 45), (F_POWER, 70)):
         if at <= s < at + 0.12:
             im.alpha_composite(Image.new("RGBA", im.size, (255, 255, 255, int(amt * (1 - (s - at) / 0.12)))))
+    if F_IGNITE <= s < F_IGNITE + 0.25:    # the flash of fire
+        im.alpha_composite(Image.new("RGBA", im.size, (255, 150, 50, int(110 * (1 - (s - F_IGNITE) / 0.25)))))
     for t0, _ in SHOTS[1:]:      # a hard cut gets a one-frame blink
         if abs(t - video_of(t0)) < 0.034:
             im.alpha_composite(Image.new("RGBA", im.size, (255, 255, 255, 50)))
@@ -1108,8 +1328,19 @@ def audio():
     for k in range(int((S_PARTY1 - S_PARTY0) * 2)):            # the party's muffled bass
         mix_in(out, tone(50, 0.2, (1, 2), a=0.005, d=0.18), video_of(S_PARTY0 + k * 0.5), 0.45, 0.0)
     burst(video_of(S_FALL + 0.55), 0.5, 40, 900, 1.0, 40)       # the fall
-    for th in (F_JAB1, F_JAB2):
-        burst(video_of(th), 0.2, 60, 1200, 0.8, 42)
+    burst(video_of(F_DHIT), 0.2, 60, 1400, 0.8, 41)              # he gets hit
+    for k in range(4):                                           # the cracks
+        burst(video_of(F_CRACK + 0.15 * k), 0.12, 1500, 7000, 0.35 + 0.1 * k, 50 + k)
+    w = noise(1.2, 60, lo=150, hi=3000)[:int(1.2 * SR)] * env(int(1.2 * SR), 0.02, 1.0)
+    mix_in(out, w, video_of(F_IGNITE) - 0.05, 1.0, 0.0)          # WHOOMPH: he ignites
+    mix_in(out, tone(45, 1.0, (1, 2), a=0.003, d=0.9), video_of(F_IGNITE), 0.8, 0.0)
+    fire = noise(DUR, 61, lo=400, hi=5000)[:int(DUR * SR)] * (0.6 + 0.4 * np.sin(tt * 23) * np.sin(tt * 7))
+    fire *= np.clip((tt - video_of(F_IGNITE)) / 0.3, 0, 1) * np.clip((video_of(S_DOOR + 1.6) - tt) / 0.8, 0, 1)
+    out += fire[:, None] * 0.05                                  # the crackle of the fire around him
+    for th in (F_J1, F_J2):
+        burst(video_of(th), 0.3, 40, 900, 1.0, 42)
+        burst(video_of(th), 0.25, 1200, 6000, 0.4, 44)
+        mix_in(out, tone(55, 0.35, (1, 2), a=0.002, d=0.3), video_of(th), 0.6, 0.0)
     burst(video_of(F_POWER), 0.8, 30, 2000, 1.0, 43)
     mix_in(out, tone(40, 1.2, (1, 2), a=0.002, d=1.1), video_of(F_POWER), 0.9, 0.0)
     mix_in(out, tone(660, 1.6, (1, 2, 3), a=0.02, d=1.5) * 0.3, video_of(F_POWER + 0.8), 0.4, 0.0)   # the door
@@ -1122,7 +1353,7 @@ def main():
     os.makedirs(os.path.join(HERE, "thousand"), exist_ok=True)
     if "--stills" in sys.argv:
         ss = [0.3, HIT_PHONE - 0.03, 2.0, HIT_COUCH - 0.1, HIT_TV - 0.03, HIT_PIZZA - 0.03, HIT_SLOT - 0.03, 9.0, HIT_ALARM - 0.03,
-              11.9, S_FALL + 0.5, 13.2, 14.0, 14.9, 17.5, F_JAB_D, F_POWER + 0.02, F_POWER + 0.8, S_DOOR + 1.0, S_END - 0.4]
+              11.9, S_FALL + 0.5, 13.2, 14.0, 14.9, 17.5, F_DHIT + 0.02, F_IGNITE + 0.12, F_J1 + 0.02, F_J2 + 0.02, F_POWER + 0.02, F_POWER + 0.8, S_DOOR + 1.0, S_END - 0.4]
         ts = [float(a) for a in sys.argv[2:]] or [(FBV[0] + 0.7 if x is None else video_of(x)) for x in ss]
         cols = 5
         rows = math.ceil(len(ts) / cols)
