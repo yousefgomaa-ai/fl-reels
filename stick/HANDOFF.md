@@ -177,3 +177,9 @@ Music: Bittersweet (bench) + Rynos Theme (hit at the door). Old v1: stick/money.
 - Music "Undaunted" (Kevin MacLeod, CC BY 4.0), HIT 60 s on the kick. Render ~49 min on 4 cores.
 - Lesson: an edit script truncated the file once (open(p,'w') before a failing replace). Use the compile-then-replace
   helper pattern and commit work in progress often.
+
+### 1000 Steps v3 (final, `stick/thousand-steps.mp4`, 27.8 s)
+- Owner feedback applied: first-person (POV) shots removed, every temptation has a small label
+  (SOCIAL MEDIA, LAZINESS, BINGE WATCHING, JUNK FOOD, GAMBLING, OVERSLEEPING), strikes are real power
+  punches/kicks (13_17 power, 113_13, 86_08) with slow-mo + hit-stop, flashback cut (`FB_DUR = 0`).
+- `pov_cam`/`pov_limbs` still in the file but unused.
