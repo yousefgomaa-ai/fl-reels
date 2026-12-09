@@ -192,3 +192,16 @@ Music: Bittersweet (bench) + Rynos Theme (hit at the door). Old v1: stick/money.
   so each fist / foot really meets his chest. Side-on camera for the combo, low front camera for the power-up.
 - Pace: `SPEED_FAST = 1.55` everywhere except while a temptation is in the air (`SPEED = 1.28`, owner's request).
 - Owner adds his own YouTube audio: always deliver a silent copy too (`ffmpeg -i in.mp4 -c:v copy -an out.mp4`).
+
+## Dec 9 - "Ego vs Discipline: Who Scores?" (stick/football.py -> stick/football.mp4, 23.8 s; silent stick/football-nosound.mp4)
+- Night 1v1 street football, first to 3, one goal. Owner asked: copy the reference crowd look, a fight with people
+  separating them, and when they laugh the WHOLE stand laughs.
+- Crowd: ~2700 mocap people (idle 79_73 / cheer 79_69 / laugh 79_70, 14_18, 13_14) pre-posed in `_lib()` and
+  projected in one numpy pass (`draw_crowd`), staggered mode changes (a wave), phones + flashes, HAHA over the stand.
+- Kicks: run-up kick 11_01 (strike 3.4), kick 10_01 (strike 5.0), root motion kept (`P3(..., root_ref)`); the ball
+  is put on the kicking foot at the strike (`strike_at`). Dribble = real run 09_01 with the ball pushed on each stride.
+- Separation: two-person captures 18_03/19_03 (pull) and 18_05/19_05 (by the elbow) with root motion
+  (`pair_pose`), the puller's hand snapped onto the other's arm (`grab_shift`).
+- `_chain()` starts every move where the last ended (jumps only on camera cuts). Shot cameras use `eye_cam` (fixed
+  eye) so they never drive through a player; figures closer than 200 to the lens are culled.
+- Render ~45 min on 4 cores. Credits: Music "Crossing the Chasm" (Kevin MacLeod) + CMU.
