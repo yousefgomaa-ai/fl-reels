@@ -1,19 +1,28 @@
 #!/usr/bin/env python3
-"""DISCIPLINE vs DISTRACTION: 1000 STEPS - a stone staircase into the night sky, a gold door at the top.
-DISTRACTION (purple, glowing hands) stands at the top and conjures temptations; DISCIPLINE (red scarf) climbs and
-breaks every one with a real move: a phone (punch), a couch sliding down (hurdle), NEXT EPISODE (high kick),
-pizza (roundhouse), FEAR + DOUBT grab his legs (he falls, HAHAHA, 5:00 AM flashback, gets up), the alarm (push).
-At the top DISTRACTION blocks the door: a boxing combo knocks him off into the dark. IT NEVER STOPS. / NEITHER DID HE.
+"""DISCIPLINE vs DISTRACTION: 1000 STEPS - in 3D, first person + chase camera.
 
-Motion (all CMU): stairs 83_27 (two real steps per cycle), punch 111_19, hurdle 127_25, high kick 113_13,
-roundhouse 86_08, trip 104_13 + 90_16, get up 140_01, push 81_06, boxing 13_17, knocked back 90_18, point 18_11,
-laugh 79_70.
+A floating stone staircase climbs into a violet night sky; gold lanterns every few steps; a gold door at the top.
+DISTRACTION (purple, hooded, glowing hands) waits on the top landing and throws temptations down the stairs.
+DISCIPLINE (red scarf) climbs and breaks every one with a real move, half the time seen through HIS eyes (his own
+arms punch into the lens), half from behind him:
+  phone (POV punch) / couch sliding down (hurdle) / NEXT EPISODE (POV kick) / pizza (roundhouse) / 777 slot
+  machine (POV punch) / a PARTY door opens beside the stairs (he walks past) / 5 MORE MINUTES alarm (POV push) /
+  FEAR + DOUBT grab him: he falls, HAHAHA, 5:00 AM flashback, gets up (POV from the steps) / he sprints /
+  the fight on the landing (orbit camera): the last punch knocks DISTRACTION through the gold door.
+IT NEVER STOPS. / NEITHER DID HE.
 
-    python3 stick/thousand.py --design   -> stick/thousand/design.png (the look: key moments)
+Motion (all CMU): stairs 83_27, punch 111_19, hurdle 127_25, high kick 113_13, roundhouse 86_08, push 81_06,
+trip 104_13 + dive 90_16, get up 140_01, boxing 13_17, knocked back 90_18, point 18_11, laugh 79_70, dance 93_03,
+scared 79_73.
+
+    python3 stick/thousand.py --stills [t ...]   -> stick/thousand/stills.png
+    python3 stick/thousand.py stick/thousand-steps.mp4
 """
 import math
 import os
+import subprocess
 import sys
+from multiprocessing import Pool
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
@@ -22,405 +31,991 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import perfect_wave as PW  # noqa
 import hq  # noqa
 import brand  # noqa
-import race as R  # noqa
-from compare import ell, line, rrect, poly, figure, place, K, W, H  # noqa
-from perfect_wave import clamp, font, lerp, prog, smooth  # noqa
+import track as TR  # noqa  (the sepia 5 AM flashback)
+from compare import ell, line, rrect, poly, figure, K, W, H  # noqa
+from perfect_wave import clamp, env, font, lerp, mix_in, noise, prog, smooth, tone, write_wav  # noqa
 from money_chars import face, S, GOLD  # noqa
-from money import text  # noqa
-from tryagain2 import clip  # noqa
+from money import put, track, text  # noqa
+from orbit3d import pose3, blend3, PCam  # noqa
 
+FPS, SR = 30, 44100
+SPEED = 1.1
 HERE = os.path.dirname(os.path.abspath(__file__))
 BOLD = "InterDisplay-Bold.otf"
-SERIF = "/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf"
+SEMI = "Inter-SemiBold.otf"
 
-RISE, RUN = 17.0, 42.0          # one step (world units) = the capture's own stairs
-STAIR, ST_A, ST_T = "083/83_27", 4.55, 1.3     # two steps per cycle
-PURPLE = (120, 70, 200)
-DBODY = (70, 50, 110)
-
-
-def stair_y(x):
-    """top surface of the step under x (stairs climb to the right)"""
-    n = math.floor(x / RUN)
-    return -n * RISE
-
-
-def slope_y(x):
-    return -x * RISE / RUN
+# ---------------------------------------------------------------- the staircase (x up the stairs, y up, z across)
+RISE, RUN = 17.0, 42.0           # the capture's own stairs (83_27)
+HALF = 150.0                     # half width of the staircase
+THICK = 220.0                    # stone under the steps
+STAIR, ST_A, ST_T, ST_LOW0 = "083/83_27", 4.55, 1.3, 9.0    # two steps per cycle; lowest foot at the cycle start
+XT = 2100.0                      # the top landing starts here
+HT = math.floor(XT / RUN) * RISE
+DOOR_X = XT + 470.0
+D_X = XT + 230.0                 # DISTRACTION stands on the landing
+PARTY = (380.0, -HALF - 260)     # the party door floats beside the stairs (x, z)
 
 
-# ---------------------------------------------------------------- camera
-def to_screen(x, y, c):
-    cx, cy, z = c
-    return 540 + (x - cx) * z, 1000 + (y - cy) * z
+def h(x):
+    """height of the tread under x"""
+    if x >= XT:
+        return HT
+    return math.floor(x / RUN) * RISE
 
 
-# ---------------------------------------------------------------- poses
-def norm_feet(p, sx, floor):
-    low = max(p["fl"][1], p["fr"][1])
-    dx = sx - p["hip"][0]
-    return {j: (x + dx, y + floor - low) for j, (x, y) in p.items()}
+# ---------------------------------------------------------------- the story (story seconds)
+# hero plan: ("climb", t0, t1, x0, x1) or ("move", t0, t1, clip, c0, c1)
+PLAN = [
+    ("climb", 0.0, 0.7, 0, 60),
+    ("move", 0.7, 1.75, "111/111_19", 0.6, 1.65),            # punch the phone (hit at clip 1.25)
+    ("climb", 1.75, 2.45, 60, 120),
+    ("move", 2.45, 3.4, "127/127_25", 0.35, 1.3),            # hurdle the couch
+    ("climb", 3.4, 3.9, 170, 205),
+    ("move", 3.9, 5.0, "113/113_13", 7.55, 8.65),            # kick NEXT EPISODE (foot up at 8.05)
+    ("climb", 5.0, 5.5, 205, 245),
+    ("move", 5.5, 6.6, "086/86_08", 33.35, 34.45),           # roundhouse the pizza (33.9)
+    ("climb", 6.6, 7.1, 245, 285),
+    ("move", 7.1, 8.15, "111/111_19", 0.6, 1.65),            # punch the slot machine
+    ("climb", 8.15, 10.0, 285, 430),                         # walks past the PARTY door
+    ("move", 10.0, 11.1, "081/81_06", 1.0, 2.1),             # push the alarm away
+    ("climb", 11.1, 12.3, 430, 520),                         # FEAR + DOUBT rise...
+    ("fall", 12.3, 13.4, None, None, None),                  # ...grab him: he falls
+    ("lie", 13.4, 14.4, None, None, None),
+    ("getup", 14.4, 16.0, None, None, None),
+    ("climb", 16.0, 19.4, 540, 2080),                        # the sprint (fast)
+    ("fight", 19.4, 24.2, None, None, None),
+    ("door", 24.2, 26.6, None, None, None),
+]
+HIT_PHONE, HIT_COUCH, HIT_TV, HIT_PIZZA, HIT_SLOT, HIT_ALARM = 1.25, 2.95, 4.4, 6.05, 7.75, 10.6
+S_PARTY0, S_PARTY1 = 8.3, 10.0
+S_FEAR0, S_FALL, S_LAUGH0, S_LAUGH1 = 11.1, 12.3, 12.9, 14.4
+S_FB = 13.5                       # the flashback is inserted here
+S_UP0, S_UP1 = 14.4, 16.0
+S_FIGHT = 19.4
+F_JAB_D, F_JAB1, F_JAB2, F_POWER = 20.3, 21.1, 21.8, 22.9
+F_SWITCH = F_POWER - 0.6
+S_DOOR = 24.2
+S_LINE1, S_LINE2 = 25.3, 26.0
+S_END = 27.4
+X_FALL = 520.0
+X_F = XT + 60.0                   # where he stands to fight
+
+PURPLE = (140, 80, 220)
 
 
-def climb_pose(x, c, sc):
-    """two real steps per cycle; the cycle starts on an even step"""
+def seg_at(s):
+    for sg in PLAN:
+        if sg[1] <= s < sg[2]:
+            return sg
+    return PLAN[-1]
+
+
+def hero_x(s):
+    """his position up the stairs"""
+    for sg in PLAN:
+        if sg[0] == "climb" and sg[1] <= s < sg[2]:
+            u = (s - sg[1]) / (sg[2] - sg[1])
+            return lerp(sg[3], sg[4], u)
+    if s >= S_FIGHT:
+        return X_F + (0 if s < S_DOOR else (DOOR_X - 40 - X_F) * smooth(prog(s, S_DOOR, S_DOOR + 1.6)))
+    last = 0.0
+    for sg in PLAN:
+        if sg[1] > s:
+            break
+        if sg[0] == "climb":
+            last = sg[4]
+    return last
+
+
+def climb_pose(x):
     cyc = 2 * RUN
     x0 = math.floor(x / cyc) * cyc
     ph = (x - x0) / cyc
-    sx, sy = to_screen(x, slope_y(x0), c)
-    return clip(STAIR).pts(ST_A + ph * ST_T, floor=to_screen(0, stair_y(x0 + 1), c)[1], scale=sc, x_lock=sx)
+    p = pose3(STAIR, ST_A + ph * ST_T, (x, 0.0), 0.0, S)
+    dy = h(x0) - ST_LOW0
+    return {j: v + np.array([0.0, dy, 0.0]) for j, v in p.items()}
 
 
-def move_pose(name, t, x, c, sc, f=1):
-    sx, sy = to_screen(x, stair_y(x), c)
-    return clip(name).pts(t, floor=sy, scale=sc, x_lock=sx, facing=f)
+def on_floor(p, x):
+    """put a pose standing at x on the tread there"""
+    dy = h(x)
+    return {j: v + np.array([0.0, dy, 0.0]) for j, v in p.items()}
 
 
-# ---------------------------------------------------------------- the world
-def sky(st, c, t):
-    hh = H * K // 8
-    a = np.zeros((hh, W * K // 8, 3), np.float32)
-    k = np.linspace(0, 1, hh)[:, None, None]
-    a[:] = np.array([10, 8, 26], np.float32) * (1 - k) + np.array([40, 30, 70], np.float32) * k
+def tilt(p, hipx):
+    """lay a lying body along the slope of the stairs"""
+    k = RISE / RUN
+    return {j: v + np.array([0.0, (v[0] - hipx) * k, 0.0]) for j, v in p.items()}
+
+
+def b3(a, b, k):
+    if k <= 0:
+        return a
+    if k >= 1:
+        return b
+    return blend3(a, b, k)
+
+
+def fight_clip_t(s):
+    """hero boxing (13_17): guard, jab, jab ... then (a cut in the capture) the power punch"""
+    if s < F_SWITCH:
+        ks = np.array([(S_FIGHT, 1.2), (F_JAB1 - 0.35, 1.6), (F_JAB1, 1.95), (F_JAB2 - 0.35, 3.0), (F_JAB2, 3.3), (F_SWITCH, 3.8)])
+    else:
+        ks = np.array([(F_SWITCH, 16.8), (F_POWER, 17.4), (F_POWER + 0.8, 18.0), (S_DOOR, 18.4)])
+    return float(np.interp(s, ks[:, 0], ks[:, 1]))
+
+
+def raw_hero(s):
+    sg = seg_at(s)
+    kind = sg[0]
+    x = hero_x(s)
+    if kind == "climb":
+        return climb_pose(x)
+    if kind == "move":
+        _, t0, t1, nm, c0, c1 = sg
+        u = (s - t0) / (t1 - t0)
+        return on_floor(pose3(nm, lerp(c0, c1, u), (x, 0.0), 0.0, S), x)
+    if kind == "fall":
+        u = (s - S_FALL) / 1.1
+        if u < 0.5:
+            p = pose3("104/104_13", lerp(0.62, 1.18, u / 0.5), (x, 0.0), 0.0, S)
+        else:
+            p = pose3("090/90_16", lerp(3.3, 3.95, (u - 0.5) / 0.5), (x + 30, 0.0), math.pi, S)
+        return tilt(on_floor(p, x), x)
+    if kind == "lie":
+        return tilt(on_floor(pose3("140/140_01", 1.7, (X_FALL + 40, 0.0), 0.0, S), X_FALL + 40), X_FALL + 40)
+    if kind == "getup":
+        u = (s - S_UP0) / (S_UP1 - S_UP0)
+        p = on_floor(pose3("140/140_01", lerp(1.7, 4.6, u), (X_FALL + 40, 0.0), 0.0, S), X_FALL + 40)
+        return tilt(p, X_FALL + 40) if u < 0.6 else b3(tilt(p, X_FALL + 40), p, smooth((u - 0.6) / 0.4))
+    if kind == "fight":
+        p = on_floor(pose3("013/13_17", fight_clip_t(s), (X_F, 0.0), 0.0, S), X_F)
+        if F_SWITCH <= s < F_SWITCH + 0.2:
+            q = on_floor(pose3("013/13_17", fight_clip_t(F_SWITCH - 0.001), (X_F, 0.0), 0.0, S), X_F)
+            p = b3(q, p, smooth((s - F_SWITCH) / 0.2))
+        return p
+    u = (s - S_DOOR)          # the door: he walks into the light
+    return on_floor(pose3("007/07_01", 0.3 + (u * 1.0) % 1.2, (x, 0.0), 0.0, S), x)
+
+
+def hero_pose(s):
+    """blend 0.15 s across plan boundaries"""
+    p = raw_hero(s)
+    for sg in PLAN[1:]:
+        t0 = sg[1]
+        if sg[0] in ("lie", "getup"):
+            continue
+        if t0 - 0.15 <= s < t0:
+            p = b3(p, raw_hero(t0 + 0.001), smooth((s - (t0 - 0.15)) / 0.15) * 0.5)
+        if t0 <= s < t0 + 0.15:
+            p = b3(raw_hero(t0 - 0.001), p, 0.5 + 0.5 * smooth((s - t0) / 0.15))
+    return p
+
+
+# ---------------------------------------------------------------- DISTRACTION
+def dis_pose(s):
+    x = D_X
+    if s < S_FALL:
+        return on_floor(pose3("018/18_11", 9.2 + 0.4 * math.sin(s * 3.0), (x, 0.0), math.pi, S * 1.08), x)
+    if s < S_UP1:
+        ct = 1.0 + ((s - S_FALL) * 1.1) % 4.6
+        return on_floor(pose3("079/79_70", ct, (x, 0.0), math.pi, S * 1.08), x)
+    if s < S_FIGHT:
+        return on_floor(pose3("079/79_73", 1.5 + ((s - S_UP1) * 0.8) % 4.0, (x, 0.0), math.pi, S * 1.08), x)
+    xd = X_F + 175
+    if s < F_POWER:
+        ks = np.array([(S_FIGHT, 1.2), (F_JAB_D - 0.35, 8.55), (F_JAB_D, 8.9), (F_JAB1, 9.3), (F_JAB2, 9.6), (F_POWER, 10.0)])
+        ct = float(np.interp(s, ks[:, 0], ks[:, 1]))
+        p = on_floor(pose3("013/13_17", ct, (xd, 0.0), math.pi, S * 1.08), xd)
+        for hit in (F_JAB1, F_JAB2):          # his head snaps on the jabs
+            if hit <= s < hit + 0.35:
+                q = on_floor(pose3("090/90_18", 0.75 + 0.2 * (s - hit) / 0.35, (xd, 0.0), math.pi, S * 1.08), xd)
+                p = b3(p, q, 0.55 * (1 - (s - hit) / 0.35))
+        return p
+    u = clamp((s - F_POWER) / 1.0)          # the last punch: knocked back... into the door
+    xk = lerp(xd, DOOR_X - 30, smooth(u))
+    return on_floor(pose3("090/90_18", lerp(0.7, 1.45, u), (xk, 0.0), math.pi, S * 1.08), xk)
+
+
+def dis_hand(s):
+    p = dis_pose(s)
+    return p["hr"] if p["hr"][1] > p["hl"][1] else p["hl"]
+
+
+# ---------------------------------------------------------------- temptations (thrown along an arc, broken on the hit)
+THROWS = [   # (name, throw time, hit time, part that hits, size, spin)
+    ("phone", 0.0, HIT_PHONE, "hr", 60, 1.0),
+    ("couch", 1.6, HIT_COUCH, None, 300, 0.0),
+    ("tv", 3.2, HIT_TV, "fr", 130, 0.6),
+    ("pizza", 4.9, HIT_PIZZA, "fr", 110, 2.5),
+    ("slot", 6.6, HIT_SLOT, "hr", 130, 0.3),
+    ("alarm", 9.6, HIT_ALARM, "hr", 80, 1.2),
+]
+_STRIKE = {}
+
+
+def strike_point(name):
+    if name not in _STRIKE:
+        nm, t0, th, part, sz, spin = [t for t in THROWS if t[0] == name][0]
+        if part is None:          # the couch slides down the stairs under his jump
+            x = hero_x(th) + 30
+            _STRIKE[name] = np.array([x, h(x) + 40, 0.0])
+        else:
+            _STRIKE[name] = hero_pose(th)[part] + np.array([45.0, 0.0, 0.0])
+    return _STRIKE[name]
+
+
+def throw_pos(name, s):
+    nm, t0, th, part, sz, spin = [t for t in THROWS if t[0] == name][0]
+    hit = strike_point(name)
+    if name == "couch":     # slides down the stairs, bumping on each step
+        x0 = hit[0] + 700
+        u = clamp((s - t0) / (th - t0))
+        x = lerp(x0, hit[0], u) - 400 * max(0.0, s - th)
+        return np.array([x, h(x) + 40 + 10 * abs(math.sin(x / RUN * math.pi)), 0.0])
+    a = dis_hand(t0)
+    u = clamp((s - t0) / (th - t0))
+    pos = a * (1 - u) + hit * u
+    pos[1] += 260 * math.sin(math.pi * u) * (1 - u * 0.3)
+    return pos
+
+
+# ---------------------------------------------------------------- cameras
+def look_cam(eye, yaw, pitch, f=760, cy=0.5):
+    D = 400.0
+    fwd = np.array([math.sin(yaw) * math.cos(pitch), -math.sin(pitch), math.cos(yaw) * math.cos(pitch)])
+    tgt = np.asarray(eye, float) + fwd * D
+    return PCam(tuple(tgt), yaw, pitch, D, f, W, H, cy)
+
+
+YAW_UP = math.pi / 2           # looking up the stairs (+x)
+
+
+def pov_cam(s, pitch=-0.24):
+    p = hero_pose(s)
+    eye = p["head"] + np.array([10.0, 2.0, 0.0])
+    return look_cam(eye, YAW_UP, pitch, f=720)
+
+
+def chase_cam(s, dist=560, pitch=0.16, yaw_off=0.18, f=1150):
+    p = hero_pose(s)
+    tgt = (p["hip"][0] + 160, p["hip"][1] + 90, 0.0)
+    return PCam(tgt, YAW_UP + yaw_off, pitch, dist, f, W, H, 0.58)
+
+
+def side_cam(s, yaw=math.pi * 0.98, dist=640, pitch=0.08, f=1250):
+    p = hero_pose(s)
+    tgt = (p["hip"][0] + 90, p["hip"][1] + 40, 0.0)
+    return PCam(tgt, yaw, pitch, dist, f, W, H, 0.55)
+
+
+SHOTS = [   # (start, kind)
+    (0.0, "pov"), (1.75, "chase"), (3.75, "pov"), (5.0, "side"), (6.75, "pov"), (8.2, "chase_party"), (10.0, "pov"),
+    (11.1, "chase_fear"), (12.85, "laugh"), (14.4, "pov_up"), (16.0, "chase_fast"), (S_FIGHT, "orbit"), (S_DOOR, "pov_door")]
+
+
+def shot_at(s):
+    cur = SHOTS[0]
+    for sh in SHOTS:
+        if s >= sh[0]:
+            cur = sh
+    return cur
+
+
+def camera(s):
+    t0, kind = shot_at(s)
+    u = s - t0
+    if kind == "pov":
+        return pov_cam(s), True
+    if kind == "chase":
+        return chase_cam(s, dist=600 - 40 * u), False
+    if kind == "side":
+        return side_cam(s, yaw=math.pi * (1.02 - 0.04 * u)), False
+    if kind == "chase_party":
+        return chase_cam(s, dist=700, yaw_off=-0.42 + 0.12 * u, pitch=0.14), False
+    if kind == "chase_fear":
+        return chase_cam(s, dist=520 - 30 * u, yaw_off=-0.25, pitch=0.2), False
+    if kind == "laugh":       # close and low on DISTRACTION laughing
+        return PCam((D_X, HT + 170, 0.0), YAW_UP - 0.5 - 0.08 * u, -0.12, 460 - 30 * u, 1150, W, H, 0.52), False
+    if kind == "pov_up":
+        return pov_cam(s, pitch=lerp(-0.7, -0.24, smooth(prog(s, S_UP0, S_UP1)))), True
+    if kind == "chase_fast":
+        return chase_cam(s, dist=480, yaw_off=0.1 + 0.1 * math.sin(u), pitch=0.12, f=1000), False
+    if kind == "orbit":
+        mid = (X_F + 90, HT + 150, 0.0)
+        a = lerp(math.pi * 0.10, -math.pi * 0.22, smooth(prog(s, S_FIGHT, S_DOOR)))
+        dist = 560 - 120 * smooth(prog(s, F_POWER - 0.6, F_POWER))
+        return PCam(mid, math.pi + a, 0.1, dist, 1300, W, H, 0.55), False
+    return pov_cam(s, pitch=-0.05), True
+
+
+# ---------------------------------------------------------------- 3D drawing helpers
+def clip_poly(pts, cam, near=8.0):
+    """Sutherland-Hodgman against the camera's near plane; returns screen points"""
+    ds = [cam.depth(p) for p in pts]
+    out = []
+    n = len(pts)
+    for i in range(n):
+        a, b = pts[i], pts[(i + 1) % n]
+        da, db = ds[i], ds[(i + 1) % n]
+        if da >= near:
+            out.append(a)
+        if (da >= near) != (db >= near):
+            k = (near - da) / (db - da)
+            out.append(np.asarray(a) + (np.asarray(b) - np.asarray(a)) * k)
+    return [cam.pt(p) for p in out]
+
+
+def fogc(col, depth, fog=(70, 50, 110), k0=900, k1=5200):
+    k = clamp((depth - k0) / (k1 - k0)) * 0.85
+    return tuple(int(lerp(c, f_, k)) for c, f_ in zip(col, fog))
+
+
+def glow_at(st, pts, r, col, al=200, blur=0.6):
+    """soft glow, drawn on a small crop at quarter resolution (cheap)"""
+    if r < 1 or al <= 0:
+        return
+    pad = r * (1 + blur * 2.2)
+    x0 = max(0, int((min(p[0] for p in pts) - pad) * K))
+    y0 = max(0, int((min(p[1] for p in pts) - pad) * K))
+    x1 = min(st.size[0], int((max(p[0] for p in pts) + pad) * K))
+    y1 = min(st.size[1], int((max(p[1] for p in pts) + pad) * K))
+    if x1 - x0 < 4 or y1 - y0 < 4:
+        return
+    q = 4
+    g = Image.new("RGBA", ((x1 - x0) // q + 1, (y1 - y0) // q + 1), col + (0,))
+    gd = ImageDraw.Draw(g)
+    for x, y in pts:
+        gd.ellipse(((x * K - x0 - r * K) / q, (y * K - y0 - r * K) / q, (x * K - x0 + r * K) / q, (y * K - y0 + r * K) / q), col + (int(al),))
+    g = g.filter(ImageFilter.GaussianBlur(max(0.5, r * blur * K / q))).resize((x1 - x0, y1 - y0), Image.BILINEAR)
+    st.alpha_composite(g, (x0, y0))
+
+
+_STARS = None
+
+
+def draw_sky(st, cam, s):
+    global _STARS
+    fw = cam.fw.copy()
+    fh = np.array([fw[0], 0.0, fw[2]])
+    fh /= np.linalg.norm(fh) + 1e-9
+    hy = cam.pt(cam.C + fh * 1e6)[1]
+    hh = H // 8
+    yy = (np.arange(hh) * 8.0)[:, None]
+    k = np.clip((yy - (hy - 1100)) / 1100, 0, 1)
+    top = np.array([8, 6, 22], np.float32)
+    mid = np.array([58, 34, 96], np.float32)
+    low = np.array([150, 90, 160], np.float32)
+    a = top * (1 - k[..., None]) + mid * k[..., None]
+    k2 = np.clip((yy - hy + 120) / 260, 0, 1)
+    a = a * (1 - k2[..., None]) + low * k2[..., None]
+    a = np.repeat(a, W // 8, axis=1)
     st.alpha_composite(Image.fromarray(a.astype(np.uint8)).convert("RGBA").resize(st.size, Image.BILINEAR))
     d = ImageDraw.Draw(st)
-    rng = np.random.default_rng(2)
-    for _ in range(160):     # stars
-        x, y, r = rng.uniform(0, W), rng.uniform(0, H * 0.7), rng.uniform(0.8, 2.2)
-        ell(d, x, y, r, r, (230, 230, 255, int(rng.uniform(80, 220))))
-    mx, my = 820, 330
-    g = Image.new("RGBA", st.size, (0, 0, 0, 0))
-    ImageDraw.Draw(g).ellipse(((mx - 160) * K, (my - 160) * K, (mx + 160) * K, (my + 160) * K), (190, 200, 255, 60))
-    st.alpha_composite(g.filter(ImageFilter.GaussianBlur(50 * K)))
-    ell(d, mx, my, 50, 50, (236, 238, 250, 255))
-    # the city far below (parallax), then a sea of clouds
-    cx, cy, z = c
-    base = 1500 - cy * 0.06
-    for i in range(-2, 40):
-        x = i * 34 - (cx * 0.05) % 34
-        hgt = 40 + 120 * abs(math.sin(i * 1.7 + 0.3)) + 60 * abs(math.sin(i * 0.37))
-        poly(d, [(x, base), (x + 30, base), (x + 30, base - hgt), (x, base - hgt)], (24, 20, 44, 255))
-        for wy in range(int(base - hgt + 10), int(base), 16):
-            if (i * 7 + wy) % 5 == 0:
-                rrect(d, (x + 8, wy, x + 14, wy + 6), 1, (255, 200, 120, 200))
-    poly(d, [(0, base), (W, base), (W, H), (0, H)], (18, 15, 34, 255))
-    cl = Image.new("RGBA", st.size, (0, 0, 0, 0))
+    if _STARS is None:
+        rng = np.random.default_rng(4)
+        v = rng.normal(size=(420, 3))
+        v[:, 1] = np.abs(v[:, 1]) + 0.05
+        _STARS = v / np.linalg.norm(v, axis=1)[:, None]
+    for v in _STARS:
+        if np.dot(v, cam.fw) < 0.2:
+            continue
+        x, y = cam.pt(cam.C + v * 1e6)
+        if 0 <= x < W and 0 <= y < hy - 30:
+            r = 0.8 + 1.6 * abs(v[0] * 7 % 1)
+            ell(d, x, y, r, r, (235, 230, 255, int(120 + 120 * abs(math.sin(v[2] * 50 + s * 2)))))
+    mv = np.array([0.75, 0.42, 0.5])
+    mv /= np.linalg.norm(mv)
+    if np.dot(mv, cam.fw) > 0.3:       # the moon, far ahead and up
+        mx, my = cam.pt(cam.C + mv * 1e6)
+        glow_at(st, [(mx, my)], 170, (200, 190, 255), 70, blur=0.4)
+        ell(d, mx, my, 56, 56, (240, 236, 255, 255))
+        ell(d, mx - 14, my - 10, 10, 10, (220, 214, 240, 255))
+    # the sea of clouds below the horizon (low res), a city glowing under it
+    q = 8
+    cl = Image.new("RGBA", (W * K // q, H * K // q), (170, 120, 190, 0))
     cd = ImageDraw.Draw(cl)
-    for i in range(14):
-        x = (i * 140 - cx * 0.12 + t * 12) % (W + 400) - 200
-        y = base - 60 + 40 * math.sin(i * 1.3)
-        cd.ellipse(((x - 160) * K, (y - 40) * K, (x + 160) * K, (y + 40) * K), (90, 80, 140, 110))
-    st.alpha_composite(cl.filter(ImageFilter.GaussianBlur(14 * K)))
+    yawp = math.atan2(cam.fw[0], cam.fw[2])
+    for i in range(18):
+        x = (i * 90 - yawp * 700) % (W + 300) - 150
+        y = hy + 60 + 70 * math.sin(i * 2.1) + (i % 3) * 40
+        cd.ellipse(((x - 220) * K / q, (y - 50) * K / q, (x + 220) * K / q, (y + 50) * K / q), (170, 120, 190, 120))
+    st.alpha_composite(cl.filter(ImageFilter.GaussianBlur(18 * K / q)).resize(st.size, Image.BILINEAR))
+    for i in range(70):
+        x = (i * 37 - yawp * 900) % (W + 80) - 40
+        y = hy + 180 + (i * 53) % 400
+        if y < H:
+            ell(d, x, y, 1.6, 1.6, (255, 210, 140, 170))
 
 
-def stairs(st, c, x_top=None):
-    """a floating stone staircase: zigzag steps on top, a thick lit side face below"""
-    d = ImageDraw.Draw(st)
-    cx, cy, z = c
-    xa = cx - (560 / z) - 2 * RUN
-    xb = cx + (560 / z) + 2 * RUN
-    if x_top is not None:
-        xb = min(xb, x_top)
-    n0, n1 = int(math.floor(xa / RUN)), int(math.ceil(xb / RUN))
-    depth = 150
-    zig = []
+def stair_faces(cam, x_from, x_to):
+    """(depth, pts3d, colour) for every visible face"""
+    faces = []
+    n0, n1 = int(math.floor(x_from / RUN)), int(math.ceil(min(x_to, XT) / RUN))
     for n in range(n0, n1):
-        zig += [to_screen(n * RUN, -n * RISE, c), to_screen((n + 1) * RUN, -n * RISE, c)]
-        if n + 1 < n1:
-            zig.append(to_screen((n + 1) * RUN, -(n + 1) * RISE, c))
-    bot = [to_screen(n1 * RUN, -n1 * RISE + depth, c), to_screen(n0 * RUN, -n0 * RISE + depth, c)]
-    poly(d, zig + bot, (92, 86, 120, 255))
-    # under-glow of the side face
-    g = Image.new("RGBA", st.size, (0, 0, 0, 0))
-    ImageDraw.Draw(g).line([(x * K, (y + 6 * z) * K) for x, y in bot[::-1]], (150, 110, 230, 110), int(14 * z * K))
-    st.alpha_composite(g.filter(ImageFilter.GaussianBlur(12 * K)))
-    for n in range(n0, n1):
-        y = -n * RISE
-        a, b = to_screen(n * RUN, y, c), to_screen((n + 1) * RUN, y, c)
-        top = to_screen((n + 1) * RUN, y - RISE, c)
-        poly(d, [b, top, (top[0] + 0.01, b[1])], (120, 112, 150, 255))          # riser
-        poly(d, [a, b, (b[0], b[1] + 9 * z), (a[0], a[1] + 9 * z)], (186, 180, 210, 255))   # tread nose
-        line(d, [a, b], (240, 236, 252, 255), 2.6 * z)
-        line(d, [b, top], (150, 142, 180, 255), 1.4 * z)
+        x0, x1 = n * RUN, (n + 1) * RUN
+        y = n * RISE
+        if x1 > XT:
+            break
+        tread = [(x0, y, -HALF), (x1, y, -HALF), (x1, y, HALF), (x0, y, HALF)]
+        riser = [(x1, y, -HALF), (x1, y + RISE, -HALF), (x1, y + RISE, HALF), (x1, y, HALF)]
+        for side in (-HALF, HALF):
+            if (cam.C[2] - side) * side > 0:
+                faces.append(([(x0, y, side), (x1, y, side), (x1, y - THICK, side), (x0, y - THICK, side)], (92, 84, 128)))
+        faces.append((tread, (214, 208, 232)))
+        if cam.C[0] < x1:
+            faces.append((riser, (120, 110, 160)))
+        if cam.C[1] < y - THICK:
+            faces.append(([(x0, y - THICK, -HALF), (x1, y - THICK + RISE, -HALF), (x1, y - THICK + RISE, HALF), (x0, y - THICK, HALF)], (50, 44, 80)))
+    L = [(XT, HT, -HALF - 60), (DOOR_X + 160, HT, -HALF - 60), (DOOR_X + 160, HT, HALF + 60), (XT, HT, HALF + 60)]
+    faces.append((L, (200, 194, 222)))
+    for side in (-HALF - 60, HALF + 60):
+        if (cam.C[2] - side) * side > 0:
+            faces.append(([(XT, HT, side), (DOOR_X + 160, HT, side), (DOOR_X + 160, HT - THICK, side), (XT, HT - THICK, side)], (88, 80, 124)))
+    if cam.C[0] < XT:
+        faces.append(([(XT, HT, -HALF - 60), (XT, HT - THICK, -HALF - 60), (XT, HT - THICK, HALF + 60), (XT, HT, HALF + 60)], (100, 92, 140)))
+    return [(cam.depth(np.mean(np.array(pts), axis=0)), pts, col) for pts, col in faces]
 
 
-def gold_door(st, c, x, op=0.0):
-    d = ImageDraw.Draw(st)
-    y = stair_y(x)
-    p0 = to_screen(x, y, c)
-    z = c[2]
-    wd, ht = 120 * z, 260 * z
-    g = Image.new("RGBA", st.size, (0, 0, 0, 0))
-    gd = ImageDraw.Draw(g)
-    for r, al in ((3.2, 50), (2.0, 90), (1.3, 150)):
-        gd.ellipse(((p0[0] - wd * r) * K, (p0[1] - ht * 0.5 - ht * r * 0.6) * K, (p0[0] + wd * r) * K, (p0[1] - ht * 0.5 + ht * r * 0.6) * K),
-                   (255, 200, 90, al))
-    st.alpha_composite(g.filter(ImageFilter.GaussianBlur(40 * K)))
-    rrect(d, (p0[0] - wd / 2 - 10 * z, p0[1] - ht - 10 * z, p0[0] + wd / 2 + 10 * z, p0[1]), 8 * z, (160, 110, 40, 255))
-    rrect(d, (p0[0] - wd / 2, p0[1] - ht, p0[0] + wd / 2, p0[1]), 6 * z, (255, 226, 150, 255))
-    if op > 0:
-        rrect(d, (p0[0] - wd / 2, p0[1] - ht, p0[0] - wd / 2 + wd * (1 - op), p0[1]), 6 * z, (120, 80, 30, 255))
+def lanterns(cam, x_from, x_to):
+    out = []
+    every = 6 * RUN
+    for i in range(int(x_from // every), int(min(x_to, XT) // every) + 1):
+        x = i * every + RUN * 0.5
+        for side in (-HALF - 18, HALF + 18):
+            base = np.array([x, h(x), side])
+            out.append((cam.depth(base), "lantern", base))
+    return out
+
+
+def draw_lantern(st, d, cam, base, s):
+    top = base + np.array([0, 190.0, 0])
+    if cam.depth(base) < 10 or cam.depth(top) < 10:
+        return
+    a, b = cam.pt(base), cam.pt(top)
+    if max(a[0], b[0]) < -200 or min(a[0], b[0]) > W + 200 or max(a[1], b[1]) < -200 or min(a[1], b[1]) > H + 200:
+        return
+    sc = cam.scale_at(top)
+    line(d, [a, b], fogc((40, 34, 60), cam.depth(top)), max(1.5, 9 * sc))
+    r = 22 * sc
+    glow_at(st, [b], r * 5, (255, 180, 80), 70, blur=0.4)
+    rrect(d, (b[0] - r * 0.8, b[1] - r * 1.3, b[0] + r * 0.8, b[1] + r * 0.3), max(1, r * 0.3), (255, 214, 130, 255))
+
+
+def draw_door(st, d, cam, s):
+    open_ = smooth(prog(s, F_POWER + 0.6, F_POWER + 0.9))
+    x = DOOR_X
+    w_, ht = 120.0, 300.0
+    pts = clip_poly([(x, HT, -w_ / 2 - 16), (x, HT + ht + 16, -w_ / 2 - 16), (x, HT + ht + 16, w_ / 2 + 16), (x, HT, w_ / 2 + 16)], cam)
+    if len(pts) < 3:
+        return
+    cx = sum(p[0] for p in pts) / len(pts)
+    cy = sum(p[1] for p in pts) / len(pts)
+    sc = cam.scale_at((x, HT + 150, 0))
+    for r, al in ((700, 20 + 90 * open_), (380, 50 + 110 * open_), (200, 90 + 130 * open_)):
+        glow_at(st, [(cx, cy)], r * sc * (0.6 + 0.6 * open_), (255, 200, 100), min(255, al), blur=0.5)
+    poly(d, pts, (150, 100, 40, 255))
+    inner = clip_poly([(x - 1, HT, -w_ / 2), (x - 1, HT + ht, -w_ / 2), (x - 1, HT + ht, w_ / 2), (x - 1, HT, w_ / 2)], cam)
+    if len(inner) >= 3:
+        poly(d, inner, (255, 236, 170, 255) if open_ > 0.5 else (255, 214, 120, 255))
+        if open_ < 1:       # the door leaf, swinging open
+            leaf = clip_poly([(x - 2, HT, -w_ / 2), (x - 2 - 110 * open_, HT, -w_ / 2 + w_ * (1 - open_)),
+                              (x - 2 - 110 * open_, HT + ht, -w_ / 2 + w_ * (1 - open_)), (x - 2, HT + ht, -w_ / 2)], cam)
+            if len(leaf) >= 3:
+                poly(d, leaf, (190, 140, 60, 255), outline=(120, 80, 30, 255), w=2)
 
 
 # ---------------------------------------------------------------- characters
-def scarf_band(d, p, sc, f=1):
-    nx, ny = p["neck"]
+def scarf(d, p2, sc, f=1, t=0.0):
+    nx, ny = p2["neck"]
     ell(d, nx, ny + 2, 21 * sc, 11 * sc, (214, 44, 44, 255))
-    poly(d, [(nx, ny), (nx - f * 44 * sc, ny + 26 * sc), (nx - f * 30 * sc, ny + 40 * sc)], (214, 44, 44, 255))
+    wv = 8 * sc * math.sin(t * 14)
+    poly(d, [(nx, ny), (nx - f * 54 * sc, ny + 20 * sc + wv), (nx - f * 40 * sc, ny + 40 * sc + wv)], (214, 44, 44, 255))
 
 
-def hero(st, p, sc, expr="determined", t=0.0, f=1):
-    figure(st, p, sc, light=(0.4, -0.9))
+def draw_hero(st, cam, p, s, expr="determined"):
+    sp = cam.pose(p)
+    sc = S * cam.scale_at(p["hip"])
+    f = cam.facing(0.0)
+    figure(st, sp, sc, light=(0.4, -0.9))
     d = ImageDraw.Draw(st)
-    face(d, p, expr, f, t)
-    scarf_band(d, p, sc, f)
+    face(d, sp, expr, f, s)
+    scarf(d, sp, sc, f, s)
+    return sp, sc
 
 
-def glow_at(st, pts, r, col, al=200):
-    g = Image.new("RGBA", st.size, (0, 0, 0, 0))
-    gd = ImageDraw.Draw(g)
-    for x, y in pts:
-        gd.ellipse(((x - r) * K, (y - r) * K, (x + r) * K, (y + r) * K), col + (al,))
-    st.alpha_composite(g.filter(ImageFilter.GaussianBlur(r * 0.6 * K)))
-
-
-def distraction(st, p, sc, expr="smug", t=0.0, f=-1):
-    glow_at(st, [p["hip"], p["neck"]], 90 * sc, PURPLE, 90)
-    figure(st, p, sc, light=(0.4, -0.9), body=(150, 120, 200))
+def draw_dis(st, cam, p, s, expr="smug", a=1.0):
+    sp = cam.pose(p)
+    sc = S * 1.08 * cam.scale_at(p["hip"])
+    f = cam.facing(math.pi)
+    glow_at(st, [sp["hip"], sp["neck"]], 110 * sc, PURPLE, int(90 * a))
+    figure(st, sp, sc, light=(0.4, -0.9), body=(150, 118, 206), alpha=a)
     d = ImageDraw.Draw(st)
-    # a hood
-    hx, hy = p["head"]
-    nx, ny = p["neck"]
-    a = math.atan2(hy - ny, hx - nx)
+    hx, hy = sp["head"]
+    nx, ny = sp["neck"]
+    an = math.atan2(hy - ny, hx - nx)
     r = 34 * sc
-    pts = [(hx + math.cos(a + u) * r * 1.12, hy + math.sin(a + u) * r * 1.12) for u in np.linspace(-1.9, 1.9, 16)]
-    poly(d, pts + [(nx - f * 10 * sc, ny + 6 * sc)], (60, 36, 100, 255))
-    face(d, p, expr, f, t)
-    glow_at(st, [p["hl"], p["hr"]], 26 * sc, (200, 120, 255), 230)
+    pts = [(hx + math.cos(an + u) * r * 1.14, hy + math.sin(an + u) * r * 1.14) for u in np.linspace(-1.9, 1.9, 16)]
+    poly(d, pts + [(nx, ny + 8 * sc)], (58, 32, 96, int(255 * a)))
+    face(d, sp, expr, f, s)
+    glow_at(st, [sp["hl"], sp["hr"]], 30 * sc, (210, 130, 255), int(230 * a))
+    if a < 1:     # dissolving into purple smoke
+        rng = np.random.default_rng(int(s * 30))
+        js = list(sp.values())
+        for _ in range(60):
+            j = js[rng.integers(0, len(js))]
+            rr = rng.uniform(4, 14) * sc
+            ell(d, j[0] + rng.normal(0, 40 * sc), j[1] + rng.normal(0, 40 * sc) - (1 - a) * 120 * sc, rr, rr, (180, 110, 255, int(min(255, 200 * (1 - a) * a * 4))))
+    return sp, sc
 
 
-def shadow(st, p, sc, label, a=1.0):
-    g = Image.new("RGBA", st.size, (0, 0, 0, 0))
-    figure(g, p, sc, light=(0.4, -0.9), body=(40, 30, 70))
-    al = g.split()[3].point(lambda v: int(v * 0.8 * a))
-    g.putalpha(al)
-    glow_at(st, [p["hip"], p["neck"]], 80 * sc, (90, 40, 160), int(120 * a))
-    st.alpha_composite(g.filter(ImageFilter.GaussianBlur(1.5 * K)))
+def draw_shadow(st, cam, p, s, a=1.0, nm=""):
+    sp = cam.pose(p)
+    sc = S * cam.scale_at(p["hip"])
+    glow_at(st, [sp["hip"], sp["neck"]], 90 * sc, (110, 40, 180), int(130 * a))
+    figure(st, sp, sc, light=(0.4, -0.9), body=(36, 26, 64), alpha=a)
     d = ImageDraw.Draw(st)
-    hx, hy = p["head"]
-    ell(d, hx - 9 * sc, hy, 4 * sc, 5 * sc, (200, 90, 255, int(255 * a)))
-    ell(d, hx + 9 * sc, hy, 4 * sc, 5 * sc, (200, 90, 255, int(255 * a)))
+    hx, hy = sp["head"]
+    for dx in (-9, 9):
+        ell(d, hx + dx * sc, hy, 4.5 * sc, 5.5 * sc, (220, 110, 255, int(255 * a)))
+    if nm:
+        PW.spaced(d, hx * K, (hy - 70 * sc) * K, nm, font(SEMI, max(8, int(min(30, 26 * sc) * K))), (200, 150, 255, int(255 * a)), 4)
 
 
-# ---------------------------------------------------------------- the temptations
-def phone(st, x, y, z, rot=0.0, smash=0.0):
-    w, h = 70 * z, 130 * z
-    lay = Image.new("RGBA", (int(w * 2 * K), int(h * 2 * K)), (0, 0, 0, 0))
-    ld = ImageDraw.Draw(lay)
-    ox, oy = w * K / 2, h * K / 2
-    ld.rounded_rectangle((ox, oy, ox + w * K, oy + h * K), int(12 * z * K), (20, 20, 28, 255))
-    ld.rounded_rectangle((ox + 5 * z * K, oy + 6 * z * K, ox + w * K - 5 * z * K, oy + h * K - 6 * z * K), int(8 * z * K), (90, 150, 255, 255))
-    ld.rounded_rectangle((ox + 9 * z * K, oy + 26 * z * K, ox + w * K - 9 * z * K, oy + 50 * z * K), int(4 * z * K), (245, 245, 250, 255))
-    ell(ld, (ox / K) + w - 10 * z, (oy / K) + 14 * z, 9 * z, 9 * z, (240, 60, 60, 255))
-    if smash > 0:
-        rng = np.random.default_rng(3)
-        for _ in range(9):
-            a0 = rng.uniform(0, 2 * math.pi)
-            cxp, cyp = ox + w * K * 0.5, oy + h * K * 0.4
-            ld.line([(cxp, cyp), (cxp + math.cos(a0) * w * K, cyp + math.sin(a0) * w * K)], (255, 255, 255, 255), int(2 * K))
-    lay = lay.rotate(math.degrees(rot), resample=Image.BICUBIC)
-    glow_at(st, [(x, y)], 110 * z, (110, 160, 255), 120)
-    st.alpha_composite(lay, (int(x * K - lay.size[0] / 2), int(y * K - lay.size[1] / 2)))
+def pov_limbs(st, cam, p, s, near=14.0):
+    """his own arms (and a kicking leg) in front of the lens"""
     d = ImageDraw.Draw(st)
-    if smash <= 0:
-        PW.spaced(d, x * K, (y - 120 * z) * K, "1 NEW MESSAGE", font(BOLD, int(26 * z * K)), (255, 255, 255, 255), 3)
+    segs = [("neck", "el"), ("el", "hl"), ("neck", "er"), ("er", "hr"), ("hip", "kl"), ("kl", "fl"), ("hip", "kr"), ("kr", "fr")]
+    items = []
+    for a, b in segs:
+        A, B = np.asarray(p[a], float), np.asarray(p[b], float)
+        da, db = cam.depth(A), cam.depth(B)
+        if da < near and db < near:
+            continue
+        if da < near:
+            A = A + (B - A) * (near - da) / (db - da)
+        if db < near:
+            B = B + (A - B) * (near - db) / (da - db)
+        items.append((-(cam.depth(A) + cam.depth(B)) / 2, A, B, b))
+    items.sort(key=lambda q: q[0])
+    for _, A, B, end in items:
+        pa, pb = cam.pt(A), cam.pt(B)
+        wa = 22 * S * cam.scale_at(A)
+        wb = 22 * S * cam.scale_at(B)
+
+        def quad(wa_, wb_):
+            dx, dy = pb[0] - pa[0], pb[1] - pa[1]
+            L = math.hypot(dx, dy) + 1e-6
+            nx, ny = -dy / L, dx / L
+            return [(pa[0] + nx * wa_, pa[1] + ny * wa_), (pb[0] + nx * wb_, pb[1] + ny * wb_), (pb[0] - nx * wb_, pb[1] - ny * wb_),
+                    (pa[0] - nx * wa_, pa[1] - ny * wa_)]
+        poly(d, quad(wa + 4, wb + 4), (24, 22, 30, 255))
+        ell(d, pb[0], pb[1], wb + 4, wb + 4, (24, 22, 30, 255))
+        poly(d, quad(wa, wb), (242, 242, 246, 255))
+        ell(d, pb[0], pb[1], wb, wb, (242, 242, 246, 255))
+        poly(d, quad(wa * 0.35, wb * 0.35), (255, 255, 255, 255))
+        if end in ("hl", "hr"):     # the fist
+            r = wb * 1.45
+            ell(d, pb[0], pb[1], r + 4, r + 4, (24, 22, 30, 255))
+            ell(d, pb[0], pb[1], r, r, (246, 246, 250, 255))
+            ell(d, pb[0] - r * 0.3, pb[1] - r * 0.3, r * 0.45, r * 0.45, (255, 255, 255, 255))
+    wv = 18 * math.sin(s * 11)      # the end of his red scarf, flapping at the bottom of the frame
+    poly(d, [(-20, H - 160 + wv), (180, H - 60), (90, H + 40), (-20, H + 40)], (200, 36, 40, 255))
+    poly(d, [(-20, H - 160 + wv), (180, H - 60), (150, H - 50), (-20, H - 120 + wv)], (236, 70, 70, 255))
 
 
-def couch(d, x, y, z, ang=0.0):
-    def R_(px, py):
-        return (x + (px * math.cos(ang) - py * math.sin(ang)) * z, y + (px * math.sin(ang) + py * math.cos(ang)) * z)
-    poly(d, [R_(-110, 0), R_(110, 0), R_(110, -60), R_(-110, -60)], (150, 60, 70, 255))
-    poly(d, [R_(-110, -60), R_(110, -60), R_(110, -120), R_(-110, -120)], (170, 72, 84, 255))
-    poly(d, [R_(-130, 0), R_(-100, 0), R_(-100, -90), R_(-130, -90)], (130, 50, 60, 255))
-    poly(d, [R_(100, 0), R_(130, 0), R_(130, -90), R_(100, -90)], (130, 50, 60, 255))
-    poly(d, [R_(-90, -60), R_(-5, -60), R_(-5, -75), R_(-90, -75)], (200, 100, 110, 255))
-    poly(d, [R_(5, -60), R_(90, -60), R_(90, -75), R_(5, -75)], (200, 100, 110, 255))
+# ---------------------------------------------------------------- the temptation sprites
+_SPR = {}
 
 
-def tv(st, x, y, z, smash=0.0, rot=0.0):
-    w, h = 220 * z, 140 * z
-    lay = Image.new("RGBA", (int(w * 1.6 * K), int(h * 1.8 * K)), (0, 0, 0, 0))
-    ld = ImageDraw.Draw(lay)
-    ox, oy = w * 0.3 * K, h * 0.4 * K
-    ld.rounded_rectangle((ox, oy, ox + w * K, oy + h * K), int(10 * z * K), (14, 14, 20, 255))
-    ld.rounded_rectangle((ox + 8 * z * K, oy + 8 * z * K, ox + w * K - 8 * z * K, oy + h * K - 8 * z * K), int(6 * z * K), (30, 40, 90, 255))
-    f = font(BOLD, int(22 * z * K))
-    PW.spaced(ld, ox + w * K / 2, oy + h * K * 0.22, "NEXT EPISODE", f, (255, 255, 255, 255), 2)
-    cxp, cyp = ox + w * K / 2, oy + h * K * 0.62
-    ld.polygon([(cxp - 14 * z * K, cyp - 18 * z * K), (cxp - 14 * z * K, cyp + 18 * z * K), (cxp + 20 * z * K, cyp)], (240, 60, 60, 255))
-    PW.spaced(ld, ox + w * K / 2, oy + h * K * 0.78, "IN 5 SECONDS", font(BOLD, int(14 * z * K)), (200, 200, 220, 255), 2)
-    if smash > 0:
-        for a0 in np.linspace(0, 2 * math.pi, 8, endpoint=False):
-            ld.line([(cxp, cyp), (cxp + math.cos(a0) * w * K * 0.6, cyp + math.sin(a0) * h * K * 0.6)], (255, 255, 255, 255), int(3 * K))
-    lay = lay.rotate(math.degrees(rot), resample=Image.BICUBIC)
-    glow_at(st, [(x, y)], 160 * z, (80, 110, 255), 110)
-    st.alpha_composite(lay, (int(x * K - lay.size[0] / 2), int(y * K - lay.size[1] / 2)))
+def sprite(name):
+    if name in _SPR:
+        return _SPR[name]
+    B = 400
+    im = Image.new("RGBA", (B, B), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    if name == "phone":
+        d.rounded_rectangle((120, 40, 280, 360), 26, (16, 16, 22, 255))
+        d.rounded_rectangle((130, 54, 270, 346), 18, (70, 130, 255, 255))
+        d.rounded_rectangle((140, 110, 260, 170), 12, (250, 250, 255, 255))
+        d.text((152, 122), "1 NEW", font=font(BOLD, 22), fill=(20, 20, 30))
+        d.text((152, 144), "MESSAGE", font=font(BOLD, 16), fill=(20, 20, 30))
+        d.ellipse((246, 70, 276, 100), (240, 50, 60, 255))
+    elif name == "couch":
+        d.rounded_rectangle((20, 150, 380, 300), 30, (170, 60, 76, 255))
+        d.rounded_rectangle((60, 90, 340, 200), 24, (190, 74, 90, 255))
+        d.rounded_rectangle((10, 130, 70, 320), 20, (140, 48, 62, 255))
+        d.rounded_rectangle((330, 130, 390, 320), 20, (140, 48, 62, 255))
+        d.rounded_rectangle((80, 200, 200, 250), 14, (214, 104, 118, 255))
+        d.rounded_rectangle((200, 200, 320, 250), 14, (214, 104, 118, 255))
+    elif name == "tv":
+        d.rounded_rectangle((20, 70, 380, 320), 18, (12, 12, 18, 255))
+        d.rounded_rectangle((34, 84, 366, 306), 12, (24, 34, 90, 255))
+        PW.spaced(d, 200, 112, "NEXT EPISODE", font(BOLD, 34), (255, 255, 255, 255), 3)
+        d.polygon([(178, 170), (178, 240), (238, 205)], (240, 50, 60, 255))
+        PW.spaced(d, 200, 262, "PLAYING IN 5", font(BOLD, 22), (200, 200, 220, 255), 2)
+    elif name == "pizza":
+        d.polygon([(200, 40), (60, 340), (340, 340)], (240, 186, 70, 255))
+        d.rounded_rectangle((50, 320, 350, 360), 18, (200, 140, 70, 255))
+        for x, y in ((180, 160), (220, 230), (150, 270), (260, 290), (200, 110)):
+            d.ellipse((x - 22, y - 22, x + 22, y + 22), (200, 50, 46, 255))
+    elif name == "slot":
+        d.rounded_rectangle((60, 30, 340, 380), 30, (200, 30, 40, 255))
+        d.rounded_rectangle((80, 60, 320, 120), 14, (255, 210, 60, 255))
+        PW.spaced(d, 200, 66, "JACKPOT", font(BOLD, 36), (160, 20, 20, 255), 3)
+        d.rounded_rectangle((84, 140, 316, 250), 12, (250, 250, 245, 255))
+        for i in range(3):
+            PW.spaced(d, 122 + i * 78, 150, "7", font(BOLD, 84), (220, 30, 40, 255), 0)
+        d.rounded_rectangle((110, 280, 290, 340), 10, (255, 210, 60, 255))
+        PW.spaced(d, 200, 290, "EASY $$$", font(BOLD, 30), (160, 20, 20, 255), 2)
+    elif name == "alarm":
+        d.ellipse((70, 90, 330, 350), (230, 56, 60, 255))
+        d.ellipse((100, 120, 300, 320), (250, 248, 238, 255))
+        d.line((200, 220, 200, 150), (20, 20, 24, 255), 10)
+        d.line((200, 220, 250, 236), (20, 20, 24, 255), 10)
+        d.ellipse((70, 50, 150, 130), (230, 56, 60, 255))
+        d.ellipse((250, 50, 330, 130), (230, 56, 60, 255))
+        PW.spaced(d, 200, 360, "5 MORE MIN", font(BOLD, 30), (255, 255, 255, 255), 2)
+    _SPR[name] = im
+    return im
 
 
-def pizza(d, x, y, z):
-    poly(d, [(x - 70 * z, y), (x + 70 * z, y), (x + 70 * z, y - 18 * z), (x - 70 * z, y - 18 * z)], (200, 150, 90, 255))
-    poly(d, [(x - 60 * z, y - 18 * z), (x + 60 * z, y - 18 * z), (x, y - 110 * z)], (240, 190, 80, 255))
-    for px, py in ((-20, -40), (15, -55), (0, -80), (25, -30)):
-        ell(d, x + px * z, y + py * z, 9 * z, 9 * z, (200, 60, 50, 255))
-    rrect(d, (x + 80 * z, y - 90 * z, x + 120 * z, y), 6 * z, (210, 40, 40, 255))
-    rrect(d, (x + 84 * z, y - 60 * z, x + 116 * z, y - 36 * z), 3 * z, (245, 245, 245, 255))
+def draw_sprite(st, cam, name, pos, size, rot, glowc=(255, 200, 120)):
+    if cam.depth(pos) < 20:
+        return
+    px = size * cam.scale_at(pos)
+    if px < 3:
+        return
+    x, y = cam.pt(pos)
+    if x < -px or x > W + px or y < -px or y > H + px:
+        return
+    im = sprite(name).resize((max(2, int(px * K)), max(2, int(px * K))), Image.BICUBIC).rotate(math.degrees(rot), resample=Image.BICUBIC, expand=True)
+    glow_at(st, [(x, y)], px * 0.55, glowc, 110)
+    st.alpha_composite(im, (int(x * K - im.size[0] / 2), int(y * K - im.size[1] / 2)))
 
 
-def alarm(d, x, y, z):
-    ell(d, x, y, 60 * z, 60 * z, (230, 60, 60, 255))
-    ell(d, x, y, 48 * z, 48 * z, (250, 248, 240, 255))
-    line(d, [(x, y), (x, y - 34 * z)], (20, 20, 24, 255), 5 * z)
-    line(d, [(x, y), (x + 24 * z, y + 6 * z)], (20, 20, 24, 255), 5 * z)
-    ell(d, x - 40 * z, y - 56 * z, 18 * z, 18 * z, (230, 60, 60, 255))
-    ell(d, x + 40 * z, y - 56 * z, 18 * z, 18 * z, (230, 60, 60, 255))
-    PW.spaced(d, x * K, (y - 120 * z) * K, "5 MORE MINUTES", font(BOLD, int(26 * z * K)), (255, 255, 255, 255), 3)
+def shatter(st, cam, at, s, t_hit, cols, n=34, speed=520, seed=1):
+    u = s - t_hit
+    if not (0 <= u < 0.9):
+        return
+    d = ImageDraw.Draw(st)
+    rng = np.random.default_rng(seed)
+    for i in range(n):
+        v = rng.normal(size=3)
+        v[0] = -abs(v[0]) * 1.3 - 0.3      # mostly back toward him (and the lens)
+        v /= np.linalg.norm(v)
+        p = np.asarray(at) + v * speed * u * rng.uniform(0.5, 1.3) + np.array([0, -300 * u * u, 0])
+        if cam.depth(p) < 15:
+            continue
+        x, y = cam.pt(p)
+        r = min(60.0, rng.uniform(4, 12) * cam.scale_at(p) * 1.6)
+        col = cols[i % len(cols)]
+        a = int(255 * (1 - u / 0.9))
+        ang = rng.uniform(0, 6.28) + u * 9
+        poly(d, [(x + math.cos(ang) * r, y + math.sin(ang) * r), (x + math.cos(ang + 2.3) * r * 0.7, y + math.sin(ang + 2.3) * r * 0.7),
+                 (x + math.cos(ang + 4.1) * r, y + math.sin(ang + 4.1) * r)], col + (a,))
+    if u < 0.18:      # the impact flash
+        x, y = cam.pt(at) if cam.depth(at) > 15 else (W / 2, H / 2)
+        r = min(170.0, 120 * (0.5 + u / 0.18) * max(0.3, cam.scale_at(at)))
+        glow_at(st, [(x, y)], r, (255, 240, 200), int(230 * (1 - u / 0.18)), blur=0.5)
 
 
-def magic_beam(st, a, b, z, k=1.0):
-    g = Image.new("RGBA", st.size, (0, 0, 0, 0))
-    gd = ImageDraw.Draw(g)
-    pts = [(lerp(a[0], b[0], u) + 12 * z * math.sin(u * 20), lerp(a[1], b[1], u) - 60 * z * math.sin(u * math.pi)) for u in np.linspace(0, k, 24)]
-    gd.line([(x * K, y * K) for x, y in pts], (200, 120, 255, 220), int(10 * z * K), joint="curve")
-    st.alpha_composite(g.filter(ImageFilter.GaussianBlur(8 * K)))
-    ImageDraw.Draw(st).line([(x * K, y * K) for x, y in pts], (240, 220, 255, 255), int(3 * z * K), joint="curve")
+def party_door(st, d, cam, s):
+    """a neon door opens in the void beside the stairs: music, purple light, dancers"""
+    k = smooth(prog(s, S_PARTY0, S_PARTY0 + 0.4)) * (1 - smooth(prog(s, S_PARTY1 - 0.5, S_PARTY1)))
+    if k <= 0:
+        return
+    x, z = PARTY
+    y = h(x) + 10
+    pts = clip_poly([(x - 90, y, z), (x - 90, y + 280, z), (x + 90, y + 280, z), (x + 90, y, z)], cam)
+    if len(pts) < 3:
+        return
+    cx = sum(p[0] for p in pts) / len(pts)
+    cy = sum(p[1] for p in pts) / len(pts)
+    sc = cam.scale_at((x, y + 140, z))
+    hue = (s * 3) % 1
+    col = (int(200 + 55 * math.sin(hue * 6.28)), 60, int(200 + 55 * math.cos(hue * 6.28)))
+    glow_at(st, [(cx, cy)], 380 * sc * k, col, int(150 * k))
+    poly(d, pts, (20, 10, 30, int(255 * k)), outline=col + (int(255 * k),), w=max(2, 8 * sc))
+    for j in range(3):     # dancers inside (real dance, 93_03)
+        q = pose3("093/93_03", 2.0 + ((s - S_PARTY0) * 1.0 + j * 0.9) % 6.0, (x - 50 + j * 50, z - 20), -math.pi / 2, S * 0.6)
+        q = {kk: v + np.array([0, y, 0]) for kk, v in q.items()}
+        sp = cam.pose(q)
+        figure(st, sp, S * 0.6 * cam.scale_at(q["hip"]), light=(0.4, -0.9), body=(30, 20, 40), alpha=k)
+    PW.spaced(d, cx * K, (cy - 190 * sc) * K, "PARTY TONIGHT", font(BOLD, max(8, int(46 * sc * K))), col + (int(255 * k),), 4)
 
 
-def label(d, p, s, col, z):
-    hx, hy = p["head"]
-    PW.spaced(d, hx * K, (hy - 64 * z) * K, s, font("Inter-SemiBold.otf", int(22 * z * K)), col + (255,), 4)
+# ---------------------------------------------------------------- time (+ the flashback insert, slow motion)
+FB_DUR = 1.5
 
 
-def counter(im, n, col=(246, 246, 250)):
+def rate(s):
+    r = 1.0
+    for th in (HIT_PHONE, HIT_TV, HIT_SLOT):
+        if th - 0.18 <= s < th + 0.25:
+            r = min(r, 0.5)
+    if F_POWER - 0.25 <= s < F_POWER + 0.45:
+        r = min(r, 0.3)
+    if S_FALL <= s < S_FALL + 0.6:
+        r = min(r, 0.6)
+    return r * SPEED
+
+
+_V, _S = [0.0], [0.0]
+FBV = None
+while _S[-1] < S_END:
+    if FBV is None and _S[-1] >= S_FB:
+        FBV = (_V[-1], _V[-1] + FB_DUR)
+        _V.append(_V[-1] + FB_DUR)
+        _S.append(_S[-1] + 1e-6)
+        continue
+    _S.append(_S[-1] + rate(_S[-1]) / 240)
+    _V.append(_V[-1] + 1 / 240)
+DUR = _V[-1]
+NF = int(round(DUR * FPS))
+
+
+def story(t):
+    return float(np.interp(t, _V, _S))
+
+
+def video_of(s):
+    return float(np.interp(s, _S, _V))
+
+
+# ---------------------------------------------------------------- the counter
+def step_n(s):
+    ks = np.array([(0, 1), (2.0, 120), (5.0, 260), (8.0, 420), (11.0, 560), (S_FALL, 612), (S_FALL + 0.5, 598), (S_UP1, 598),
+                   (S_FIGHT - 0.3, 999), (S_DOOR + 0.8, 999), (S_DOOR + 1.3, 1000)])
+    return int(round(float(np.interp(s, ks[:, 0], ks[:, 1]))))
+
+
+def refused(s):
+    return sum(1 for th in (HIT_PHONE, HIT_COUCH, HIT_TV, HIT_PIZZA, HIT_SLOT, S_PARTY1 - 0.4, HIT_ALARM, S_UP1 - 0.3) if s >= th)
+
+
+def hud(im, s):
     dd = ImageDraw.Draw(im)
-    PW.spaced(dd, W / 2, 84, "STEP", font("Inter-SemiBold.otf", 28), (210, 214, 230, 255), 8)
-    PW.spaced(dd, W / 2, 122, f"{n}/1000", font(BOLD, 104), col + (255,), 4)
+    n = step_n(s)
+    col = GOLD if n >= 1000 else ((240, 80, 70) if S_FALL <= s < S_UP1 else (246, 246, 250))
+    PW.spaced(dd, W / 2, 84, "STEP", font(SEMI, 28), (210, 214, 230, 255), 8)
+    PW.spaced(dd, W / 2, 120, f"{n}/1000", font(BOLD, 100), col + (255,), 4)
+    r = refused(s)
+    if r and s < S_DOOR + 0.5:
+        PW.spaced(dd, W / 2, 238, f"REFUSED: {r}", font(SEMI, 30), (246, 200, 90, 255), 5)
 
 
+# ---------------------------------------------------------------- frame
 _yy, _xx = np.mgrid[0:H, 0:W].astype(np.float32)
-VIG = (0.45 + 0.65 * np.exp(-(((_xx - 540) / 700) ** 2 + ((_yy - 1000) / 1050) ** 2)))[..., None]
+VIG = (0.42 + 0.68 * np.exp(-(((_xx - 540) / 720) ** 2 + ((_yy - 980) / 1080) ** 2)))[..., None]
+TOPDARK = np.clip((_yy[..., None] - 150) / 900, 0, 1)
 
 
-def finish(st, n=None, ncol=(246, 246, 250), words=()):
-    im = st.resize((W, H), Image.LANCZOS)
-    a = np.asarray(im.convert("RGB"), np.float32) * VIG
-    im = Image.fromarray(hq.bloom(np.clip(a, 0, 255).astype(np.uint8), 0.45, thr=165)).convert("RGBA")
-    if n is not None:
-        counter(im, n, ncol)
-    for y, s, col, size in words:
-        text(im, W / 2, y, s, size, col=col)
-    return brand.tag(im)
+def hero_expr(s):
+    if S_FALL <= s < S_UP0 + 0.6:
+        return "shocked" if s < S_FALL + 1.0 else "cry"
+    if s >= S_DOOR:
+        return "happy"
+    return "determined"
 
 
-# ---------------------------------------------------------------- design board: the key moments
-def shot(kind):
+IMPACT_COLS = {"phone": [(150, 200, 255), (255, 255, 255), (30, 30, 40)], "tv": [(60, 80, 200), (255, 255, 255), (20, 20, 26)],
+               "pizza": [(240, 186, 70), (200, 50, 46)], "slot": [(255, 210, 60), (220, 30, 40), (255, 240, 160)],
+               "alarm": [(230, 56, 60), (250, 248, 238)]}
+
+
+def frame_story(t):
+    if FBV and FBV[0] <= t < FBV[1]:
+        u = t - FBV[0]
+        im = TR.flashback("YOU", u, FB_DUR)
+        for e in (0.0, FB_DUR):
+            if abs(u - e) < 0.1:
+                im.alpha_composite(Image.new("RGBA", im.size, (255, 255, 255, int(150 * (1 - abs(u - e) / 0.1)))))
+        return im
+    s = story(t)
+    cam, pov = camera(s)
+    sh = 0.0
+    for at, amp in ((HIT_PHONE, 16), (HIT_COUCH, 8), (HIT_TV, 16), (HIT_PIZZA, 10), (HIT_SLOT, 18), (HIT_ALARM, 12), (S_FALL + 0.55, 20),
+                    (F_JAB1, 8), (F_JAB2, 8), (F_POWER, 30)):
+        if at <= s < at + 0.35:
+            sh = max(sh, amp * (1 - (s - at) / 0.35))
     st = Image.new("RGBA", (W * K, H * K), (0, 0, 0, 0))
-    hx = 1200.0
-    c = (hx + 170, stair_y(hx) - 210, 1.25)
-    z = c[2]
-    sc = S * z
-    sky(st, c, 1.0)
-    stairs(st, c)
+    draw_sky(st, cam, s)
     d = ImageDraw.Draw(st)
-    dx = hx + 330       # DISTRACTION, higher up the stairs
-    if kind in ("phone", "couch", "tv", "fear"):
-        cz = c
-        pd_ = move_pose("018/18_11", 9.55 if kind != "fear" else 2.2, dx, cz, sc * 0.92, f=-1)
-        if kind == "fear":
-            pd_ = move_pose("079/79_70", 2.4, dx, cz, sc * 0.92, f=-1)
-        distraction(st, pd_, sc * 0.92, "laugh" if kind == "fear" else "smug", 1.0)
-        label(ImageDraw.Draw(st), pd_, "DISTRACTION", (200, 160, 255), z)
-    if kind == "phone":
-        p = move_pose("111/111_19", 1.25, hx, c, sc)
-        hero(st, p, sc)
-        fx, fy = p["hr"] if p["hr"][0] > p["hl"][0] else p["hl"]
-        phone(st, fx + 40 * z, fy - 10 * z, z, rot=0.4, smash=1.0)
-        rng = np.random.default_rng(1)
-        for _ in range(26):
-            a0, r = rng.uniform(-1.2, 1.2), rng.uniform(40, 180) * z
-            sx_, sy_ = fx + 40 * z + math.cos(a0) * r, fy + math.sin(a0) * r
-            poly(ImageDraw.Draw(st), [(sx_, sy_), (sx_ + 8 * z, sy_ + 3 * z), (sx_ + 3 * z, sy_ + 10 * z)], (190, 220, 255, 255))
-        label(ImageDraw.Draw(st), p, "DISCIPLINE", (246, 200, 90), z)
-        return finish(st, 1, words=())
-    if kind == "couch":
-        p = move_pose("127/127_25", 0.85, hx + 20, c, sc)
-        dd = ImageDraw.Draw(st)
-        cx_ = hx + 40
-        sx, sy = to_screen(cx_, stair_y(cx_) + 4, c)
-        couch(dd, sx, sy, z, ang=-math.atan(RISE / RUN))
-        p = {j: (x, y - 120 * z) for j, (x, y) in p.items()}
-        hero(st, p, sc)
-        label(ImageDraw.Draw(st), p, "DISCIPLINE", (246, 200, 90), z)
-        return finish(st, 214)
-    if kind == "tv":
-        p = move_pose("113/113_13", 8.05, hx, c, sc)
-        hero(st, p, sc)
-        fx, fy = p["fr"] if p["fr"][1] < p["fl"][1] else p["fl"]
-        tv(st, fx + 90 * z, fy - 20 * z, z, smash=1.0, rot=0.3)
-        label(ImageDraw.Draw(st), p, "DISCIPLINE", (246, 200, 90), z)
-        return finish(st, 431)
-    if kind == "fear":
-        p = move_pose("104/104_13", 1.0, hx, c, sc)
-        hero(st, p, sc, "shocked")
-        for j, (nm, off) in enumerate((("FEAR", -90), ("DOUBT", 70))):
-            q = move_pose("079/79_73", 2.0 + j, hx + off, c, sc * 0.95, f=1 if off < 0 else -1)
-            shadow(st, q, sc * 0.95, nm)
-            label(ImageDraw.Draw(st), q, nm, (190, 140, 255), z)
-        dd = ImageDraw.Draw(st)
-        PW.spaced(dd, (to_screen(dx, 0, c)[0] - 40) * K, (to_screen(0, stair_y(dx), c)[1] - 330 * z) * K, "HAHAHA", font(BOLD, int(48 * K)),
-                  (255, 255, 255, 255), 3)
-        return finish(st, 612, ncol=(240, 80, 70))
-    if kind == "boss":
-        hx2 = 2600.0
-        c = (hx2 + 120, stair_y(hx2) - 220, 1.35)
-        z = c[2]
-        sc = S * z
-        st = Image.new("RGBA", (W * K, H * K), (0, 0, 0, 0))
-        sky(st, c, 2.0)
-        stairs(st, c, x_top=hx2 + 420)
-        gold_door(st, c, hx2 + 380)
-        pd_ = move_pose("090/90_18", 0.9, hx2 + 140, c, sc, f=-1)
-        distraction(st, pd_, sc, "shocked", 1.0)
-        p = move_pose("013/13_17", 17.4, hx2, c, sc)
-        hero(st, p, sc, "determined")
-        hand = p["hr"] if p["hr"][0] > p["hl"][0] else p["hl"]
-        glow_at(st, [hand], 70 * z, (255, 230, 160), 230)
-        label(ImageDraw.Draw(st), p, "DISCIPLINE", (246, 200, 90), z)
-        return finish(st, 999)
-    # the end: through the gold door
-    hx2 = 2900.0
-    c = (hx2 + 60, stair_y(hx2) - 260, 1.1)
-    z = c[2]
-    sc = S * z
-    st = Image.new("RGBA", (W * K, H * K), (0, 0, 0, 0))
-    sky(st, c, 3.0)
-    stairs(st, c, x_top=hx2 + 100)
-    gold_door(st, c, hx2 + 80)
-    p = climb_pose(hx2 + 40, c, sc)
-    hero(st, p, sc, "happy")
-    return finish(st, 1000, ncol=GOLD, words=((330, "IT NEVER STOPS.", (246, 240, 226), 84), (430, "NEITHER DID HE.", GOLD, 84)))
+    hx = hero_x(s)
+    faces = stair_faces(cam, hx - 500, hx + 4200)
+    faces.sort(key=lambda q: -q[0])
+    for dep, pts, col in faces:
+        sp = clip_poly(pts, cam)
+        if len(sp) < 3:
+            continue
+        if max(p[0] for p in sp) < -50 or min(p[0] for p in sp) > W + 50 or max(p[1] for p in sp) < -50 or min(p[1] for p in sp) > H + 50:
+            continue
+        poly(d, sp, fogc(col, dep) + (255,))
+        if col[0] > 200:
+            line(d, [sp[0], sp[1]], fogc((250, 246, 255), dep) + (255,), max(1, 2.4 * cam.scale_at(pts[0])))
+    items = lanterns(cam, hx - 500, hx + 4200)
+    items.append((cam.depth((DOOR_X, HT + 150, 0)), "door", None))
+    if s < F_POWER + 1.0:
+        items.append((cam.depth(dis_pose(s)["hip"]), "dis", None))
+    if not pov:
+        items.append((cam.depth(hero_pose(s)["hip"]), "hero", None))
+    for nm, t0, th, part, sz, spin in THROWS:
+        if t0 <= s < th + (0.9 if nm == "couch" else 0.0):
+            pos = throw_pos(nm, s)
+            items.append((cam.depth(pos), "thing", (nm, pos, sz, spin * (s - t0) * 6)))
+    if S_FEAR0 <= s < S_UP1:
+        items.append((cam.depth(hero_pose(s)["hip"]) + 5, "shadows", None))
+    items.sort(key=lambda q: -q[0])
+    for dep, kind, data in items:
+        if dep < 10:
+            continue
+        if kind == "lantern":
+            draw_lantern(st, d, cam, data, s)
+        elif kind == "door":
+            draw_door(st, d, cam, s)
+        elif kind == "dis":
+            expr = "laugh" if S_FALL <= s < S_UP1 else ("shocked" if s >= F_POWER else ("nervous" if s >= S_UP1 else "smug"))
+            draw_dis(st, cam, dis_pose(s), s, expr, a=1 - smooth(prog(s, F_POWER + 0.6, F_POWER + 1.0)))
+        elif kind == "hero":
+            draw_hero(st, cam, hero_pose(s), s, hero_expr(s))
+        elif kind == "thing":
+            nm, pos, sz, rot = data
+            draw_sprite(st, cam, nm, pos, sz, rot)
+        elif kind == "shadows":
+            a = smooth(prog(s, S_FEAR0, S_FEAR0 + 0.5)) * (1 - smooth(prog(s, S_UP1 - 0.6, S_UP1)))
+            for j, (nm, dz) in enumerate((("FEAR", -70), ("DOUBT", 70))):
+                xx = hx + 70 if s < S_FALL else X_FALL + 120
+                q = on_floor(pose3("079/79_73", 1.0 + (s * 0.9 + j) % 4.0, (xx + 40 * j, dz), math.pi, S * 1.05), xx)
+                if s < S_FALL + 0.4:     # rising out of the steps
+                    q = {kk: v + np.array([0, -260 * (1 - smooth(prog(s, S_FEAR0, S_FEAR0 + 0.8))), 0]) for kk, v in q.items()}
+                draw_shadow(st, cam, q, s, a, nm)
+    party_door(st, d, cam, s)
+    for nm, t0, th, part, sz, spin in THROWS:
+        if nm != "couch":
+            shatter(st, cam, strike_point(nm), s, th, IMPACT_COLS[nm], n=46 if nm == "slot" else 34, seed=len(nm) * 7)
+    if F_POWER <= s < F_POWER + 0.9:
+        shatter(st, cam, hero_pose(F_POWER)["hr"] + np.array([30, 0, 0]), s, F_POWER, [(200, 130, 255), (255, 255, 255)], n=50, speed=700, seed=5)
+    if pov:
+        pov_limbs(st, cam, hero_pose(s), s, near=60.0 if shot_at(s)[1] == "pov_up" else 14.0)
+    im = st.resize((W, H), Image.LANCZOS)
+    if sh > 0:
+        im = im.transform(im.size, Image.AFFINE, (1, 0, sh * math.sin(s * 91), 0, 1, sh * math.cos(s * 77)), resample=Image.BILINEAR)
+    a = np.asarray(im.convert("RGB"), np.float32) * VIG
+    if s >= F_POWER + 0.6:        # the gold light floods in...
+        k = smooth(prog(s, F_POWER + 0.6, S_DOOR + 1.4)) * 0.8
+        a = a * (1 - k * 0.5) + np.array([255, 220, 150], np.float32) * k * 0.5
+    if s >= S_LINE1 - 0.4:        # ...then settles, so the last lines read
+        k = smooth(prog(s, S_LINE1 - 0.4, S_LINE1 + 0.2))
+        a = a * (1 - k * 0.72 * (1 - TOPDARK))
+    a = hq.bloom(np.clip(a, 0, 255).astype(np.uint8), 0.5, thr=160)
+    im = Image.fromarray(a).convert("RGBA")
+    dd = ImageDraw.Draw(im)
+    if S_LAUGH0 <= s < S_LAUGH1:      # HAHAHA
+        sp = cam.pose(dis_pose(s))
+        hx_, hy_ = sp["head"]
+        for j in range(3):
+            al = smooth(prog(s, S_LAUGH0 + 0.12 * j, S_LAUGH0 + 0.12 * j + 0.15))
+            PW.spaced(dd, hx_ + (j - 1) * 90, hy_ - 120 - 70 * j + 8 * math.sin(s * 14 + j), "HAHAHA", font(BOLD, 52), (255, 255, 255, int(255 * al)), 3)
+    if 1.85 <= s < 3.4 and not pov:   # who is who, once
+        for p, nm, col in ((hero_pose(s), "DISCIPLINE", (246, 200, 90)), (dis_pose(s), "DISTRACTION", (210, 170, 255))):
+            sp = cam.pose(p)
+            sc = cam.scale_at(p["head"])
+            hx_, hy_ = sp["head"]
+            PW.spaced(dd, hx_, hy_ - 70 * sc - 40, nm, font(SEMI, int(min(30, max(16, 22 * sc + 6)))), col + (255,), 4)
+    hud(im, s)
+    for j, (ln, col, t0) in enumerate((("IT NEVER STOPS.", (246, 240, 226), S_LINE1), ("NEITHER DID HE.", GOLD, S_LINE2))):
+        al = smooth(prog(s, t0, t0 + 0.35))
+        if al > 0:
+            text(im, W / 2, 330 + j * 104, ln, 88, col=col, a=al)
+    for at, amt in ((HIT_PHONE, 45), (HIT_TV, 45), (HIT_SLOT, 55), (F_POWER, 140)):
+        if at <= s < at + 0.12:
+            im.alpha_composite(Image.new("RGBA", im.size, (255, 255, 255, int(amt * (1 - (s - at) / 0.12)))))
+    for t0, _ in SHOTS[1:]:      # a hard cut gets a one-frame blink
+        if abs(t - video_of(t0)) < 0.034:
+            im.alpha_composite(Image.new("RGBA", im.size, (255, 255, 255, 50)))
+    return im
+
+
+def frame(t):
+    return np.asarray(brand.tag(frame_story(t)).convert("RGB"))
+
+
+def render(i):
+    acc = None
+    for k in range(2):
+        f = frame((i + k / 4) / FPS).astype(np.float32)
+        acc = f if acc is None else acc + f
+    return (acc / 2).astype(np.uint8).tobytes()
+
+
+# ---------------------------------------------------------------- sound
+MUSIC = "Undaunted.mp3"
+HIT = 60.0
+
+
+def audio():
+    n = int(DUR * SR)
+    out = np.zeros((n, 2))
+    t_hit = video_of(F_POWER)
+    put(out, track(MUSIC, max(0.0, HIT - t_hit), DUR), 0.0, 1.4, fin=0.05, fout=1.2)
+    tt = np.arange(n) / SR
+
+    def burst(at, dur, lo, hi, g, seed):
+        mix_in(out, noise(dur, seed, lo=lo, hi=hi)[:int(dur * SR)] * env(int(dur * SR), 0.002, dur * 0.8), at, g, 0.0)
+    for th, seed in ((HIT_PHONE, 1), (HIT_TV, 2), (HIT_PIZZA, 3), (HIT_SLOT, 4), (HIT_ALARM, 5)):
+        burst(video_of(th), 0.4, 1500, 9000, 0.9, seed)        # glass / smash
+        burst(video_of(th), 0.25, 40, 600, 0.9, seed + 10)      # the punch
+        mix_in(out, tone(60, 0.4, (1, 2), a=0.002, d=0.35), video_of(th), 0.5, 0.0)
+    for nm, t0, th, *_ in THROWS:                               # whoosh of every throw
+        w = noise(0.6, 30 + int(t0 * 10), lo=300, hi=3000)[:int(0.6 * SR)] * np.sin(np.linspace(0, math.pi, int(0.6 * SR)))
+        mix_in(out, w, video_of(th) - 0.55, 0.35, 0.0)
+    for k in range(int((S_PARTY1 - S_PARTY0) * 2)):            # the party's muffled bass
+        mix_in(out, tone(50, 0.2, (1, 2), a=0.005, d=0.18), video_of(S_PARTY0 + k * 0.5), 0.45, 0.0)
+    burst(video_of(S_FALL + 0.55), 0.5, 40, 900, 1.0, 40)       # the fall
+    for e in FBV:
+        burst(e - 0.12, 0.3, 400, 6000, 0.25, 41)
+    for th in (F_JAB1, F_JAB2):
+        burst(video_of(th), 0.2, 60, 1200, 0.8, 42)
+    burst(video_of(F_POWER), 0.8, 30, 2000, 1.0, 43)
+    mix_in(out, tone(40, 1.2, (1, 2), a=0.002, d=1.1), video_of(F_POWER), 0.9, 0.0)
+    mix_in(out, tone(660, 1.6, (1, 2, 3), a=0.02, d=1.5) * 0.3, video_of(F_POWER + 0.8), 0.4, 0.0)   # the door
+    out *= np.clip((DUR - tt) / 0.8, 0.0, 1)[:, None]
+    out /= max(1.0, np.abs(out).max() / 0.9)
+    return out
 
 
 def main():
     os.makedirs(os.path.join(HERE, "thousand"), exist_ok=True)
-    if "--design" in sys.argv:
-        kinds = ["phone", "couch", "tv", "fear", "boss", "end"]
-        sheet = Image.new("RGB", (360 * 3, 640 * 2))
-        for j, k in enumerate(kinds):
-            im = shot(k).convert("RGB").resize((360, 640), Image.LANCZOS)
-            sheet.paste(im, ((j % 3) * 360, (j // 3) * 640))
-        p = os.path.join(HERE, "thousand", "design.png")
+    if "--stills" in sys.argv:
+        ss = [0.5, HIT_PHONE + 0.02, 2.0, HIT_COUCH - 0.1, HIT_TV + 0.03, HIT_PIZZA + 0.02, HIT_SLOT + 0.04, 9.0, HIT_ALARM - 0.05,
+              11.9, S_FALL + 0.5, 13.2, None, 14.9, 17.5, F_JAB_D, F_POWER + 0.05, F_POWER + 0.7, S_DOOR + 1.0, S_END - 0.4]
+        ts = [float(a) for a in sys.argv[2:]] or [(FBV[0] + 0.7 if x is None else video_of(x)) for x in ss]
+        cols = 5
+        rows = math.ceil(len(ts) / cols)
+        sheet = Image.new("RGB", (270 * cols, 480 * rows))
+        for j, t in enumerate(ts):
+            sheet.paste(Image.fromarray(frame(t)).resize((270, 480), Image.LANCZOS), ((j % cols) * 270, (j // cols) * 480))
+        p = os.path.join(HERE, "thousand", "stills.png")
         sheet.save(p)
-        print(p)
+        print(p, "duration", round(DUR, 1))
+        return
+    out = sys.argv[1]
+    wav = out + ".wav"
+    write_wav(wav, audio())
+    p = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
+                          "-r", str(FPS), "-i", "-", "-i", wav, "-c:v", "libx264", "-preset", "slow", "-crf", "17",
+                          "-pix_fmt", "yuv420p", "-af", "loudnorm=I=-13:TP=-1.5:LRA=11", "-ar", "44100",
+                          "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", out],
+                         stdin=subprocess.PIPE)
+    with Pool(os.cpu_count()) as pool:
+        for b in pool.imap(render, range(NF), chunksize=2):
+            p.stdin.write(b)
+    p.stdin.close()
+    p.wait()
+    os.remove(wav)
+    print(out)
+    print(f'Credit: Music: "{MUSIC[:-4]}" by Kevin MacLeod (incompetech.com), CC BY 4.0')
 
 
 if __name__ == "__main__":
