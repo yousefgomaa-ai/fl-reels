@@ -157,3 +157,23 @@ Music: Bittersweet (bench) + Rynos Theme (hit at the door). Old v1: stick/money.
   ridge, a slow-motion leap over the friends (counter 0 m -> AHEAD), three leaps to the peak, shockwave + sunrise.
   Leaps = the running leap **49_04** (drive 1.12-1.33, air 1.33-1.78 stretched to 0.5-0.95 s on a code arc, land
   -2.05); 16_05 looked stiff in the air. The PLAN list in cutrope.py drives runs and leaps. 26.7 s, render ~15 min.
+
+## Dec 9 - "Discipline vs Distraction: 1000 Steps" (stick/thousand.py -> stick/thousand-steps.mp4, 29.4 s)
+- Owner sent a reference ("Discipline Doesn't Negotiate": DISCIPLINE climbs stairs, DISTRACTION throws temptations,
+  he breaks them, kicks DISTRACTION off the stairs, walks into the light) and asked for the same idea in our design,
+  more temptations, first person mixed with a camera behind him, the fight at the end, the look of the mountain reel.
+- Full 3D (orbit3d.pose3 + PCam): a stone staircase on a night mountain (navy sky, moon, low-poly snowy ranges, fog
+  sea, snowfall), stone lantern posts, a stone gate with gold light on the summit.
+- FIRST PERSON: PCam at his head (it bobs with the real capture); his own arms drawn as tapered 3D limbs clipped to
+  the near plane (pov_limbs), fist with a red wrap, only around the strikes; the end of his scarf at the frame edge.
+- Temptations thrown by DISTRACTION's glowing hand on arcs with a purple spark trail (sprites, THROWS), broken on the
+  real strike (shatter): phone (POV punch), couch (hurdle 127_25), NEXT EPISODE (side, kick 113_13), pizza
+  (roundhouse 86_08), JACKPOT 777 (POV punch), PARTY door with dancers (93_03), 5 MORE MIN alarm (POV push 81_06),
+  FEAR + DOUBT rise from the steps (fall 104_13 + 90_16 laid on the slope, HAHAHA, sepia 5 AM flashback from
+  track.py, get up 140_01 seen from his eyes), sprint, fight on the stairs (13_17 jabs, high kick 113_13), DISTRACTION
+  flung off the side into the fog (90_18 + an arc), he walks through the gate. STEP n/1000 + REFUSED: n.
+- widen(): the CMU actors are side-on, so from behind both legs overlapped ("one leg"). widen() keeps knees, feet,
+  elbows and hands a body-width apart sideways; P3() = pose3 + widen. Use it for any 3D reel seen from behind.
+- Music "Undaunted" (Kevin MacLeod, CC BY 4.0), HIT 60 s on the kick. Render ~49 min on 4 cores.
+- Lesson: an edit script truncated the file once (open(p,'w') before a failing replace). Use the compile-then-replace
+  helper pattern and commit work in progress often.
