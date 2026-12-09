@@ -109,7 +109,7 @@ def widen(p, heading=0.0):
     """the captures are side-on: keep knees, feet, elbows and hands at least a body-width apart sideways"""
     lat = np.array([-math.sin(heading), 0.0, math.cos(heading)])
     p = dict(p)
-    for l, r, w in (("kl", "kr", 15.0), ("fl", "fr", 19.0), ("el", "er", 22.0), ("hl", "hr", 20.0)):
+    for l, r, w in (("kl", "kr", 34.0), ("fl", "fr", 40.0), ("el", "er", 44.0), ("hl", "hr", 40.0)):
         dd = float(np.dot(p[l] - p[r], lat))
         if abs(dd) < w * S:
             sg = 1.0 if dd >= 0 else -1.0
@@ -316,7 +316,7 @@ YAW_UP = math.pi / 2           # looking up the stairs (+x)
 
 def pov_cam(s, pitch=None):
     p = hero_pose(s)
-    eye = p["head"] + np.array([-18.0, 6.0, 0.0])
+    eye = p["head"] + np.array([-38.0, 10.0, 0.0])
     if pitch is None:     # look up the stairs; tip down to the strike as it comes
         k = 0.0
         for th in (HIT_PHONE, HIT_SLOT, HIT_ALARM):
@@ -339,7 +339,7 @@ def side_cam(s, yaw=math.pi * 0.98, dist=640, pitch=0.08, f=1250):
 
 SHOTS = [   # (start, kind)
     (0.0, "pov"), (1.75, "chase"), (3.75, "side"), (5.0, "front"), (6.75, "pov"), (8.2, "chase_party"), (10.0, "pov"),
-    (11.1, "chase_fear"), (12.85, "laugh"), (14.4, "pov_up"), (16.0, "chase_fast"), (S_FIGHT, "orbit"), (S_DOOR, "pov_door")]
+    (11.1, "chase_fear"), (12.85, "laugh"), (14.4, "pov_up"), (16.0, "chase_fast"), (S_FIGHT, "orbit"), (F_POWER + 0.35, "over_edge"), (S_DOOR, "pov_door")]
 
 
 def shot_at(s):
@@ -357,11 +357,11 @@ def camera(s):
         return pov_cam(s), True
     if kind == "chase":
         return chase_cam(s, dist=600 - 40 * u), False
-    if kind == "side":
-        return side_cam(s, yaw=math.pi * (1.02 - 0.04 * u)), False
-    if kind == "front":     # low, from up the stairs, looking down at him
+    if kind == "side":        # level with him, from the side of the stairs
         p = hero_pose(s)
-        return PCam((p["hip"][0] + 40, p["hip"][1] + 30, 0.0), -math.pi / 2 + 0.5 - 0.1 * u, -0.02, 620, 1250, W, H, 0.55), False
+        return PCam((p["hip"][0] + 70, p["hip"][1] + 30, 0.0), math.pi * 1.06 - 0.05 * u, 0.04, 560, 1150, W, H, 0.55), False
+    if kind == "front":     # low, from up the stairs, looking down at him
+        return chase_cam(s, dist=620 - 30 * u, yaw_off=-0.55 + 0.08 * u, pitch=0.17, f=1150), False
     if kind == "chase_party":     # behind him, turned a little toward the party door
         p = hero_pose(s)
         tgt = (p["hip"][0] + 220, p["hip"][1] + 100, -110.0)
@@ -375,10 +375,14 @@ def camera(s):
     if kind == "chase_fast":
         return chase_cam(s, dist=480, yaw_off=0.1 + 0.1 * math.sin(u), pitch=0.12, f=1000), False
     if kind == "orbit":
-        mid = (X_F + 90, HT + 150, 0.0)
-        a = lerp(math.pi * 0.10, -math.pi * 0.22, smooth(prog(s, S_FIGHT, S_DOOR)))
-        dist = 560 - 120 * smooth(prog(s, F_POWER - 0.6, F_POWER))
-        return PCam(mid, math.pi + a, 0.1, dist, 1300, W, H, 0.55), False
+        mid = ((X_F + XD_F) / 2, h(X_F) + 170, 0.0)
+        a = lerp(math.pi * 0.12, -math.pi * 0.12, smooth(prog(s, S_FIGHT, F_POWER)))
+        dist = 470 - 110 * smooth(prog(s, F_POWER - 0.6, F_POWER))
+        return PCam(mid, math.pi + a, 0.06, dist, 1300, W, H, 0.55), False
+    if kind == "over_edge":   # over the edge of the stairs: he falls into the fog
+        hip = dis_pose(s)["hip"]
+        tgt = (XD_F, max(h(XD_F) - 260, (h(XD_F) + hip[1]) / 2), max(-420, (hip[2] - HALF) / 2))
+        return PCam(tgt, math.pi * 0.5 + 0.35, 0.95, 820, 1100, W, H, 0.5), False
     return pov_cam(s, pitch=-0.05), True
 
 
@@ -399,8 +403,8 @@ def clip_poly(pts, cam, near=8.0):
     return [cam.pt(p) for p in out]
 
 
-def fogc(col, depth, fog=(70, 50, 110), k0=900, k1=5200):
-    k = clamp((depth - k0) / (k1 - k0)) * 0.85
+def fogc(col, depth, fog=(40, 50, 78), k0=700, k1=4600):
+    k = clamp((depth - k0) / (k1 - k0)) * 0.88
     return tuple(int(lerp(c, f_, k)) for c, f_ in zip(col, fog))
 
 
@@ -428,6 +432,7 @@ _STARS = None
 
 
 def draw_sky(st, cam, s):
+    """the night of the mountain reel: navy sky, moon, stars, low-poly ranges with snow caps, a sea of fog below"""
     global _STARS
     fw = cam.fw.copy()
     fh = np.array([fw[0], 0.0, fw[2]])
@@ -435,13 +440,10 @@ def draw_sky(st, cam, s):
     hy = cam.pt(cam.C + fh * 1e6)[1]
     hh = H // 8
     yy = (np.arange(hh) * 8.0)[:, None]
-    k = np.clip((yy - (hy - 1100)) / 1100, 0, 1)
-    top = np.array([8, 6, 22], np.float32)
-    mid = np.array([58, 34, 96], np.float32)
-    low = np.array([150, 90, 160], np.float32)
-    a = top * (1 - k[..., None]) + mid * k[..., None]
-    k2 = np.clip((yy - hy + 120) / 260, 0, 1)
-    a = a * (1 - k2[..., None]) + low * k2[..., None]
+    k = np.clip((yy - (hy - 1300)) / 1300, 0, 1)
+    a = np.array([7, 10, 20], np.float32) * (1 - k[..., None]) + np.array([30, 40, 66], np.float32) * k[..., None]
+    k2 = np.clip((yy - hy) / 300, 0, 1)
+    a = a * (1 - k2[..., None]) + np.array([40, 50, 78], np.float32) * k2[..., None]
     a = np.repeat(a, W // 8, axis=1)
     st.alpha_composite(Image.fromarray(a.astype(np.uint8)).convert("RGBA").resize(st.size, Image.BILINEAR))
     d = ImageDraw.Draw(st)
@@ -454,35 +456,53 @@ def draw_sky(st, cam, s):
         if np.dot(v, cam.fw) < 0.2:
             continue
         x, y = cam.pt(cam.C + v * 1e6)
-        if 0 <= x < W and 0 <= y < hy - 30:
-            r = 0.8 + 1.6 * abs(v[0] * 7 % 1)
-            ell(d, x, y, r, r, (235, 230, 255, int(120 + 120 * abs(math.sin(v[2] * 50 + s * 2)))))
+        if 0 <= x < W and 0 <= y < hy - 60:
+            r = 0.7 + 1.4 * abs(v[0] * 7 % 1)
+            ell(d, x, y, r, r, (236, 240, 255, int(110 + 120 * abs(math.sin(v[2] * 50 + s * 2)))))
     mv = np.array([0.75, 0.42, 0.5])
     mv /= np.linalg.norm(mv)
-    if np.dot(mv, cam.fw) > 0.3:       # the moon, far ahead and up
+    if np.dot(mv, cam.fw) > 0.3:       # the moon
         mx, my = cam.pt(cam.C + mv * 1e6)
-        glow_at(st, [(mx, my)], 170, (200, 190, 255), 70, blur=0.4)
-        ell(d, mx, my, 56, 56, (240, 236, 255, 255))
-        ell(d, mx - 14, my - 10, 10, 10, (220, 214, 240, 255))
-    # the sea of clouds below the horizon (low res), a city glowing under it
-    q = 8
-    cl = Image.new("RGBA", (W * K // q, H * K // q), (170, 120, 190, 0))
-    cd = ImageDraw.Draw(cl)
+        glow_at(st, [(mx, my)], 170, (190, 205, 255), 60, blur=0.4)
+        ell(d, mx, my, 48, 48, (238, 242, 252, 255))
+    # far ranges: low-poly peaks with snow caps, sliding with the camera's turn
     yawp = math.atan2(cam.fw[0], cam.fw[2])
-    for i in range(18):
-        x = (i * 90 - yawp * 700) % (W + 300) - 150
-        y = hy + 60 + 70 * math.sin(i * 2.1) + (i % 3) * 40
-        cd.ellipse(((x - 220) * K / q, (y - 50) * K / q, (x + 220) * K / q, (y + 50) * K / q), (170, 120, 190, 120))
+    for layer, (par, base, amp, col, seed) in enumerate(((900, 40, 330, (30, 38, 62), 3), (1500, 110, 240, (40, 50, 80), 5))):
+        rng = np.random.default_rng(seed)
+        hs = rng.uniform(0.25, 1.0, 64)
+        off = yawp * par
+        pts = []
+        peaks = []
+        for i in range(-2, 16):
+            j = i + int(off // 90)
+            x = i * 90 - (off % 90)
+            hgt = hs[j % 64] * amp
+            y = hy + base - hgt
+            pts.append((x, y))
+            if hs[j % 64] > 0.6:
+                peaks.append((x, y, hgt))
+        poly(d, pts + [(W + 300, H + 300), (-300, H + 300)], col + (255,))
+        for x, y, hgt in peaks:      # snow caps
+            w_ = 26 + hgt * 0.06
+            poly(d, [(x, y), (x + w_, y + w_ * 0.9), (x + w_ * 0.4, y + w_ * 0.7), (x - w_ * 0.2, y + w_ * 1.0), (x - w_, y + w_ * 0.9)],
+                 tuple(int(c * 0.5 + 105) for c in col) + (255,))
+    # the fog sea below (low res)
+    q = 8
+    cl = Image.new("RGBA", (W * K // q, H * K // q), (60, 70, 100, 0))
+    cd = ImageDraw.Draw(cl)
+    for i in range(16):
+        x = (i * 100 - yawp * 700) % (W + 300) - 150
+        y = hy + 180 + 60 * math.sin(i * 2.1) + (i % 3) * 50
+        cd.ellipse(((x - 240) * K / q, (y - 60) * K / q, (x + 240) * K / q, (y + 60) * K / q), (70, 82, 112, 150))
     st.alpha_composite(cl.filter(ImageFilter.GaussianBlur(18 * K / q)).resize(st.size, Image.BILINEAR))
-    for i in range(70):
-        x = (i * 37 - yawp * 900) % (W + 80) - 40
-        y = hy + 180 + (i * 53) % 400
-        if y < H:
-            ell(d, x, y, 1.6, 1.6, (255, 210, 140, 170))
+
+
+def _shade(col, k):
+    return tuple(int(clamp(c * k / 255) * 255) for c in col)
 
 
 def stair_faces(cam, x_from, x_to):
-    """(depth, pts3d, colour) for every visible face"""
+    """(depth, pts3d, colour) for every visible face: stone steps with snow, low-poly rock sides"""
     faces = []
     n0, n1 = int(math.floor(x_from / RUN)), int(math.ceil(min(x_to, XT) / RUN))
     for n in range(n0, n1):
@@ -490,72 +510,89 @@ def stair_faces(cam, x_from, x_to):
         y = n * RISE
         if x1 > XT:
             break
-        tread = [(x0, y, -HALF), (x1, y, -HALF), (x1, y, HALF), (x0, y, HALF)]
-        riser = [(x1, y, -HALF), (x1, y + RISE, -HALF), (x1, y + RISE, HALF), (x1, y, HALF)]
+        jit = 1.0 + 0.08 * math.sin(n * 12.9898)
+        faces.append(([(x0, y, -HALF), (x1, y, -HALF), (x1, y, HALF), (x0, y, HALF)], _shade((176, 184, 204), jit)))
+        if cam.C[0] < x1:
+            faces.append(([(x1, y, -HALF), (x1, y + RISE, -HALF), (x1, y + RISE, HALF), (x1, y, HALF)], _shade((84, 92, 116), jit)))
         for side in (-HALF, HALF):
             if (cam.C[2] - side) * side > 0:
-                faces.append(([(x0, y, side), (x1, y, side), (x1, y - THICK, side), (x0, y - THICK, side)], (92, 84, 128)))
-        faces.append((tread, (214, 208, 232)))
-        if cam.C[0] < x1:
-            faces.append((riser, (120, 110, 160)))
-        if cam.C[1] < y - THICK:
-            faces.append(([(x0, y - THICK, -HALF), (x1, y - THICK + RISE, -HALF), (x1, y - THICK + RISE, HALF), (x0, y - THICK, HALF)], (50, 44, 80)))
-    L = [(XT, HT, -HALF - 60), (DOOR_X + 160, HT, -HALF - 60), (DOOR_X + 160, HT, HALF + 60), (XT, HT, HALF + 60)]
-    faces.append((L, (200, 194, 222)))
-    for side in (-HALF - 60, HALF + 60):
+                # the rock under each step, split in two facets with their own light
+                sh1 = 0.85 + 0.3 * abs(math.sin(n * 3.7 + side))
+                sh2 = 0.85 + 0.3 * abs(math.sin(n * 5.3 - side))
+                faces.append(([(x0, y, side), (x1, y, side), (x0, y - THICK, side)], _shade((62, 70, 92), sh1)))
+                faces.append(([(x1, y, side), (x1, y - THICK + RISE, side), (x0, y - THICK, side)], _shade((56, 63, 84), sh2)))
+    # the summit: a rock plateau
+    L0, L1, Z = XT, XT + 420, HALF + 90
+    faces.append(([(L0, HT, -Z), (L1, HT, -Z), (L1, HT, Z), (L0, HT, Z)], (168, 176, 198)))
+    for side in (-Z, Z):
         if (cam.C[2] - side) * side > 0:
-            faces.append(([(XT, HT, side), (DOOR_X + 160, HT, side), (DOOR_X + 160, HT - THICK, side), (XT, HT - THICK, side)], (88, 80, 124)))
-    if cam.C[0] < XT:
-        faces.append(([(XT, HT, -HALF - 60), (XT, HT - THICK, -HALF - 60), (XT, HT - THICK, HALF + 60), (XT, HT, HALF + 60)], (100, 92, 140)))
+            faces.append(([(L0, HT, side), (L1, HT, side), (L1, HT - THICK * 1.5, side)], (70, 78, 100)))
+            faces.append(([(L0, HT, side), (L1, HT - THICK * 1.5, side), (L0, HT - THICK * 1.5, side)], (60, 67, 88)))
+    if cam.C[0] < L0:
+        faces.append(([(L0, HT, -Z), (L0, HT - THICK, -Z), (L0, HT - THICK, Z), (L0, HT, Z)], (78, 86, 110)))
     return [(cam.depth(np.mean(np.array(pts), axis=0)), pts, col) for pts, col in faces]
 
 
 def lanterns(cam, x_from, x_to):
     out = []
-    every = 6 * RUN
+    every = 8 * RUN
     for i in range(int(x_from // every), int(min(x_to, XT) // every) + 1):
         x = i * every + RUN * 0.5
-        for side in (-HALF - 18, HALF + 18):
+        for side in (-HALF - 14, HALF + 14):
             base = np.array([x, h(x), side])
             out.append((cam.depth(base), "lantern", base))
     return out
 
 
 def draw_lantern(st, d, cam, base, s):
-    top = base + np.array([0, 190.0, 0])
+    """a stone post with a small warm flame"""
+    top = base + np.array([0, 120.0, 0])
     if cam.depth(base) < 10 or cam.depth(top) < 10:
         return
     a, b = cam.pt(base), cam.pt(top)
     if max(a[0], b[0]) < -200 or min(a[0], b[0]) > W + 200 or max(a[1], b[1]) < -200 or min(a[1], b[1]) > H + 200:
         return
     sc = cam.scale_at(top)
-    line(d, [a, b], fogc((40, 34, 60), cam.depth(top)), max(1.5, 9 * sc))
-    r = 22 * sc
-    glow_at(st, [b], r * 5, (255, 180, 80), 70, blur=0.4)
-    rrect(d, (b[0] - r * 0.8, b[1] - r * 1.3, b[0] + r * 0.8, b[1] + r * 0.3), max(1, r * 0.3), (255, 214, 130, 255))
+    dep = cam.depth(top)
+    line(d, [a, b], fogc((44, 48, 60), dep), max(1.5, 16 * sc))
+    rrect(d, (b[0] - 13 * sc, b[1] - 6 * sc, b[0] + 13 * sc, b[1] + 6 * sc), max(1, 3 * sc), fogc((70, 74, 88), dep) + (255,))
+    r = 12 * sc
+    fl = 1 + 0.15 * math.sin(s * 17 + base[0])
+    glow_at(st, [(b[0], b[1] - 12 * sc)], r * 5, (255, 170, 80), 55, blur=0.4)
+    ell(d, b[0], b[1] - 14 * sc * fl, r * 0.55, r * 0.9 * fl, (255, 200, 110, 255))
+    ell(d, b[0], b[1] - 11 * sc, r * 0.3, r * 0.45, (255, 246, 210, 255))
 
 
 def draw_door(st, d, cam, s):
-    open_ = smooth(prog(s, F_POWER + 0.6, F_POWER + 0.9))
-    x = DOOR_X
-    w_, ht = 120.0, 300.0
-    pts = clip_poly([(x, HT, -w_ / 2 - 16), (x, HT + ht + 16, -w_ / 2 - 16), (x, HT + ht + 16, w_ / 2 + 16), (x, HT, w_ / 2 + 16)], cam)
-    if len(pts) < 3:
-        return
-    cx = sum(p[0] for p in pts) / len(pts)
-    cy = sum(p[1] for p in pts) / len(pts)
-    sc = cam.scale_at((x, HT + 150, 0))
-    for r, al in ((700, 20 + 90 * open_), (380, 50 + 110 * open_), (200, 90 + 130 * open_)):
-        glow_at(st, [(cx, cy)], r * sc * (0.6 + 0.6 * open_), (255, 200, 100), min(255, al), blur=0.5)
-    poly(d, pts, (150, 100, 40, 255))
-    inner = clip_poly([(x - 1, HT, -w_ / 2), (x - 1, HT + ht, -w_ / 2), (x - 1, HT + ht, w_ / 2), (x - 1, HT, w_ / 2)], cam)
+    """the stone gate on the summit; gold light pours out once DISTRACTION is gone"""
+    open_ = smooth(prog(s, F_POWER + 0.5, F_POWER + 1.2))
+    x = GATE_X
+    w_, ht, pw = 150.0, 330.0, 46.0
+    sc = cam.scale_at((x, HT + 160, 0))
+    inner = clip_poly([(x, HT, -w_ / 2), (x, HT + ht, -w_ / 2), (x, HT + ht, w_ / 2), (x, HT, w_ / 2)], cam)
     if len(inner) >= 3:
-        poly(d, inner, (255, 236, 170, 255) if open_ > 0.5 else (255, 214, 120, 255))
-        if open_ < 1:       # the door leaf, swinging open
-            leaf = clip_poly([(x - 2, HT, -w_ / 2), (x - 2 - 110 * open_, HT, -w_ / 2 + w_ * (1 - open_)),
-                              (x - 2 - 110 * open_, HT + ht, -w_ / 2 + w_ * (1 - open_)), (x - 2, HT + ht, -w_ / 2)], cam)
-            if len(leaf) >= 3:
-                poly(d, leaf, (190, 140, 60, 255), outline=(120, 80, 30, 255), w=2)
+        cx = sum(p[0] for p in inner) / len(inner)
+        cy = sum(p[1] for p in inner) / len(inner)
+        for r, al in ((620, 25 + 80 * open_), (330, 50 + 110 * open_), (180, 80 + 120 * open_)):
+            glow_at(st, [(cx, cy)], r * sc * (0.6 + 0.7 * open_), (255, 196, 100), min(255, al), blur=0.5)
+        poly(d, inner, (255, 226, 150, 255) if open_ > 0.3 else (210, 160, 80, 255))
+        for j in range(5):     # light rays inside
+            k = (j + 0.5) / 5
+            poly(d, clip_poly([(x - 1, HT, -w_ / 2 + w_ * (k - 0.06)), (x - 1, HT + ht, -w_ / 2 + w_ * (k - 0.02)),
+                               (x - 1, HT + ht, -w_ / 2 + w_ * (k + 0.02)), (x - 1, HT, -w_ / 2 + w_ * (k + 0.06))], cam),
+                 (255, 250, 230, int(60 + 120 * open_)))
+    for zc in (-w_ / 2 - pw / 2, w_ / 2 + pw / 2):     # two pillars and the lintel
+        for face_ in ([(x, HT, zc - pw / 2), (x, HT + ht, zc - pw / 2), (x, HT + ht, zc + pw / 2), (x, HT, zc + pw / 2)],):
+            pts = clip_poly(face_, cam)
+            if len(pts) >= 3:
+                poly(d, pts, fogc((92, 98, 118), cam.depth((x, HT + ht / 2, zc))) + (255,))
+                line(d, [pts[0], pts[1]], (130, 136, 156, 255), max(1, 3 * sc))
+    lt = clip_poly([(x, HT + ht, -w_ / 2 - pw - 20), (x, HT + ht + 60, -w_ / 2 - pw - 20), (x, HT + ht + 60, w_ / 2 + pw + 20),
+                    (x, HT + ht, w_ / 2 + pw + 20)], cam)
+    if len(lt) >= 3:
+        poly(d, lt, (104, 110, 132, 255))
+        poly(d, clip_poly([(x, HT + ht + 60, -w_ / 2 - pw - 20), (x, HT + ht + 72, -w_ / 2 - pw - 20), (x, HT + ht + 72, w_ / 2 + pw + 20),
+                           (x, HT + ht + 60, w_ / 2 + pw + 20)], cam), (232, 238, 250, 255))
 
 
 # ---------------------------------------------------------------- characters
@@ -582,15 +619,15 @@ def draw_dis(st, cam, p, s, expr="smug", a=1.0):
     sp = cam.pose(p)
     sc = S * 1.08 * cam.scale_at(p["hip"])
     f = cam.facing(math.pi)
-    glow_at(st, [sp["hip"], sp["neck"]], 110 * sc, PURPLE, int(90 * a))
-    figure(st, sp, sc, light=(0.4, -0.9), body=(150, 118, 206), alpha=a)
+    glow_at(st, [sp["hip"], sp["neck"]], 80 * sc, PURPLE, int(55 * a))
+    figure(st, sp, sc, light=(0.4, -0.9), body=(176, 150, 222), alpha=a)
     d = ImageDraw.Draw(st)
     hx, hy = sp["head"]
     nx, ny = sp["neck"]
     an = math.atan2(hy - ny, hx - nx)
     r = 34 * sc
-    pts = [(hx + math.cos(an + u) * r * 1.14, hy + math.sin(an + u) * r * 1.14) for u in np.linspace(-1.9, 1.9, 16)]
-    poly(d, pts + [(nx, ny + 8 * sc)], (58, 32, 96, int(255 * a)))
+    pts = [(hx + math.cos(an + u) * r * 1.16, hy + math.sin(an + u) * r * 1.16) for u in np.linspace(-1.5, 1.5, 14)]
+    poly(d, pts + [(hx - math.cos(an) * r * 0.2, hy - math.sin(an) * r * 0.2)], (86, 54, 136, int(255 * a)))
     face(d, sp, expr, f, s)
     glow_at(st, [sp["hl"], sp["hr"]], 30 * sc, (210, 130, 255), int(230 * a))
     if a < 1:     # dissolving into purple smoke
@@ -648,11 +685,18 @@ def pov_limbs(st, cam, p, s, near=14.0):
         poly(d, quad(wa, wb), (242, 242, 246, 255))
         ell(d, pb[0], pb[1], wb, wb, (242, 242, 246, 255))
         poly(d, quad(wa * 0.35, wb * 0.35), (255, 255, 255, 255))
-        if end in ("hl", "hr"):     # the fist
-            r = wb * 1.35
+        if end in ("hl", "hr"):     # the fist, with a red hand wrap
+            r = wb * 1.25
+            dx, dy = pb[0] - pa[0], pb[1] - pa[1]
+            L = math.hypot(dx, dy) + 1e-6
+            ux, uy = dx / L, dy / L
+            wx, wy = pb[0] - ux * r * 0.9, pb[1] - uy * r * 0.9
             ell(d, pb[0], pb[1], r + 4, r + 4, (24, 22, 30, 255))
-            ell(d, pb[0], pb[1], r, r, (246, 246, 250, 255))
-            ell(d, pb[0] - r * 0.3, pb[1] - r * 0.3, r * 0.45, r * 0.45, (255, 255, 255, 255))
+            ell(d, pb[0], pb[1], r, r, (240, 240, 244, 255))
+            line(d, [(wx - uy * r, wy + ux * r), (wx + uy * r, wy - ux * r)], (200, 40, 44, 255), r * 0.55)
+            for kk in (-0.45, 0.0, 0.45):     # knuckles
+                kx, ky = pb[0] + ux * r * 0.55 - uy * r * kk, pb[1] + uy * r * 0.55 + ux * r * kk
+                ell(d, kx, ky, r * 0.12, r * 0.12, (190, 190, 200, 255))
     wv = 18 * math.sin(s * 11)      # the end of his red scarf, flapping at the bottom of the frame
     poly(d, [(-20, H - 160 + wv), (180, H - 60), (90, H + 40), (-20, H + 40)], (200, 36, 40, 255))
     poly(d, [(-20, H - 160 + wv), (180, H - 60), (150, H - 50), (-20, H - 120 + wv)], (236, 70, 70, 255))
@@ -752,6 +796,17 @@ def shatter(st, cam, at, s, t_hit, cols, n=34, speed=520, seed=1):
         x, y = cam.pt(at) if cam.depth(at) > 15 else (W / 2, H / 2)
         r = min(170.0, 120 * (0.5 + u / 0.18) * max(0.3, cam.scale_at(at)))
         glow_at(st, [(x, y)], r, (255, 240, 200), int(230 * (1 - u / 0.18)), blur=0.5)
+
+
+def snowfall(st, s, cam, amt=1.0):
+    d = ImageDraw.Draw(st)
+    rng = np.random.default_rng(5)
+    yawp = math.atan2(cam.fw[0], cam.fw[2])
+    for i in range(170):
+        x0, y0, sp, sz = rng.uniform(0, W), rng.uniform(0, H), rng.uniform(0.6, 1.5), rng.uniform(1.2, 4.6)
+        x = (x0 + 140 * sp * s - yawp * 300 * sz) % (W + 40) - 20
+        y = (y0 + 230 * sp * s + cam.C[1] * 0.25 * sz) % (H + 40) - 20
+        ell(d, x, y, sz, sz, (236, 242, 255, int(170 * amt * (0.5 + sz / 9))))
 
 
 def party_door(st, d, cam, s):
@@ -893,7 +948,7 @@ def frame_story(t):
             line(d, [sp[0], sp[1]], fogc((250, 246, 255), dep) + (255,), max(1, 2.4 * cam.scale_at(pts[0])))
     items = lanterns(cam, hx - 500, hx + 4200)
     items.append((cam.depth((DOOR_X, HT + 150, 0)), "door", None))
-    if s < F_POWER + 1.0:
+    if s < S_DOOR:
         items.append((cam.depth(dis_pose(s)["hip"]), "dis", None))
     if not pov:
         items.append((cam.depth(hero_pose(s)["hip"]), "hero", None))
@@ -913,12 +968,19 @@ def frame_story(t):
             draw_door(st, d, cam, s)
         elif kind == "dis":
             expr = "laugh" if S_FALL <= s < S_UP1 else ("shocked" if s >= F_POWER else ("nervous" if s >= S_UP1 else "smug"))
-            draw_dis(st, cam, dis_pose(s), s, expr, a=1 - smooth(prog(s, F_POWER + 0.6, F_POWER + 1.0)))
+            draw_dis(st, cam, dis_pose(s), s, expr, a=1 - smooth(prog(s, F_POWER + 1.15, S_DOOR)))
         elif kind == "hero":
             draw_hero(st, cam, hero_pose(s), s, hero_expr(s))
         elif kind == "thing":
             nm, pos, sz, rot = data
-            draw_sprite(st, cam, nm, pos, sz, rot)
+            if nm != "couch":
+                for kk in range(1, 7):      # the purple trail of the spell
+                    q = throw_pos(nm, s - kk * 0.03)
+                    if cam.depth(q) > 20:
+                        x_, y_ = cam.pt(q)
+                        r_ = max(1.5, 9 * cam.scale_at(q) * (1 - kk / 8))
+                        ell(d, x_, y_, r_, r_, (200, 140, 255, int(200 * (1 - kk / 7))))
+            draw_sprite(st, cam, nm, pos, sz, rot, glowc=(170, 110, 255))
         elif kind == "shadows":
             a = smooth(prog(s, S_FEAR0, S_FEAR0 + 0.5)) * (1 - smooth(prog(s, S_UP1 - 0.6, S_UP1)))
             for j, (nm, dz) in enumerate((("FEAR", -70), ("DOUBT", 70))):
@@ -928,19 +990,21 @@ def frame_story(t):
                     q = {kk: v + np.array([0, -260 * (1 - smooth(prog(s, S_FEAR0, S_FEAR0 + 0.8))), 0]) for kk, v in q.items()}
                 draw_shadow(st, cam, q, s, a, nm)
     party_door(st, d, cam, s)
+    snowfall(st, s, cam)
     for nm, t0, th, part, sz, spin in THROWS:
         if nm != "couch":
             shatter(st, cam, strike_point(nm), s, th, IMPACT_COLS[nm], n=46 if nm == "slot" else 34, seed=len(nm) * 7)
     if F_POWER <= s < F_POWER + 0.9:
-        shatter(st, cam, hero_pose(F_POWER)["hr"] + np.array([30, 0, 0]), s, F_POWER, [(200, 130, 255), (255, 255, 255)], n=50, speed=700, seed=5)
+        shatter(st, cam, hero_pose(F_POWER)["fr"] + np.array([30, 0, 0]), s, F_POWER, [(200, 130, 255), (255, 255, 255)], n=50, speed=700, seed=5)
     if pov:
-        pov_limbs(st, cam, hero_pose(s), s, near=1e9 if shot_at(s)[1] == "pov_up" else 14.0)
+        near_hit = any(th - 0.55 <= s < th + 0.45 for th in (HIT_PHONE, HIT_SLOT, HIT_ALARM))
+        pov_limbs(st, cam, hero_pose(s), s, near=14.0 if near_hit else 1e9)
     im = st.resize((W, H), Image.LANCZOS)
     if sh > 0:
         im = im.transform(im.size, Image.AFFINE, (1, 0, sh * math.sin(s * 91), 0, 1, sh * math.cos(s * 77)), resample=Image.BILINEAR)
     a = np.asarray(im.convert("RGB"), np.float32) * VIG
-    if s >= F_POWER + 0.6:        # the gold light floods in...
-        k = smooth(prog(s, F_POWER + 0.6, S_DOOR + 1.4)) * 0.8
+    if s >= S_DOOR + 0.8:         # the gold light floods in as he walks through the gate...
+        k = smooth(prog(s, S_DOOR + 0.8, S_DOOR + 2.0)) * 0.8
         a = a * (1 - k * 0.5) + np.array([255, 220, 150], np.float32) * k * 0.5
     if s >= S_LINE1 - 0.4:        # ...then settles, so the last lines read
         k = smooth(prog(s, S_LINE1 - 0.4, S_LINE1 + 0.2))
@@ -965,7 +1029,7 @@ def frame_story(t):
         al = smooth(prog(s, t0, t0 + 0.35))
         if al > 0:
             text(im, W / 2, 330 + j * 104, ln, 88, col=col, a=al)
-    for at, amt in ((HIT_PHONE, 45), (HIT_TV, 45), (HIT_SLOT, 55), (F_POWER, 140)):
+    for at, amt in ((HIT_PHONE, 45), (HIT_TV, 45), (HIT_SLOT, 55), (F_POWER, 70)):
         if at <= s < at + 0.12:
             im.alpha_composite(Image.new("RGBA", im.size, (255, 255, 255, int(amt * (1 - (s - at) / 0.12)))))
     for t0, _ in SHOTS[1:]:      # a hard cut gets a one-frame blink
@@ -1025,8 +1089,8 @@ def audio():
 def main():
     os.makedirs(os.path.join(HERE, "thousand"), exist_ok=True)
     if "--stills" in sys.argv:
-        ss = [0.5, HIT_PHONE + 0.02, 2.0, HIT_COUCH - 0.1, HIT_TV + 0.03, HIT_PIZZA + 0.02, HIT_SLOT + 0.04, 9.0, HIT_ALARM - 0.05,
-              11.9, S_FALL + 0.5, 13.2, None, 14.9, 17.5, F_JAB_D, F_POWER + 0.05, F_POWER + 0.7, S_DOOR + 1.0, S_END - 0.4]
+        ss = [0.5, HIT_PHONE - 0.05, 2.0, HIT_COUCH - 0.1, HIT_TV - 0.12, HIT_PIZZA - 0.08, HIT_SLOT - 0.05, 9.0, HIT_ALARM - 0.05,
+              11.9, S_FALL + 0.5, 13.2, None, 14.9, 17.5, F_JAB_D, F_POWER + 0.02, F_POWER + 0.8, S_DOOR + 1.0, S_END - 0.4]
         ts = [float(a) for a in sys.argv[2:]] or [(FBV[0] + 0.7 if x is None else video_of(x)) for x in ss]
         cols = 5
         rows = math.ceil(len(ts) / cols)
