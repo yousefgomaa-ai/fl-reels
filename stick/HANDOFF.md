@@ -205,3 +205,9 @@ Music: Bittersweet (bench) + Rynos Theme (hit at the door). Old v1: stick/money.
 - `_chain()` starts every move where the last ended (jumps only on camera cuts). Shot cameras use `eye_cam` (fixed
   eye) so they never drive through a player; figures closer than 200 to the lens are culled.
 - Render ~45 min on 4 cores. Credits: Music "Crossing the Chasm" (Kevin MacLeod) + CMU.
+- v2 (owner: start with the fight like the original; the match was boring): opens on the face-off - EGO's cross to
+  the chest (13_17 at 17.4, the 81_06 "push" is a heavy-box lean and looked wrong), DISCIPLINE shoves back, the
+  referee + steward (pair captures) and 6 extras (run + 80_48 "calm down") pull them apart under an orbit camera.
+  Faster (SPEED 1.32), camera shake, glowing ball trails, flares + smoke after goals, confetti on DISCIPLINE's goals,
+  cartwheel 49_06 (1.2-3.4) for EGO's 2nd goal, bullet time on the last strike (`BT0..BT1`, orbit cam, cold grade),
+  fire ball + the net rips. 24.0 s.
