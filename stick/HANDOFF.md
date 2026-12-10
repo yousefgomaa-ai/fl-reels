@@ -211,3 +211,13 @@ Music: Bittersweet (bench) + Rynos Theme (hit at the door). Old v1: stick/money.
   Faster (SPEED 1.32), camera shake, glowing ball trails, flares + smoke after goals, confetti on DISCIPLINE's goals,
   cartwheel 49_06 (1.2-3.4) for EGO's 2nd goal, bullet time on the last strike (`BT0..BT1`, orbit cam, cold grade),
   fire ball + the net rips. 24.0 s.
+
+## Dec 10 - "THE LAST FLAME" (stick/flame.py -> stick/flame.mp4, LANDSCAPE 1920x1080, 1:59.8; silent stick/flame-nosound.mp4)
+- First long-form. Owner: a woven story (not a list of challenges), one consistent world, new designs, dark look,
+  landscape, <= 2:30, elimination order LUCK -> TALENT -> EGO. `TP_WIDE=1` (set by the file) flips compare.W/H.
+- One desert valley at sunset -> night: village + fire pit, the dunes (LUCK's torch blown out, lightning lights a dead
+  tree), the broken bridge over the chasm (running leaps 49_04; LUCK slips, his torch falls; DISCIPLINE pulls him up
+  22_01 + 140_01), the boulder in the narrow canyon (push 81_06; TALENT tired 79_71, sits 13_04; EGO waits 80_48),
+  the cliff stairs (83_27) to the beacon (EGO poses for the village, the wind takes his flame; DISCIPLINE lights it).
+- HUD: SUNSET IN countdown (runs out at the ignite), four chips crossed out, an OUT banner with a one-line reason.
+- Render ~30 min on 4 cores. Next ideas: tighten the waits at the chasm/boulder, show the beacon tower better.
