@@ -1,6 +1,13 @@
 # WHO ACTUALLY WINS? Talent vs Ego vs Luck vs Discipline - THE TOURNAMENT
 
-A long-form video (~8 min, 1080x1920 or 1920x1080 TBD with the owner), built as 5 rounds + intro + outro, each rendered
+**Owner's decisions (Dec 10): LANDSCAPE 1920x1080 (`TP_WIDE=1` switches `compare.W/H`), the whole video AT MOST
+2:30, elimination order LUCK (R2) -> TALENT (R3) -> EGO (R5).** So each round is ~25 s - the length of one of our
+Shorts - and each round is built on the engine we already made for it (sprint = track/obstacle style, course =
+obstacle.py, ring = box3d.py, pitch = football.py, mountain = thousand.py), retold with the four.
+
+Timing: intro 10 s, 5 rounds x 25 s, 4 elimination cards x 2.5 s, outro 8 s = ~2:23.
+
+A long-form video built as 5 rounds + intro + outro, each rendered
 on its own (`stick/tour/<part>.mp4`) and joined at the end with ffmpeg concat. Research (Dec 10, YouTube search by
 views, long videos): "Who Actually Wins? X vs Y vs Z vs W" tournaments of 8-15 min are trending right now
 (The You Variable 560K in 4 weeks, The Mind Ring 442K in 2 weeks); 2-5 min copies get < 200 views.
