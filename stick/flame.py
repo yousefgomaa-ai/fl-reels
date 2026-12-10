@@ -391,7 +391,7 @@ def draw_torch(st, d, cam, who, p, s):
         g = np.array([b[0], max(0.0, ground(b[0])), b[2]])
         if cam.depth(g) > 30:
             gx, gy = cam.pt(g)
-            r = 260 * cam.scale_at(g) * k
+            r = min(320.0, 260 * cam.scale_at(g) * k)
             lay = Image.new("RGBA", (int(r * 4 * K) + 4, int(r * 1.4 * K) + 4), (0, 0, 0, 0))
             ImageDraw.Draw(lay).ellipse((0, 0, lay.size[0] - 1, lay.size[1] - 1), fill=(255, 150, 60, int(70 * k)))
             lay = lay.filter(ImageFilter.GaussianBlur(max(1, r * 0.35 * K)))
