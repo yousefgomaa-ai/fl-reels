@@ -140,4 +140,7 @@ The owner's favourite reference channel: https://youtube.com/@simplyanimatedvisu
 top: "Discipline Doesn't Negotiate" 40M, "Make it happen" 31M, "The Best Revenge Is Success" 21M).
 `python3 stick/tools/watch_channel.py simplyanimatedvisuals --new` lists uploads not yet in
 `stick/watch/simplyanimatedvisuals.txt` (`--update` adds them). A scheduled task runs it twice a day; for a new
-upload it reports it and proposes OUR version (5-8 lines) - never a scene-for-scene copy, build only after "نفذ".
+upload it looks at 5 frames (`--frames <id>`: 0/25/50/75% + the thumbnail; the full storyboard needs a signature we
+can't get), reports the story, and proposes OUR version (5-8 lines) - never a scene-for-scene copy, build only
+after "نفذ". It also lists OUR channel (`watch_channel.py Two_PathsStories`, kept in `stick/watch/Two_PathsStories.txt`)
+so a proposal never repeats an idea we already posted.

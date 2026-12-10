@@ -4,7 +4,7 @@
     python3 stick/tools/watch_channel.py simplyanimatedvisuals            # list (id | views | title)
     python3 stick/tools/watch_channel.py simplyanimatedvisuals --new      # only the ones not in stick/watch/<handle>.txt
     python3 stick/tools/watch_channel.py simplyanimatedvisuals --update   # ...and add them to that file
-    python3 stick/tools/watch_channel.py --frames <video id> [out.png]     # 4 frames (start, 25%, 50%, 75%) side by side
+    python3 stick/tools/watch_channel.py --frames <video id> [out.png]     # 5 frames (0%, 25%, 50%, 75% + thumbnail)
 
 The frames come from YouTube's own auto-thumbnails on i.ytimg.com (frame0 + oar1..oar3). They are someone else's
 video: keep the sheet out of the repo (default: /tmp/<id>_frames.png).
@@ -52,7 +52,7 @@ def frames(vid, out=None):
     import tempfile
     out = out or os.path.join(tempfile.gettempdir(), f"{vid}_frames.png")
     ims = []
-    for n in ("frame0", "oar1", "oar2", "oar3"):
+    for n in ("frame0", "oar1", "oar2", "oar3", "oardefault"):   # 0%, 25%, 50%, 75% + the thumbnail (often the key scene)
         p = os.path.join(tempfile.gettempdir(), f"{vid}_{n}.jpg")
         subprocess.run(["curl", "-s", "--max-time", "40", "-o", p, f"https://i.ytimg.com/vi/{vid}/{n}.jpg"], check=False)
         try:
