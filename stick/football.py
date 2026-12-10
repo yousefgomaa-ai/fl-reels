@@ -1175,7 +1175,7 @@ def video_of(s):
 def scoreboard(im, s):
     dd = ImageDraw.Draw(im)
     d, e = score(s)
-    x0, y0, w, h = W / 2 - 270, 74, 540, 190
+    x0, y0, w, h = W / 2 - 270, 74, 540.0, 190
     dd.rounded_rectangle((x0, y0, x0 + w, y0 + h), 14, fill=(10, 10, 14, 235), outline=(60, 60, 70, 255), width=3)
     f = font(BOLD, 56)
     flash = [max(0.0, 1 - (s - t) / 0.6) for t, _ in GOALS if t <= s]
@@ -1290,7 +1290,7 @@ def net_rip(st, cam, s):
 
 # ---------------------------------------------------------------- frame
 _yy, _xx = np.mgrid[0:H, 0:W].astype(np.float32)
-VIG = (0.45 + 0.65 * np.exp(-(((_xx - 540) / 760) ** 2 + ((_yy - 1000) / 1150) ** 2)))[..., None]
+VIG = (0.45 + 0.65 * np.exp(-(((_xx - W / 2) / (W * 0.7)) ** 2 + ((_yy - H * 0.52) / (H * 0.6)) ** 2)))[..., None]
 TOPDARK = np.clip((_yy[..., None] - 150) / 900, 0, 1)
 
 
@@ -1445,9 +1445,10 @@ def main():
         ts = [float(a) for a in sys.argv[2:]] or [video_of(x) for x in ss]
         cols = 5
         rows = math.ceil(len(ts) / cols)
-        sheet = Image.new("RGB", (270 * cols, 480 * rows))
+        tw, th = W // 4, H // 4
+        sheet = Image.new("RGB", (tw * cols, th * rows))
         for j, t in enumerate(ts):
-            sheet.paste(Image.fromarray(frame(t)).resize((270, 480), Image.LANCZOS), ((j % cols) * 270, (j // cols) * 480))
+            sheet.paste(Image.fromarray(frame(t)).resize((tw, th), Image.LANCZOS), ((j % cols) * tw, (j // cols) * th))
         p = os.path.join(HERE, "football", "stills.png")
         sheet.save(p)
         print(p, "duration", round(DUR, 1))

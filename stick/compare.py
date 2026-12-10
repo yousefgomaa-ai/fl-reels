@@ -38,7 +38,7 @@ import ai_job as AJ  # noqa
 import hq  # noqa
 from perfect_wave import clamp, env, font, lerp, lerp_pose, midi, mix_in, noise, prog, smooth, tone, write_wav  # noqa
 
-W, H, FPS = 1080, 1920, 30
+W, H, FPS = (1920, 1080, 30) if os.environ.get("TP_WIDE") else (1080, 1920, 30)   # TP_WIDE=1: landscape (long-form)
 K = 2
 SR = 44100
 DUR = 21.5
