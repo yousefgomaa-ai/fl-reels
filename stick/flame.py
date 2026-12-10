@@ -116,7 +116,7 @@ SUN_T = (GO, IGNITE)                      # "SUNSET IN" runs out exactly as he l
 
 def night(s):
     """0 = golden hour ... 1 = night"""
-    return float(np.interp(s, [0, 30, 62, 92, 106, 140], [0.0, 0.12, 0.38, 0.72, 1.0, 1.0]))
+    return float(np.interp(s, [0, 30, 62, 92, 106, 140], [0.42, 0.5, 0.66, 0.86, 1.0, 1.0]))
 
 
 # ---------------------------------------------------------------- plans
@@ -356,7 +356,7 @@ def draw_flame(st, d, cam, at, s, size=1.0, seed=0):
         return
     x, y = cam.pt(at)
     sc = cam.scale_at(at) * size
-    glow_at(st, [(x, y)], max(8.0, 70 * sc), (255, 150, 50), 150, blur=0.6)
+    glow_at(st, [(x, y)], min(160.0, max(8.0, 70 * sc)), (255, 150, 50), 150, blur=0.6)
     for k, (col, r) in enumerate((((255, 110, 30), 1.0), ((255, 180, 60), 0.7), ((255, 245, 190), 0.38))):
         fl = 1 + 0.18 * math.sin(s * 23 + seed + k * 2)
         rr = 16 * sc * r
@@ -387,7 +387,15 @@ def draw_torch(st, d, cam, who, p, s):
             ell(d, x + 10 * sc * math.sin(ph * 6 + k), y - 90 * sc * ph, (5 + 10 * ph) * sc, (5 + 10 * ph) * sc, (150, 150, 155, int(90 * (1 - ph))))
         return
     k = flame_strength(who, s) * (0.6 if stt == "ground" else 1.0)
-    if k > 0.02:
+    if k > 0.02:          # a warm pool of light on the ground around him
+        g = np.array([b[0], max(0.0, ground(b[0])), b[2]])
+        if cam.depth(g) > 30:
+            gx, gy = cam.pt(g)
+            r = 260 * cam.scale_at(g) * k
+            lay = Image.new("RGBA", (int(r * 4 * K) + 4, int(r * 1.4 * K) + 4), (0, 0, 0, 0))
+            ImageDraw.Draw(lay).ellipse((0, 0, lay.size[0] - 1, lay.size[1] - 1), fill=(255, 150, 60, int(70 * k)))
+            lay = lay.filter(ImageFilter.GaussianBlur(max(1, r * 0.35 * K)))
+            st.alpha_composite(lay, (int((gx - r * 2) * K), int((gy - r * 0.7) * K)))
         draw_flame(st, d, cam, b + np.array([0, 6, 0]), s, size=k, seed=WHO.index(who) * 3)
 
 
@@ -410,8 +418,8 @@ def fogc(col, depth, s, k0=2500, k1=20000):
 def haze(s):
     n = night(s)
     if n < 0.4:
-        return tuple(int(lerp(a, b, n / 0.4)) for a, b in zip((236, 196, 140), (226, 132, 86)))
-    return tuple(int(lerp(a, b, (n - 0.4) / 0.6)) for a, b in zip((226, 132, 86), (30, 34, 62)))
+        return tuple(int(lerp(a, b, n / 0.4)) for a, b in zip((200, 120, 80), (176, 84, 58)))
+    return tuple(int(lerp(a, b, (n - 0.4) / 0.6)) for a, b in zip((176, 84, 58), (16, 18, 36)))
 
 
 SUN_DIR = np.array([0.92, 0.32, -0.2])
@@ -424,7 +432,7 @@ def lit(col, normal, s):
     nn = nn / (np.linalg.norm(nn) + 1e-9)
     dif = max(0.0, float(np.dot(nn, SUN_DIR))) * (1 - n) ** 1.3
     warm = np.array([1.0, 0.82 - 0.2 * n, 0.62 - 0.2 * n])
-    amb = lerp(0.55, 0.32, n)
+    amb = lerp(0.5, 0.2, n)
     night_tint = np.array([0.55, 0.62, 1.0]) * n + (1 - n)
     c = np.array(col, float) * (amb + 0.75 * dif * warm) * night_tint
     return tuple(int(clamp(v / 255) * 255) for v in c)
@@ -516,7 +524,7 @@ def scene():
         a0, a1 = k * 2 * math.pi / 10, (k + 1) * 2 * math.pi / 10
         r = 120
         q = [(bx + math.cos(a0) * r, TOPH, math.sin(a0) * r), (bx + math.cos(a1) * r, TOPH, math.sin(a1) * r),
-             (bx + math.cos(a1) * r * 0.85, TOPH + 160, math.sin(a1) * r * 0.85), (bx + math.cos(a0) * r * 0.85, TOPH + 160, math.sin(a0) * r * 0.85)]
+             (bx + math.cos(a1) * r * 0.8, TOPH + 170, math.sin(a1) * r * 0.8), (bx + math.cos(a0) * r * 0.8, TOPH + 170, math.sin(a0) * r * 0.8)]
         out.append((q, (176, 150, 124), np.array([math.cos((a0 + a1) / 2), 0.2, math.sin((a0 + a1) / 2)])))
     # the village: mud houses
     rng2 = np.random.default_rng(9)
@@ -536,9 +544,7 @@ def draw_sky(st, cam, s):
     d = ImageDraw.Draw(st)
     n = night(s)
     hz = haze(s)
-    top = tuple(int(lerp(a, b, n)) for a, b in zip((120, 150, 196), (8, 10, 26)))
-    if n < 0.5:
-        top = tuple(int(lerp(a, b, n * 2)) for a, b in zip((112, 152, 200), (94, 82, 128)))
+    top = tuple(int(lerp(a, b, clamp((n - 0.4) / 0.6))) for a, b in zip((52, 40, 70), (5, 6, 16)))
     hy = cam.pt(cam.C + np.array([cam.fw[0], 0, cam.fw[2]]) * 60000)[1]
     for y in range(0, H, 6):
         k = clamp((y - hy + 700) / 900)
@@ -583,7 +589,7 @@ def draw_ground(st, cam, s, items):
             if dep < 10:
                 dep = 10
             tone_ = 0.9 + 0.1 * math.sin(x0 * 0.011 + z0 * 0.006) * math.cos(z0 * 0.004)
-            items.append((dep + 1e5, "poly", (q, tuple(int(c * tone_) for c in (226, 170, 110)), np.array([0, 1, 0]))))
+            items.append((dep + 1e5, "poly", (q, tuple(int(c * tone_) for c in (190, 132, 86)), np.array([0, 1, 0]))))
 
 
 def draw_bridge(d, cam, s):
@@ -805,9 +811,9 @@ def beacon_fire(st, d, cam, s):
     if s >= IGNITE:
         u = s - IGNITE
         k = smooth(clamp(u / 0.5))
-        glow_at(st, [(x, y - 60 * sc)], 420 * sc + 120, (255, 160, 60), int(200 * k), blur=0.6)
+        glow_at(st, [(x, y - 60 * sc)], min(240.0, 300 * sc + 60), (255, 160, 60), int(170 * k), blur=0.6)
         for j in range(5):
-            draw_flame(st, d, cam, top + np.array([(j - 2) * 26.0, 10.0, 0.0]), s, size=3.4 * k * (1 + 0.6 * max(0.0, 1 - u)), seed=j * 5)
+            draw_flame(st, d, cam, top + np.array([(j - 2) * 22.0, 10.0, 0.0]), s, size=2.2 * k * (1 + 0.5 * max(0.0, 1 - u)), seed=j * 5)
 
 
 def village_lights(st, d, cam, s):
@@ -877,8 +883,10 @@ def camera(s):
     if kind == "canyon":      # into the narrow canyon, the boulder ahead
         c = mid("TALENT", "EGO", "DIS", s=s)
         return eye_cam((c[0] - 700, 260, -120), (BOULDER0, 140, 0), 1300, 0.55)
-    if kind in ("push", "dpush"):
+    if kind == "push":
         return eye_cam((BOULDER0 - 520, 230, -280), (BOULDER0 - 60, 150, 0), 1000, 0.55)
+    if kind == "dpush":       # him pushing alone, TALENT sitting against the wall, EGO waiting
+        return eye_cam((BOULDER0 - 950, 300, 40), (BOULDER0 - 150, 120, -60), 1100, 0.55)
     if kind == "tired":       # TALENT gives up, sits; EGO watches with his arms folded
         return eye_cam((4700, 220, -280), (5100, 120, 0), 1000, 0.55)
     if kind == "ledge":       # the boulder goes over the ledge; EGO runs through first
@@ -894,11 +902,11 @@ def camera(s):
         return eye_cam((p[0] - 380, p[1] + 120, -520), (p[0] + 100, p[1] + 60, 0), 1300, 0.55)
     if kind == "top":
         return eye_cam((STX1 - 250, TOPH + 260, -620), (BEACON[0] - 80, TOPH + 120, 0), 1250, 0.55)
-    if kind == "ignite":
-        return eye_cam((BEACON[0] - 520, TOPH + 120, -420), (BEACON[0], TOPH + 150, 0), 1250, 0.5)
+    if kind == "ignite":      # wide enough to see the stone beacon, him beside it
+        return eye_cam((BEACON[0] - 900, TOPH + 200, -700), (BEACON[0] - 60, TOPH + 150, 0), 1250, 0.55)
     if kind == "village":     # the light goes out over the desert, the village lights up
-        k = smooth(clamp(u / 2.0))
-        return eye_cam((BEACON[0] + 250, TOPH + 380, -420), (lerp(4500, 200, k), 0, lerp(0, 300, k)), 1500, 0.42)
+        k = smooth(clamp(u / 2.0))      # over his shoulder, down the whole valley to the village lighting up
+        return eye_cam((BEACON[0] + 220, TOPH + 330, -260), (lerp(3200, 0, k), 0, lerp(100, 500, k)), lerp(1100, 1700, k), 0.4)
     if kind == "egoout":      # EGO and his dead flame
         p = pose_of("EGO", s)["hip"]
         return eye_cam((p[0] - 300, p[1] + 80, p[2] - 260), (p[0], p[1] + 60, p[2]), 1450, 0.55)
@@ -993,7 +1001,7 @@ INTRO_LINES = [("TALENT", 4.3, "NEVER HAD TO TRY."), ("EGO", 5.2, "LOOK AT ME.")
 
 # ---------------------------------------------------------------- frame
 _yy, _xx = np.mgrid[0:H, 0:W].astype(np.float32)
-VIG = (0.5 + 0.6 * np.exp(-(((_xx - W / 2) / (W * 0.62)) ** 2 + ((_yy - H * 0.55) / (H * 0.75)) ** 2)))[..., None]
+VIG = (0.3 + 0.78 * np.exp(-(((_xx - W / 2) / (W * 0.55)) ** 2 + ((_yy - H * 0.55) / (H * 0.7)) ** 2)))[..., None]
 TOPDARK = np.clip((_yy[..., None] - 120) / (H * 0.55), 0, 1)
 
 
@@ -1049,6 +1057,18 @@ def frame_story(t):
             draw_bridge(d, cam, s)
     if s < 20 or s >= IGNITE:
         draw_villagers(st, cam, s)
+    if s >= IGNITE + 0.3:          # the beacon's light sweeps the valley
+        bt = BEACON + np.array([0.0, 200.0, 0.0])
+        if cam.depth(bt) > 40:
+            bx_, by_ = cam.pt(bt)
+            lay = Image.new("RGBA", st.size, (0, 0, 0, 0))
+            ld = ImageDraw.Draw(lay)
+            ang = math.pi + 0.35 * math.sin((s - IGNITE) * 0.6)
+            for wdt, al in ((0.16, 26), (0.07, 40)):
+                ex, ey = bx_ + math.cos(ang - wdt) * 3000, by_ + 900 * math.sin(wdt + 0.25)
+                fx, fy = bx_ + math.cos(ang + wdt) * 3000, by_ + 900 * math.sin(0.25 - wdt) + 300
+                ld.polygon([(bx_ * K, by_ * K), (ex * K, ey * K), (fx * K, fy * K)], fill=(255, 200, 120, al))
+            st.alpha_composite(lay.filter(ImageFilter.GaussianBlur(10 * K)))
     if s < GO:                      # the fire pit
         draw_flame(st, d, cam, PIT + np.array([0, 20, 0]), s, size=3.0, seed=11)
     f = luck_torch_fall(s)
