@@ -4,6 +4,10 @@
     python3 stick/tools/watch_channel.py simplyanimatedvisuals            # list (id | views | title)
     python3 stick/tools/watch_channel.py simplyanimatedvisuals --new      # only the ones not in stick/watch/<handle>.txt
     python3 stick/tools/watch_channel.py simplyanimatedvisuals --update   # ...and add them to that file
+    python3 stick/tools/watch_channel.py --frames <video id> [out.png]     # 4 frames (start, 25%, 50%, 75%) side by side
+
+The frames come from YouTube's own auto-thumbnails on i.ytimg.com (frame0 + oar1..oar3). They are someone else's
+video: keep the sheet out of the repo (default: /tmp/<id>_frames.png).
 """
 import json
 import os
@@ -43,7 +47,31 @@ def shorts(data):
             yield vid, views, title
 
 
+def frames(vid, out=None):
+    from PIL import Image
+    import tempfile
+    out = out or os.path.join(tempfile.gettempdir(), f"{vid}_frames.png")
+    ims = []
+    for n in ("frame0", "oar1", "oar2", "oar3"):
+        p = os.path.join(tempfile.gettempdir(), f"{vid}_{n}.jpg")
+        subprocess.run(["curl", "-s", "--max-time", "40", "-o", p, f"https://i.ytimg.com/vi/{vid}/{n}.jpg"], check=False)
+        try:
+            ims.append(Image.open(p).convert("RGB").resize((360, 640)))
+        except Exception:
+            pass
+    if not ims:
+        sys.exit("no frames")
+    sheet = Image.new("RGB", (360 * len(ims), 640))
+    for i, im in enumerate(ims):
+        sheet.paste(im, (i * 360, 0))
+    sheet.save(out)
+    print(out)
+
+
 def main():
+    if sys.argv[1] == "--frames":
+        frames(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None)
+        return
     handle = sys.argv[1]
     known_file = os.path.join(HERE, "..", "watch", handle + ".txt")
     known = set()
