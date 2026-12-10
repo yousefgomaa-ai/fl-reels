@@ -134,3 +134,10 @@ First hour: 800+ views, **67.0% stayed**, average view 0:20 of 21.4 s (~93%). Se
 Recipe: split screen (top/bottom, same moment), one contrast you get in a second (clears every rock vs lets him fall),
 real mocap, ages jumping 6 -> 12 -> 18, one FALLS counter, the payoff = both boys fall at 18 in the same instant,
 ONE ending line only (no second line under the other panel), moonlit pale path, clear rocks, dust puffs, grain.
+
+## Watching Simply Animated (owner, Dec 11)
+The owner's favourite reference channel: https://youtube.com/@simplyanimatedvisuals (482K subs, Shorts only,
+top: "Discipline Doesn't Negotiate" 40M, "Make it happen" 31M, "The Best Revenge Is Success" 21M).
+`python3 stick/tools/watch_channel.py simplyanimatedvisuals --new` lists uploads not yet in
+`stick/watch/simplyanimatedvisuals.txt` (`--update` adds them). A scheduled task runs it twice a day; for a new
+upload it reports it and proposes OUR version (5-8 lines) - never a scene-for-scene copy, build only after "نفذ".
