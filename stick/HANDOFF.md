@@ -240,3 +240,15 @@ Music: Bittersweet (bench) + Rynos Theme (hit at the door). Old v1: stick/money.
 - Mocap: chopping 79_01 (2.25-3.25, hit 3.0) as hammering, mopping 14_13 (1.0-3.75) as polishing, 90_18, 140_01,
   18_11, 79_73, 79_71, 79_69. Closest older reel: "He waited a year for the perfect wave" (same theme, new story).
 - Render ~4 min on 4 cores. Music "Eternal Hope".
+
+## Dec 10 - "Who Crosses The Frozen Lake?" (stick/icelake.py -> stick/frozen-lake.mp4, 18.5 s)
+- EGO / FEAR / LAZINESS / DISCIPLINE race across a frozen lake at night (aurora sky, 3D PCam shots). ICE LEFT n% counts
+  down (fraction of ice slabs still whole), roster at the left strikes the ones who are out.
+- Ice = a jittered grid of slabs (CELLS) with a break time each: EGO's hole, open channels (GAPS) ahead, a breaking
+  front that chases DISCIPLINE (FRONT_V). Cracks grow from points while the ice holds.
+- FEAR 79_73 on the shore; EGO dance 93_03 -> drop 90_18 -> swim 125_06; LAZINESS runs then rests 79_71, laughs 79_70
+  at the trip, falls in when the front arrives; DISCIPLINE trip 104_13 + 90_16, notebook flashback (obstacle_fb card,
+  sepia), get up 140_01, three running leaps 49_04 (the last in slow motion), joy 79_69 at sunrise.
+- Music "Crossing the Chasm" from 0 s. SPEED 1.05. Render ~2.5 min on 4 cores.
+- Lesson: compare.figure's MaxFilter outline gets very slow for huge figures. Skip figures near the lens (depth < 480)
+  or off screen, otherwise a frame can take 50 s (the first render hit the 1-hour limit).
