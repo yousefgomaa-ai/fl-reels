@@ -579,7 +579,10 @@ def race_frame(s, clean=False):
         order = sorted(ZL, key=lambda n: -cam.depth(runner_pose(n, s)[0]["hip"]))
         for nm in order:
             p, e, kind = runner_pose(nm, s)
-            if cam.depth(p["hip"]) < 250:
+            if cam.depth(p["hip"]) < 480:      # too close to the lens (and very slow to draw)
+                continue
+            hx_, hy_ = cam.pt(p["hip"])
+            if not (-250 < hx_ < W + 250 and -250 < hy_ < H + 250):      # off screen
                 continue
             sp, sc = draw_runner(st, cam, nm, p, e, s)
             labels.append((nm, sp, sc, kind))
