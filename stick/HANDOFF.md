@@ -221,3 +221,14 @@ Music: Bittersweet (bench) + Rynos Theme (hit at the door). Old v1: stick/money.
   the cliff stairs (83_27) to the beacon (EGO poses for the village, the wind takes his flame; DISCIPLINE lights it).
 - HUD: SUNSET IN countdown (runs out at the ignite), four chips crossed out, an OUT banner with a one-line reason.
 - Render ~30 min on 4 cores. Next ideas: tighten the waits at the chasm/boulder, show the beacon tower better.
+
+## Dec 10 - "Hard Work vs Smart Work: 5 Lessons" (stick/smart.py -> stick/smart-work.mp4, 24.1 s)
+- Owner sent a reference (a minimalist "Work smart over hard" lessons reel) and asked for the same rhythm in our design.
+  Format: LESSON n/5 chip + progress dots, one picture per lesson, HARD (red) vs SMART (gold), 2D side view + cameras.
+- 1 DIG ONE HOLE (79_04 dig, shovel drawn along the forearm; soil cross-section, gold vein under everyone, DEPTH m),
+  2 ONE CHOP A DAY (79_01 chop 2.25-3.2, hit at 3.0, axe along the forearm; DAY 1 -> 365 rolls between hits, the
+  notch grows, tree rotates about the hinge; HARD chops fast, 79_71, "I QUIT.", walks off),
+  3 "LUCKY." (crowd 18_11 2.0-2.85 looped; jump cuts up a ladder 14_33 with ghosts + ▶▶, DAY marks on the wall,
+  pull-out reveal), 4 FAIL FAST (trip 104_13 + 90_16, get up 140_01, hurdle 127_25; HARD frozen 79_73, ATTEMPT 0),
+  5 TAKE THE LEAP (49_04 air stretched to 1.0 s, gold trail, dawn; pull-out shows HARD still digging).
+- Ending WORK HARD. / WORK SMART. Music "Hitman" from 52 s. SPEED 1.12. Render ~5.5 min on 4 cores.
