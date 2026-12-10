@@ -232,3 +232,11 @@ Music: Bittersweet (bench) + Rynos Theme (hit at the door). Old v1: stick/money.
   pull-out reveal), 4 FAIL FAST (trip 104_13 + 90_16, get up 140_01, hurdle 127_25; HARD frozen 79_73, ATTEMPT 0),
   5 TAKE THE LEAP (49_04 air stretched to 1.0 s, gold trail, dawn; pull-out shows HARD still digging).
 - Ending WORK HARD. / WORK SMART. Music "Hitman" from 52 s. SPEED 1.12. Render ~5.5 min on 4 cores.
+
+## Dec 11 - "Doer vs Perfectionist: Who Reaches The Moon?" (stick/rocket.py -> stick/rocket.mp4, 25.5 s; silent stick/rocket-nosound.mp4)
+- Idea from Simply Animated "Done Is Better Than Perfect" (14M), read from 5 frames (`watch_channel.py --frames`),
+  retold in our design: an ice plain at night under the northern lights, 5 launches (boom / veer / loop / drop / moon),
+  LAUNCH n counter + PERFECTIONIST: 0, NOT READY stamps, snow piling on his rocket, the button: FROZEN.
+- Mocap: chopping 79_01 (2.25-3.25, hit 3.0) as hammering, mopping 14_13 (1.0-3.75) as polishing, 90_18, 140_01,
+  18_11, 79_73, 79_71, 79_69. Closest older reel: "He waited a year for the perfect wave" (same theme, new story).
+- Render ~4 min on 4 cores. Music "Eternal Hope".
