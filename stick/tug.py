@@ -39,7 +39,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 BOLD = "InterDisplay-Bold.otf"
 SEMI = "Inter-SemiBold.otf"
 
-PULL, PU_A, PU_B = "081/81_07", 3.0, 4.5
+PULL, PU_MID, PU_AMP = "018/18_03", 2.15, 0.6     # two-person capture "A pulls B": upright, leaning back, arms out
 KOF, TRIP, WALK, IDLE, JOY, SWIM = "090/90_18", "104/104_13", "007/07_01", "079/79_73", "079/79_69", "125/125_06"
 
 PIT = 95.0                   # the mud pit: x in [-PIT, PIT]
@@ -70,8 +70,10 @@ def rope_c(s):
 
 
 def pull_pose(x, heading, s, phase=0.0, sc=S):
-    ct = PU_A + ((s * 0.7 + phase) % 1.0) * (PU_B - PU_A)
-    return P3(PULL, ct, (x, 0.0), heading, sc)
+    """heading = the old convention (0: on the right, pulling to the right); the capture's arms point forward, so turn it
+    round. The clip time sways smoothly to and fro (no loop seam)."""
+    ct = PU_MID + PU_AMP * math.sin(s * 2.0 + phase * 6.28)
+    return P3(PULL, ct, (x, 0.0), heading + math.pi, sc)
 
 
 # ---------------------------------------------------------------- the four
@@ -171,7 +173,7 @@ def draw_room(st, cam, s):
             if cam.depth(a) > 30:
                 line(d, [cam.pt(a), cam.pt(b)], (14, 16, 22, 255), 3)
     c = (-420, 1060, BACK - 2)          # the club's board: the KING changes at the end
-    if cam.depth(c) > 30:
+    if cam.depth(c) > 30 and cam.pt(c)[1] > 380:      # (kept clear of the title)
         x, y = cam.pt(c)
         sc = cam.scale_at(c)
         rrect(d, (x - 260 * sc, y - 70 * sc, x + 260 * sc, y + 70 * sc), 6 * sc, (18, 30, 24, 255))
@@ -183,25 +185,31 @@ def draw_room(st, cam, s):
     crowd(st, d, cam, s, BACK - 90)
     for xw, sg in ((EDGE, -1), (LWALL, 1)):     # the spike walls: a dark slab with rows of steel spikes pointing in
         q([(xw, 0, -300), (xw, 0, 300), (xw, 520, 300), (xw, 520, -300)], (40, 40, 48))
-        for y in range(40, 500, 55):
-            for z in range(-260, 280, 70):
+        for y in range(50, 500, 75):
+            for z in range(-250, 280, 100):
                 base = np.array([xw, y, z], float)
-                tip = base + np.array([sg * 46.0, 0, 0])
+                tip = base + np.array([sg * 120.0, 0, 0])
                 if cam.depth(base) > 30 and cam.depth(tip) > 30:
                     a, b = cam.pt(base), cam.pt(tip)
-                    w = 9 * cam.scale_at(base)
+                    w = 24 * cam.scale_at(base)
                     nx, ny = -(b[1] - a[1]), b[0] - a[0]
                     nl = math.hypot(nx, ny) + 1e-6
-                    poly(d, [(a[0] + nx / nl * w, a[1] + ny / nl * w), b, (a[0] - nx / nl * w, a[1] - ny / nl * w)], (190, 194, 204, 255))
+                    tri = [(a[0] + nx / nl * w, a[1] + ny / nl * w), b, (a[0] - nx / nl * w, a[1] - ny / nl * w)]
+                    poly(d, tri, (226, 228, 236, 255), (40, 40, 48, 255), 2)
+                    poly(d, [tri[0], b, ((tri[0][0] + tri[2][0]) / 2, (tri[0][1] + tri[2][1]) / 2)], (170, 172, 184, 255))
     q([(-PIT, -1, -230), (PIT, -1, -230), (PIT, -1, 230), (-PIT, -1, 230)], (8, 8, 10))      # the pit, full of spikes
-    for xx in np.arange(-PIT + 20, PIT, 34):
-        for zz in np.arange(-200, 220, 60):
-            base = np.array([xx, -5, zz], float)
-            tip = base + np.array([0, 60.0, 0])
-            if cam.depth(base) > 30:
-                a, b = cam.pt(base), cam.pt(tip)
-                w = 8 * cam.scale_at(base)
-                poly(d, [(a[0] - w, a[1]), b, (a[0] + w, a[1])], (170, 174, 186, 255))
+    sp_list = []
+    for xx in np.arange(-PIT + 22, PIT - 10, 40):
+        for zz in np.arange(-200, 220, 70):
+            sp_list.append(np.array([xx + 8 * math.sin(zz), -5, zz], float))
+    sp_list.sort(key=lambda b: -cam.depth(b))
+    for base in sp_list:                                   # big steel teeth, the far ones first
+        tip = base + np.array([0, 150.0 + 30 * math.sin(base[0] * 0.3 + base[2]), 0])
+        if cam.depth(base) > 30:
+            a, b = cam.pt(base), cam.pt(tip)
+            w = 17 * cam.scale_at(base)
+            poly(d, [(a[0] - w, a[1]), b, (a[0] + w, a[1])], (222, 224, 232, 255), (30, 30, 36, 255), 2)
+            poly(d, [(a[0], a[1]), b, (a[0] + w, a[1])], (168, 170, 182, 255))
     lamp = np.array([0.0, 640.0, 0.0])           # the lamp over the pit and its cone of light
     if cam.depth(lamp) > 30:
         lx, ly = cam.pt(lamp)
@@ -298,7 +306,7 @@ def draw_person(st, cam, who, p, s):
     if who == "OBS":
         heat = 0.5 + 0.5 * smooth(prog(s, PULL0, STAY)) + 0.5 * max(0.0, 1 - abs(s - OK) / 0.6)
         glow_at(st, [sp["hip"], sp["neck"], sp["head"], sp["fl"], sp["fr"]], 46 * sc, (255, 40, 30), int(min(255, 150 * heat)), blur=0.6)
-    figure(st, sp, sc, light=(0.4, -0.9), body=body)
+    figure(st, sp, sc * 1.35, light=(0.4, -0.9), body=body)      # thicker, stronger bodies
     d = ImageDraw.Draw(st)
     f = 1 if sp["head"][0] >= sp["neck"][0] - 2 else -1
     if who == "OBS":         # red outline + two red eyes, no face
