@@ -556,7 +556,7 @@ R_FALL, R_LIE, R_BRO0, R_BRO1, R_UP0, R_UP1 = 0.9, 1.5, 1.0, 2.1, 2.3, 3.7
 
 
 def scene_rain(st, u, s):
-    cam = PCam((-110, 130, 0), 0.25 + 0.05 * u, 0.14, 740, 1500, W, H, 0.58)
+    cam = PCam((-130, 140, 0), -0.04 + 0.03 * u, 0.12, 760, 1500, W, H, 0.58)
     sky(st, (3, 4, 10), (14, 18, 30), stars=False)
     d = ImageDraw.Draw(st)
     skyline(d, cam, 2000, 17, (16, 18, 30), 0.2)
@@ -578,12 +578,12 @@ def scene_rain(st, u, s):
     def on_kerb(p, k):
         return shift3(p, 0, (seat + 6 - p["hip"][1]) * k, 0) if k > 0 else p
     if u < R_FALL:
-        p = P3(SAD, 0.5 + u * 0.9, x, z - 40, hdY)
+        p = P3(SAD, 0.5 + u * 0.9, x, z, hdY)
         expr = "sad"
     elif u < R_LIE + 0.3:            # sits down
         v = (u - R_FALL) / (R_LIE + 0.3 - R_FALL)
         q = P3(SIT, lerp(1.9, 4.4, smooth(v)), x, z, hdY)
-        p = blendp(P3(SAD, 0.5 + R_FALL * 0.9, x, z - 40, hdY), on_kerb(q, smooth(clamp((v - 0.6) / 0.4))), smooth(clamp(v * 3)))
+        p = blendp(P3(SAD, 0.5 + R_FALL * 0.9, x, z, hdY), on_kerb(q, smooth(clamp((v - 0.6) / 0.4))), smooth(clamp(v * 3)))
         expr = "cry"
     elif u < R_UP0:                   # head in his hand, in the rain
         p = on_kerb(P3(SIT, 4.6 + (u - R_LIE) * 0.8, x, z, hdY), 1.0)
@@ -595,7 +595,7 @@ def scene_rain(st, u, s):
         expr = "determined" if v > 0.4 else "sad"
     if u >= R_BRO0:
         bx = float(np.interp(u, [R_BRO0, R_BRO1], [-900, -260]))
-        pb = walk3(bx, bx, -40, 0.0) if u < R_BRO1 else blendp(walk3(-260, -260, -40, 0.0), P3(POINT, 2.4, -260, -40, 0.0), smooth(prog(u, R_BRO1, R_BRO1 + 0.3)))
+        pb = walk3(bx, bx, 0.0, 0.0) if u < R_BRO1 else blendp(walk3(-260, -260, 0.0, 0.0), P3(POINT, 2.4, -260, 0.0, 0.0), smooth(prog(u, R_BRO1, R_BRO1 + 0.3)))
         sp, _ = figure3(st, cam, pb, 0.0, WHITE, BRO_TIE, "determined", "BRO")
         R.bubble(st, s, SC_[4][1] + R_BRO1, SC_[4][1] + R_UP1, "I GOT YOU.", sp["head"][0] + 40, sp["head"][1] - 140, 56)
     figure3(st, cam, p, hdY, WHITE, YOU_TIE, expr, "YOU")
