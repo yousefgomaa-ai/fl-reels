@@ -287,3 +287,13 @@ Music: Bittersweet (bench) + Rynos Theme (hit at the door). Old v1: stick/money.
   DOUBT / FAILURE / THEY LAUGHED pile on; TEMPTATION on the hilltop (gold car over the hill); slip, "I BELIEVE IN HIM.";
   strike -> blue light, ladder 14_33; both heave, the weight goes back over the hill onto the gold car.
 - Files: `stick/dig.mp4`, `stick/dig-nosound.mp4`.
+
+## Dec 11 - "9-5 Job vs Business With Your Bro" (stick/biz.py -> stick/job-vs-business.mp4, 24.8 s)
+- Owner reference: a 54 s "job vs business with bro" story; asked for ours, better. v1 (2D scenes) was rejected
+  ("the design"): rebuilt all 7 scenes in 3D with one look - plank-style capsule figures (plank.capsule/sphere) with
+  eyes, mouth and brows (biz.face_bits), YOU gold tie, BRO blue tie, the 9-5 crowd in grey with briefcases, a warm key
+  light pool + floor shadows + vignette in every scene.
+- FORK (aerial, 120 walkers) / BENCH (13_04 sit 4.6-7.4 on a 3D bench) / FENCE (laugh + point behind a 3D fence) /
+  DOORS (3 doors swing, NO., knocked back 90_18, papers fly) / RAIN (MOM card, fall 90_16, BRO walks in, get up 140_01)
+  / RUN (09_01 + 49_04 leaps over labelled walls, DAY counter, dawn) / TOWER (YOU & BRO INC., crowd walks in).
+- Ending THEY LAUGHED AT US. / NOW THEY WORK FOR US. in the last 2 s. Music "The Escalation" from 290 s.
