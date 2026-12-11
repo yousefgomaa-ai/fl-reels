@@ -252,3 +252,10 @@ Music: Bittersweet (bench) + Rynos Theme (hit at the door). Old v1: stick/money.
 - Music "Crossing the Chasm" from 0 s. SPEED 1.05. Render ~2.5 min on 4 cores.
 - Lesson: compare.figure's MaxFilter outline gets very slow for huge figures. Skip figures near the lens (depth < 480)
   or off screen, otherwise a frame can take 50 s (the first render hit the 1-hour limit).
+
+## Tug "Who Outsmarts Discipline?" (`stick/tug.py`, Dec 11)
+- Portrait, 17.3 s, Hitman. Dark pull-club room, cutaway spike pit under the rope, riveted spike walls behind DIS/EGO.
+- Upright pull = 18_03 sine sway around 2.15 (no loop seam). Bodies drawn at 1.35x thickness.
+- Story: Discipline drops Motivation in the pit (streak 100) -> Ego joins, 2 vs 1 vs Obsession -> Obsession lets go,
+  both slam into the spike wall (no blood, stars) -> "THEY PULLED HARDER. / OBSESSION THOUGHT FASTER."
+- Files: `stick/tug.mp4`, `stick/tug-nosound.mp4`.
