@@ -277,3 +277,13 @@ Music: Bittersweet (bench) + Rynos Theme (hit at the door). Old v1: stick/money.
   (SCHOOL, BOOKS, COLLEGE $, BILLS, RENT, DAD'S) with labels.
 - Walk 07_01, heavy walk 91_14 (4.0-7.3 looped, speed-matched to the street), point 18_11, squat 13_29 (31.9-34.4),
   fall on face 90_16, sad 79_71, idle 79_73. AGE 50 at 17.8 s, the two lines at 18.8 s (last 2 s).
+
+## Dig "He Dug for the Dream. She Held the Weight." (`stick/dig.py`, Dec 11)
+- Portrait, 30.6 s, Reunited (swell at 37 s lands on the diamond strike). Owner asked for the look of a reference
+  ("She Held the World Back for Him") with our own story: flat illustrated 2D side view, `stick/puppet.py` draws outlined,
+  clothed characters (skin, top, skirt / pants, shoes, ponytail, helmet, fedora, shades) from the mocap points.
+- Owner rejected the first 3D version ("شكله وحش" - the original's design is nicer); the 3D backup is not in the repo.
+- Story: BILLS boulder rolls at the shaft, WIFE catches it (push 81_10); HUSBAND digs below (79_04, DAY/DEPTH counter);
+  DOUBT / FAILURE / THEY LAUGHED pile on; TEMPTATION on the hilltop (gold car over the hill); slip, "I BELIEVE IN HIM.";
+  strike -> blue light, ladder 14_33; both heave, the weight goes back over the hill onto the gold car.
+- Files: `stick/dig.mp4`, `stick/dig-nosound.mp4`.
