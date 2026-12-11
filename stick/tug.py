@@ -146,7 +146,7 @@ def mot_pose(s):
     u = s - (M_FALL - 0.35)
     p = P3(TRIP, lerp(0.62, 1.18, clamp(u / 0.6)), (lerp(x, -20, clamp(u / 0.5)), 0.0), 0.0)
     if u > 0.35:      # into the pit
-        p = {j: v + np.array([0.0, -140 * clamp((u - 0.35) / 0.4), 0.0]) for j, v in p.items()}
+        p = {j: v + np.array([0.0, -190 * clamp((u - 0.35) / 0.4) ** 1.5, 0.0]) for j, v in p.items()}
     return p
 
 
@@ -181,35 +181,46 @@ def draw_room(st, cam, s):
         PW.spaced(d, x * K, (y - 52 * sc) * K, "PULL CLUB  -  NO RULES", font(SEMI, max(8, int(30 * sc * K))), (150, 190, 160, 255), 3)
         PW.spaced(d, x * K, (y + 2 * sc) * K, "KING: " + king, font(BOLD, max(8, int(40 * sc * K))),
                   ((255, 90, 70) if king == "OBSESSION" else (200, 230, 200)) + (255,), 3)
-    q([(-2000, 0, -2000), (2000, 0, -2000), (2000, 0, BACK), (-2000, 0, BACK)], (34, 34, 40))                  # floor
+    q([(-2000, 0, -200), (-PIT, 0, -200), (-PIT, 0, BACK), (-2000, 0, BACK)], (34, 34, 40))                    # floor
+    q([(PIT, 0, -200), (2000, 0, -200), (2000, 0, BACK), (PIT, 0, BACK)], (34, 34, 40))
+    q([(-PIT, 0, -200), (PIT, 0, -200), (PIT, 0, BACK), (-PIT, 0, BACK)], (10, 10, 12))                        # the pit's mouth
     crowd(st, d, cam, s, BACK - 90)
-    for xw, sg in ((EDGE, -1), (LWALL, 1)):     # the spike walls: a dark slab with rows of steel spikes pointing in
-        q([(xw, 0, -300), (xw, 0, 300), (xw, 520, 300), (xw, 520, -300)], (40, 40, 48))
-        for y in range(50, 500, 75):
-            for z in range(-250, 280, 100):
-                base = np.array([xw, y, z], float)
-                tip = base + np.array([sg * 120.0, 0, 0])
-                if cam.depth(base) > 30 and cam.depth(tip) > 30:
-                    a, b = cam.pt(base), cam.pt(tip)
-                    w = 24 * cam.scale_at(base)
-                    nx, ny = -(b[1] - a[1]), b[0] - a[0]
-                    nl = math.hypot(nx, ny) + 1e-6
-                    tri = [(a[0] + nx / nl * w, a[1] + ny / nl * w), b, (a[0] - nx / nl * w, a[1] - ny / nl * w)]
-                    poly(d, tri, (226, 228, 236, 255), (40, 40, 48, 255), 2)
-                    poly(d, [tri[0], b, ((tri[0][0] + tri[2][0]) / 2, (tri[0][1] + tri[2][1]) / 2)], (170, 172, 184, 255))
-    q([(-PIT, -1, -230), (PIT, -1, -230), (PIT, -1, 230), (-PIT, -1, 230)], (8, 8, 10))      # the pit, full of spikes
-    sp_list = []
-    for xx in np.arange(-PIT + 22, PIT - 10, 40):
-        for zz in np.arange(-200, 220, 70):
-            sp_list.append(np.array([xx + 8 * math.sin(zz), -5, zz], float))
-    sp_list.sort(key=lambda b: -cam.depth(b))
-    for base in sp_list:                                   # big steel teeth, the far ones first
-        tip = base + np.array([0, 150.0 + 30 * math.sin(base[0] * 0.3 + base[2]), 0])
-        if cam.depth(base) > 30:
-            a, b = cam.pt(base), cam.pt(tip)
-            w = 17 * cam.scale_at(base)
-            poly(d, [(a[0] - w, a[1]), b, (a[0] + w, a[1])], (222, 224, 232, 255), (30, 30, 36, 255), 2)
-            poly(d, [(a[0], a[1]), b, (a[0] + w, a[1])], (168, 170, 182, 255))
+    FRONT = -200.0                               # the floor's front edge: we see it cut away, like a stage
+    q([(-2000, 0, FRONT), (-PIT, 0, FRONT), (-PIT, -900, FRONT), (-2000, -900, FRONT)], (16, 16, 19))
+    q([(PIT, 0, FRONT), (2000, 0, FRONT), (2000, -900, FRONT), (PIT, -900, FRONT)], (16, 16, 19))
+    # the pit: a narrow shaft going down, its walls lit at the edges, a row of steel spikes at the bottom
+    q([(-PIT, 0, FRONT + 2), (PIT, 0, FRONT + 2), (PIT, -215, FRONT + 2), (-PIT, -215, FRONT + 2)], (5, 5, 7))
+    for xe in (-PIT, PIT):
+        a, b = (xe, 0, FRONT), (xe, -215, FRONT)
+        if cam.depth(a) > 30:
+            line(d, [cam.pt(a), cam.pt(b)], (96, 98, 110, 255), max(1.5, 4 * cam.scale_at(a)))
+    a, b = (-PIT, -215, FRONT), (PIT, -215, FRONT)
+    if cam.depth(a) > 30:
+        line(d, [cam.pt(a), cam.pt(b)], (96, 98, 110, 255), max(1.5, 4 * cam.scale_at(a)))
+    for k, xx in enumerate(np.arange(-PIT + 9, PIT - 4, 17.0)):
+        hgt = 62 + 14 * ((k * 7) % 3)
+        base0, base1, tip = (xx - 8, -215, FRONT - 1), (xx + 8, -215, FRONT - 1), (xx, -215 + hgt, FRONT - 1)
+        if cam.depth(base0) > 30:
+            pa, pb, pt_ = cam.pt(base0), cam.pt(base1), cam.pt(tip)
+            poly(d, [pa, pt_, pb], (214, 216, 224, 255), (24, 24, 28, 255), 1.5)
+            poly(d, [((pa[0] + pb[0]) / 2, pa[1]), pt_, pb], (150, 152, 164, 255))
+    # the spike walls: a riveted steel panel, one tight column of spikes along its inner edge, seen side on
+    for xw, sg in ((EDGE, -1), (LWALL, 1)):
+        x_out = xw - sg * 70
+        q([(min(xw, x_out), 0, FRONT), (max(xw, x_out), 0, FRONT), (max(xw, x_out), 560, FRONT), (min(xw, x_out), 560, FRONT)], (52, 54, 62))
+        for y in range(40, 540, 120):     # rivets
+            for xr in (xw - sg * 18, x_out + sg * 18):
+                c_ = (xr, y, FRONT - 1)
+                if cam.depth(c_) > 30:
+                    x_, y_ = cam.pt(c_)
+                    r_ = 3.5 * cam.scale_at(c_)
+                    ell(d, x_, y_, r_, r_, (110, 112, 124, 255))
+        for y in np.arange(20, 545, 24.0):
+            b0, b1, tip = (xw, y - 9, FRONT - 2), (xw, y + 9, FRONT - 2), (xw + sg * 52, y, FRONT - 2)
+            if cam.depth(b0) > 30:
+                pa, pb, pt_ = cam.pt(b0), cam.pt(b1), cam.pt(tip)
+                poly(d, [pa, pt_, pb], (214, 216, 224, 255), (24, 24, 28, 255), 1.5)
+                poly(d, [((pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2), pt_, pb], (150, 152, 164, 255))
     lamp = np.array([0.0, 640.0, 0.0])           # the lamp over the pit and its cone of light
     if cam.depth(lamp) > 30:
         lx, ly = cam.pt(lamp)
