@@ -570,26 +570,28 @@ def scene_rain(st, u, s):
     pool(st, cam, 0, 0, 320, (150, 170, 230), 0.25)
     x, z = 0.0, 0.0
     hdY = -math.pi / 2 + 0.25
+    hdG = hdY + math.pi
+    KNEEL = 2.95                      # 140_01: on his knees, hands on the ground
     if u < R_FALL:
         p = P3(SAD, 0.5 + u * 0.9, x, z, hdY)
         expr = "sad"
-    elif u < R_LIE:
+    elif u < R_LIE:                   # he breaks: sinks to his knees (the get-up, backwards)
         v = (u - R_FALL) / (R_LIE - R_FALL)
-        p = blendp(P3(SAD, 0.5 + R_FALL * 0.9, x, z, hdY), to_floor(P3(DIVE, lerp(3.3, 3.95, v), x, z, hdY + math.pi), smooth(v)), smooth(clamp(v * 2)))
+        p = blendp(P3(SAD, 0.5 + R_FALL * 0.9, x, z, hdY), P3(GETUP, lerp(4.6, KNEEL, smooth(v)), x, z, hdG), smooth(clamp(v * 3)))
         expr = "cry"
     elif u < R_UP0:
-        p = to_floor(P3(DIVE, 3.95, x, z, hdY + math.pi), 1.0)
+        p = P3(GETUP, KNEEL + 0.04 * math.sin(u * 5), x, z, hdG)
         expr = "cry"
-    else:
+    else:                             # ...and gets back up
         v = clamp((u - R_UP0) / (R_UP1 - R_UP0))
-        p = blendp(to_floor(P3(DIVE, 3.95, x, z, hdY + math.pi), 1.0), P3(GETUP, lerp(1.7, 4.6, v), x, z, hdY + math.pi), smooth(clamp(v * 4)))
-        expr = "determined" if v > 0.5 else "sad"
+        p = P3(GETUP, lerp(KNEEL, 4.6, smooth(v)), x, z, hdG)
+        expr = "determined" if v > 0.4 else "sad"
     if u >= R_BRO0:
         bx = float(np.interp(u, [R_BRO0, R_BRO1], [-900, -260]))
         pb = walk3(bx, bx, -40, 0.0) if u < R_BRO1 else blendp(walk3(-260, -260, -40, 0.0), P3(POINT, 2.4, -260, -40, 0.0), smooth(prog(u, R_BRO1, R_BRO1 + 0.3)))
         sp, _ = figure3(st, cam, pb, 0.0, WHITE, BRO_TIE, "determined", "BRO")
         R.bubble(st, s, SC_[4][1] + R_BRO1, SC_[4][1] + R_UP1, "I GOT YOU.", sp["head"][0] + 40, sp["head"][1] - 140, 56)
-    figure3(st, cam, p, hdY, WHITE, YOU_TIE, expr, "YOU")
+    figure3(st, cam, p, hdY if u < R_FALL else hdG, WHITE, YOU_TIE, expr, "YOU")
     d = ImageDraw.Draw(st)
     if u < R_LIE + 0.3:
         a = smooth(prog(u, 0.05, 0.25)) * (1 - smooth(prog(u, R_LIE, R_LIE + 0.3)))
@@ -620,7 +622,7 @@ def leap3(v, x, z):
         return P3(JUMP, lerp(J_C0, J_C1, v / TCr), x, z, 0.0)
     if v < TCr + TAr:
         k = (v - TCr) / TAr
-        return shift3(P3(JUMP, lerp(J_C1, J_A1, k), x, z, 0.0), 0, 260 * 4 * k * (1 - k), 0)
+        return shift3(P3(JUMP, lerp(J_C1, J_A1, k), x, z, 0.0), 0, 190 * 4 * k * (1 - k), 0)
     return P3(JUMP, lerp(J_A1, J_L1, clamp((v - TCr - TAr) / TLr)), x, z, 0.0)
 
 
@@ -649,8 +651,8 @@ def scene_run(st, u, s):
     d = ImageDraw.Draw(st)
     for t0, lab in OBST:
         wx = RV * (t0 + TCr + TAr / 2) + 60
-        box(d, cam, wx - 30, wx + 30, 0, 170, -170, 170, (170, 60, 50))
-        label_board(d, cam, wx, 330, -170, lab, (20, 20, 26), (255, 255, 255), 60, 36)
+        box(d, cam, wx - 34, wx + 34, 0, 190, -170, 170, (180, 62, 50))
+        label_board(d, cam, wx, 150, -172, lab, (200, 40, 36), (255, 255, 255), 84, 58)
     for i in range(2):
         z = -40 + i * 90
         x = hx - (0 if i == 0 else 200)
@@ -693,8 +695,13 @@ def scene_tower(st, u, s):
     a = cam.pt((x0 + 40, TW_H - 40, z0 - 2))
     b = cam.pt((x1 - 40, TW_H - 260, z0 - 2))
     rrect(d, (a[0], a[1], b[0], b[1]), 10, (20, 20, 26, 255), outline=GOLD + (255,), w=4)
-    f = font(BOLD, max(8, int((b[1] - a[1]) * 0.45 * K)))
-    PW.spaced(d, (a[0] + b[0]) / 2 * K, (a[1] + (b[1] - a[1]) * 0.25) * K, "YOU & BRO INC.", f, GOLD + (255,), 4 * K)
+    sz = max(8, int((b[1] - a[1]) * 0.5 * K))
+    f = font(BOLD, sz)
+    tw = f.getlength("YOU & BRO INC.") + 4 * K * 13
+    if tw > 0.86 * (b[0] - a[0]) * K:
+        sz = max(8, int(sz * 0.86 * (b[0] - a[0]) * K / tw))
+        f = font(BOLD, sz)
+    PW.spaced(d, (a[0] + b[0]) / 2 * K, (a[1] + b[1]) / 2 * K - sz * 0.62, "YOU & BRO INC.", f, GOLD + (255,), 4 * K)
     poly(d, [cam.pt((-140, 0, z0 - 1)), cam.pt((140, 0, z0 - 1)), cam.pt((140, 320, z0 - 1)), cam.pt((-140, 320, z0 - 1))], (255, 230, 170, 255))
     pool(st, cam, 0, z0 - 200, 500, (255, 220, 160), 0.35)
     people = []
@@ -769,11 +776,7 @@ def frame(t):
 
 
 def render(i):
-    acc = None
-    for k in range(2):
-        f = frame((i + k / 2) / FPS).astype(np.float32)
-        acc = f if acc is None else acc + f
-    return (acc / 2).astype(np.uint8).tobytes()
+    return frame(i / FPS).tobytes()
 
 
 # ---------------------------------------------------------------- sound
