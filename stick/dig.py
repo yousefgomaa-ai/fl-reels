@@ -80,7 +80,7 @@ def bottom(s):
     return -float(np.interp(s, [0.0, 3.0, 9.0, 14.0, STRIKE], [700.0, 760.0, 1250.0, 1600.0, 1750.0]))
 
 
-GEM_X = 110.0
+GEM_X = 100.0
 GEM_Y = None                  # set below (the floor at the last strike)
 
 
@@ -287,6 +287,44 @@ def after(last, s, x_end, ph):
 
 
 LADDER_X = SH - 46
+DIG_L = 2.21
+HITS = (0.2, 1.3)             # the two strikes in each loop of the dig capture
+
+
+def hit_weight(s):
+    ph = s % DIG_L
+    w = 0.0
+    for h in HITS:
+        w = max(w, smooth(clamp((ph - (h - 0.12)) / 0.12)) * (1 - smooth(clamp((ph - (h + 0.24)) / 0.12))))
+    return w
+
+
+def pick_geom(s, p):
+    """handle start, head point and direction (world): on a strike the head lands on the floor right over the diamond"""
+    h = (p["hl"][:2] + p["hr"][:2]) / 2
+    e = (p["el"][:2] + p["er"][:2]) / 2
+    v = h - e
+    v = v / max(1e-3, np.linalg.norm(v))
+    L = 110.0
+    w = hit_weight(s)
+    if w > 0:
+        tgt = np.array([GEM_X, bottom(min(s, STRIKE)) + 2])
+        a = tgt - h
+        dist = np.linalg.norm(a)
+        a = a / max(1e-3, dist)
+        v = v * (1 - w) + a * w
+        v = v / max(1e-3, np.linalg.norm(v))
+        L = lerp(110.0, max(40.0, dist - 10), w)
+    return h, h + v * L, v
+
+
+def strikes_at(s):
+    """time since the last strike landed (or None)"""
+    ph = s % DIG_L
+    for h in HITS:
+        if h <= ph < h + 0.5:
+            return ph - h
+    return None
 
 
 def husband_pose(s):
@@ -583,11 +621,9 @@ def draw_person(st, d, cam, who, p, s):
     g = cam.z * SC / (S * 1.4) * 1.0
     f = 1 if sp["head"][0] >= sp["neck"][0] - 2 else -1
     if who == "HUS" and s < STRIKE + 0.05:      # the pickaxe, behind his hands
-        h = (np.array(sp["hl"]) + np.array(sp["hr"])) / 2
-        e = (np.array(sp["el"]) + np.array(sp["er"])) / 2
-        v = h - e
-        v = v / max(1e-3, np.linalg.norm(v))
-        end = h + v * 110 * g
+        hw, ew, vw = pick_geom(s, p)
+        h, end = np.array(cam.pt(hw)), np.array(cam.pt(ew))
+        v = np.array([vw[0], -vw[1]])
         cap(d, tuple(h - v * 24 * g), tuple(end), 9 * g, (190, 136, 76), INK, 3 * g)
         nv = np.array([-v[1], v[0]])
         shape(d, [tuple(end - nv * 50 * g - v * 4 * g), tuple(end + v * 10 * g), tuple(end + nv * 44 * g - v * 6 * g), tuple(end - v * 8 * g)],
@@ -873,6 +909,21 @@ def frame_story(t):
             impact(st, d, x, y, cam.z * 0.8, s - t0, 10 + i)
         falling_dust(d, cam, s, t0 + 0.2)
     falling_dust(d, cam, s, SLIP + 0.15)
+    u = strikes_at(s_raw)
+    if u is not None and s_raw < STRIKE:
+        x, y = cam.pt((GEM_X, bottom(s_raw) + 2))
+        z = cam.z
+        rng = np.random.default_rng(abs(int((s_raw // DIG_L) * 7 + (s_raw % DIG_L > 1.0))))
+        if u < 0.12:
+            glow_at(st, [(x, y)], 60 * z, (255, 236, 180), int(230 * (1 - u / 0.12)), blur=0.5)
+        for k in range(14):
+            a = rng.uniform(math.pi * 1.1, math.pi * 1.9)
+            vv = rng.uniform(250, 600) * z
+            px, py = x + math.cos(a) * vv * u, y + math.sin(a) * vv * u + 1400 * z * u * u
+            if k < 7:
+                line(d, [(px, py), (px - math.cos(a) * 16 * z, py - math.sin(a) * 16 * z)], (255, 230, 150, int(255 * max(0.0, 1 - u / 0.3))), max(1.5, 3 * z))
+            else:
+                ell(d, px, py, 5 * z, 4 * z, (90, 110, 180, int(255 * max(0.0, 1 - u / 0.5))))
     if s >= CRUSH:
         x, y = cam.pt((CAR_X, 130))
         impact(st, d, x, y, cam.z * 1.4, s - CRUSH, 21, col=(240, 210, 120))
