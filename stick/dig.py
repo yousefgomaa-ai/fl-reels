@@ -80,7 +80,7 @@ def bottom(s):
     return -float(np.interp(s, [0.0, 3.0, 9.0, 14.0, STRIKE], [700.0, 760.0, 1250.0, 1600.0, 1750.0]))
 
 
-GEM_X = 150.0
+GEM_X = 110.0
 GEM_Y = None                  # set below (the floor at the last strike)
 
 
@@ -93,6 +93,11 @@ def day(s):
 
 
 GEM_Y = bottom(STRIKE) + 26
+
+
+def gem_y(s):
+    """the diamond sits in the rock just under the spot he is digging"""
+    return bottom(min(s, STRIKE)) - 62
 
 
 def surface_y(x):
@@ -448,11 +453,11 @@ def draw_world(st, cam, s):
     shape(d, [cam.pt((-ROOM + 70, yb + 4)), cam.pt((-ROOM + 160, yb + 4)), cam.pt((-ROOM + 150, yb + 74)), cam.pt((-ROOM + 80, yb + 74))], (176, 130, 70), INK, 3 * z)
     # the diamond, buried below him the whole time: it pulses in the rock
     if s < STRIKE - 0.02:
-        gx, gy = cam.pt((GEM_X, GEM_Y))
+        gx, gy = cam.pt((GEM_X, gem_y(s)))
         if -100 < gx < W + 100 and -100 < gy < H + 100:
-            r = max(26.0, 56 * z)
+            r = 38 * z
             glow_at(st, [(gx, gy)], r * 5 * (1 + 0.15 * math.sin(s * 3)), (110, 190, 255), 150, blur=0.9)
-            ell(d, gx, gy, r * 2.0, r * 1.7, (20, 30, 70, 255))                  # its pocket in the rock
+            ell(d, gx, gy, r * 1.9, r * 1.5, (20, 30, 70, 255))                  # its pocket in the rock, right under his pick
             gem(st, d, gx, gy, r, s)
             for k in range(4):                                                    # sparkles
                 a = s * 1.5 + k * 1.57
@@ -462,7 +467,7 @@ def draw_world(st, cam, s):
                 line(d, [(sx, sy - sz), (sx, sy + sz)], (230, 246, 255, 230), max(1.5, r * 0.06))
     # at the strike it breaks out of the floor
     if s >= STRIKE - 0.02:
-        gx, gy = cam.pt((150.0, yb + 26))
+        gx, gy = cam.pt((GEM_X, yb + 26))
         gem(st, d, gx, gy, 30 * z * (1 + 0.15 * max(0.0, 1 - (s - STRIKE) / 0.4)), s) if s < STRIKE + 0.35 else None
     # timber across the shaft and the ladder on its right wall
     for y in np.arange(-200, room_top + 10, -260):
@@ -504,7 +509,7 @@ def lights(st, cam, s):
         pts = [cam.pt((0, y)) for y in np.arange(yb + 80, 40, 200)]
         glow_at(st, pts, 200 * cam.z, (110, 190, 255), int(55 * k), blur=0.9)
         if u < 1.2:
-            x, y = cam.pt((150, yb + 30))
+            x, y = cam.pt((GEM_X, yb + 30))
             glow_at(st, [(x, y)], (260 + 900 * u) * cam.z, (170, 220, 255), int(240 * (1 - u / 1.2)), blur=0.6)
 
 
@@ -669,7 +674,7 @@ def at_wife(s, z=1.1, dy=0.0):
 
 def column(s):
     yb = bottom(s)
-    top, bot = 760.0, GEM_Y - 90
+    top, bot = 760.0, yb - 160
     z = H / (top - bot)
     return (190, top - 0.5 * (top - bot), z)
 
@@ -677,8 +682,7 @@ def column(s):
 def shot(s):
     """(cx, cy, zoom) of the planned shot at s, and whether this frame is a hard cut"""
     yb = bottom(s)
-    top, bot = yb + 640, GEM_Y - 130
-    dig = (40.0, (top + bot) / 2, min(1.45, H / (top - bot + 260)))
+    dig = (30.0, yb + 250, 1.35)
     if s < CATCH:                     # the boulder rolls over the top and down the hill at her
         k = smooth(s / CATCH)
         return (lerp(1150, 480, k), lerp(480, 300, k), lerp(0.75, 1.05, k)), False
@@ -743,7 +747,7 @@ def shake(s):
 def intro(s):
     """s in [-PRE, 0]: from the diamond, up through the rock, past him, to the hilltop"""
     k = smooth((s + PRE) / PRE)
-    a = (GEM_X - 40, GEM_Y + 200, 1.5)
+    a = (GEM_X - 40, bottom(0.0) + 120, 1.7)
     b = shot(0.0)[0]
     kz = smooth(clamp((k - 0.55) / 0.45))
     return (lerp(a[0], b[0], kz), lerp(a[1], b[1], k ** 1.4), lerp(a[2], b[2], kz))
