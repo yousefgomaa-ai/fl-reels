@@ -180,10 +180,12 @@ def sphere(d, c, r, base, out_col, eye_dir, eye=True):
         rr = r * (1 - 0.82 * f)
         ox, oy = -0.32 * r * f, -0.36 * r * f
         ell(d, c[0] + ox, c[1] + oy, rr, rr, shade(base, 0.62 + 0.6 * f) + (255,))
-    if eye:
-        ex, ey = c[0] + eye_dir[0] * 0.52 * r, c[1] + eye_dir[1] * 0.52 * r
-        ell(d, ex, ey, 0.2 * r, 0.24 * r, (14, 14, 16, 255))
-        ell(d, ex - 0.06 * r, ey - 0.08 * r, 0.06 * r, 0.06 * r, (230, 230, 235, 255))
+    if eye:     # eye_dir = list of (screen point, visibility) for the two eyes
+        for (ex, ey), vis in eye_dir:
+            if vis <= 0.08:
+                continue
+            ell(d, ex, ey, 0.17 * r * (0.45 + 0.55 * vis), 0.21 * r, (14, 14, 16, 255))
+            ell(d, ex - 0.05 * r, ey - 0.07 * r, 0.05 * r, 0.05 * r, (230, 230, 235, 255))
 
 
 def draw_figure(st, cam, p, base=(214, 216, 222), red=0.0):
@@ -196,15 +198,20 @@ def draw_figure(st, cam, p, base=(214, 216, 222), red=0.0):
     items.sort(key=lambda q: -q[0])
     out_col = (24, 24, 30)
     hp = cam.pt(p["head"])
-    fwd = cam.pt(p["head"] + np.array([-40, 0, 0]))
-    ed = (fwd[0] - hp[0], fwd[1] - hp[1])
-    n = math.hypot(*ed) or 1
-    ed = (ed[0] / n, ed[1] / n)
+    R3 = 30 * S
+    eyes = []
+    for side in (-1, 1):     # two eyes on the face (the face looks toward -x), seen as the camera sees them
+        nrm = np.array([-math.cos(0.42), 0.12, side * math.sin(0.42)])
+        nrm = nrm / np.linalg.norm(nrm)
+        pt3 = p["head"] + nrm * R3 * 0.98
+        to_cam = cam.C - pt3
+        vis = float(np.dot(nrm, to_cam / np.linalg.norm(to_cam)))
+        eyes.append((cam.pt(pt3), vis))
     for dep, kind, a, b, r in items:
         if kind == "head":
             sc = cam.scale_at(p["head"])
             col = base if red <= 0 else tuple(int(lerp(c, t, red * 0.35)) for c, t in zip(base, (255, 120, 110)))
-            sphere(d, hp, 30 * S * sc, col, out_col, ed)
+            sphere(d, hp, 30 * S * sc, col, out_col, eyes)
         else:
             sc = cam.scale_at((p[a] + p[b]) / 2)
             col = base
@@ -236,7 +243,7 @@ def world(cam, s, extra):
     d = ImageDraw.Draw(st)
     P = lambda x, y, z: cam.pt((x, y, z))   # noqa
     rg = rage(s)
-    laugh = smooth(prog(s, T_LAUGH, T_LAUGH + 0.3)) * (1 - smooth(prog(s, T_RAGE - 0.2, T_RAGE + 0.3)))
+    laugh = 0.0
     # the stands: rows of grey heads beyond the far lane
     for row in range(9):
         zz = 900 + row * 95
@@ -383,7 +390,7 @@ def frame_story(s):
                 k = smooth(clamp((s - T_UP0) / 0.3))
                 dd.line([(x + w / 2 + 10, y - 4), (x + w / 2 + 10 + 80 * k, y - 4)], fill=(255, 255, 255, 255), width=5)
     # HAHAHA
-    lg = smooth(prog(s, T_LAUGH, T_LAUGH + 0.2)) * (1 - smooth(prog(s, T_RAGE - 0.1, T_RAGE + 0.1)))
+    lg = 0.0      # (removed: owner)
     if lg > 0:
         for i, (x, y) in enumerate(((300, 470), (700, 430), (520, 560), (860, 560), (250, 650), (640, 680))):
             PW.spaced(dd, x, y + 8 * math.sin(s * 15 + i), "HAHAHA", font(MONO, 46 + 6 * (i % 3)), (255, 255, 255, int(255 * lg)), 2)
@@ -443,8 +450,6 @@ def audio():
     for nm, t in DROP.items():      # a body hits the mat
         mix_in(out, noise(0.35, 3 + len(nm), lo=40, hi=900)[:int(0.35 * SR)] * env(int(0.35 * SR), 0.002, 0.2), V(t + 0.4), 0.9, 0.0)
         mix_in(out, tone(60, 0.4, (1, 2), a=0.002, d=0.25), V(t + 0.4), 0.6, 0.0)
-    for k in range(14):      # crowd laugh
-        mix_in(out, noise(0.12, 40 + k, lo=300, hi=2500)[:int(0.12 * SR)] * env(int(0.12 * SR), 0.01, 0.08), V(T_LAUGH + k * 0.09), 0.25, 0.0)
     for k in range(4):       # heartbeat before the rage
         mix_in(out, tone(50, 0.25, (1, 2), a=0.003, d=0.15), V(T_LAUGH + 0.3 + k * 0.32), 0.7, 0.0)
     mix_in(out, tone(42, 1.4, (1, 2, 3), a=0.002, d=1.0), V(T_RAGE), 1.0, 0.0)
