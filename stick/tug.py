@@ -573,7 +573,7 @@ def hud(im, s, heads):
         pop = 1 + 0.4 * max(0.0, 1 - (s - E_IN1) / 0.25)
         PW.spaced(dd, W / 2, 300, "2  vs  1", font(BOLD, int(56 * pop)), (255, 120, 100, 255), 4)
     for who, t0, t1, txt in SAYS:
-        if t0 <= s < t1 and who in heads:
+        if t0 <= s < t1 and who in heads and 0 <= heads[who][0] <= W and 0 <= heads[who][1] <= H:     # only who is in shot
             x, y = heads[who]
             pop = 1 + 0.3 * max(0.0, 1 - (s - t0) / 0.12)
             bubble(dd, x, y - 190, txt, red=(who == "OBS"), pop=pop)
