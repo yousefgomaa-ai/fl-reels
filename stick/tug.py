@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""WHO OUTSMARTS DISCIPLINE? - tug of war on a wooden pier at night, a mud pit in the middle, the sea behind them.
+"""WHO OUTSMARTS DISCIPLINE? - an underground pull club: a dark room, a crowd along the back wall, a pit of spikes in
+the middle and a wall of spikes behind each side (owner: the same place and the same punishment, our design, no blood).
 
 DISCIPLINE (STREAK 99) drags MOTIVATION into the mud: 100. "NEXT." OBSESSION (black, glowing red) takes the rope.
 EGO joins DISCIPLINE's side - 2 vs 1. "WHO SAID FAIR?" They drag OBSESSION to the edge: "STAY DOWN."
-OBSESSION: "...OK." - and lets go. They fly backwards off the end of the pier into the sea.
-"...CHEATER."  "LET GO."  OBSESSION · 0 PULLS.  THEY PULLED HARDER. / OBSESSION THOUGHT FASTER.
+OBSESSION: "...OK." - and lets go. They fly backwards into the spike wall behind them.
+"...CHEATER."  "LET GO."  OBSESSION · 0 SCRATCHES.  THEY PULLED HARDER. / OBSESSION THOUGHT FASTER.
 
-Real capture: pull heavy object 81_07 (the steady pull 3.0-4.5 + root motion), knocked back 90_18, trip 104_13,
-walk 07_01, idle 79_73, joy 79_69, swim 125_06 (in the water).
+Real capture: pull heavy object 81_07 (the steady pull 3.0-4.5), knocked back 90_18, trip 104_13, walk 07_01,
+idle 79_73, laugh 79_70 (the crowd).
 
     python3 stick/tug.py --stills [t ...]   -> stick/tug/stills.png
     python3 stick/tug.py stick/tug.mp4 [--silent]
@@ -42,8 +43,8 @@ PULL, PU_A, PU_B = "081/81_07", 3.0, 4.5
 KOF, TRIP, WALK, IDLE, JOY, SWIM = "090/90_18", "104/104_13", "007/07_01", "079/79_73", "079/79_69", "125/125_06"
 
 PIT = 95.0                   # the mud pit: x in [-PIT, PIT]
-EDGE = 690.0                 # the end of the pier behind DISCIPLINE (the sea beyond)
-PIER_L = -900.0
+EDGE = 640.0                 # the spike wall behind DISCIPLINE and EGO
+LWALL = -640.0               # the spike wall behind the challenger
 PIER_Z = 170.0
 
 # ---------------------------------------------------------------- the story (story seconds)
@@ -55,7 +56,7 @@ FAIR = 4.6                    # "WHO SAID FAIR?"
 PULL0, STAY = 5.6, 7.0        # they drag him to the edge, "STAY DOWN."
 OK = 8.4                      # "...OK."
 LETGO = 9.2                   # he lets go
-SPLASH = LETGO + 0.85
+SPLASH = LETGO + 0.55          # they hit the spike wall
 CHEAT, LETGO_LINE = 11.0, 12.2
 S_LINE1, S_LINE2 = 13.4, 14.1
 S_END = 16.0
@@ -90,8 +91,8 @@ def ego_pose(s):
         return None
     if s < E_IN1:     # walks in from the end of the pier
         u = (s - E_IN0) / (E_IN1 - E_IN0)
-        x = lerp(EDGE - 40, c + 410, u)
-        return P3(WALK, 0.3 + (u * 2.4 % 1.2), (x, 60.0), math.pi)
+        z = lerp(-520.0, 60.0, u)
+        return P3(WALK, 0.3 + (u * 2.4 % 1.2), (c + 410, z), math.pi / 2)
     x = c + 410
     if s < LETGO:
         return pull_pose(x, 0.0, s, 0.55)
@@ -99,26 +100,20 @@ def ego_pose(s):
 
 
 def fall_back(x, s, lag):
-    """the rope goes slack: they fly backwards, off the end of the pier, into the sea"""
+    """the rope goes slack: they fly backwards into the spike wall and slide down it"""
     u = max(0.0, s - LETGO - lag)
     k = clamp(u / 0.75)
     p = P3(KOF, lerp(0.7, 1.45, k), (x, 0.0), math.pi, S)
-    dx = 330 * (1 - (1 - min(u, 0.9) / 0.9) ** 2)
+    dx = min(EDGE - 60 - x, 330 * (1 - (1 - min(u, 0.6) / 0.6) ** 2))
     p = {j: v + np.array([dx, 0.0, 0.0]) for j, v in p.items()}
-    hip = p["hip"]
-    if hip[0] > EDGE + 20:            # past the edge: down into the water
-        fall = (hip[0] - EDGE - 20) / 120
-        p = {j: v + np.array([0.0, -min(600.0, 260 * fall * fall), 0.0]) for j, v in p.items()}
-    return p
+    over = max(v[0] for v in p.values()) - (EDGE - 12)
+    if over > 0:                      # nothing goes through the wall
+        p = {j: v - np.array([over, 0.0, 0.0]) for j, v in p.items()}
+    return floor_it(p, 6.0)
 
 
 def water_head(who, s):
-    """after the splash: just the head bobbing in the water"""
-    if s < SPLASH + 0.6:
-        return None
-    x = EDGE + (190 if who == "EGO" else 120)
-    z = 80 if who == "EGO" else -40
-    return np.array([x, -60 + 8 * math.sin(s * 3 + (1 if who == "EGO" else 0)), z])
+    return None
 
 
 def obs_pose(s):
@@ -128,7 +123,7 @@ def obs_pose(s):
         return None
     if s < O_IN1:     # walks in from the dark
         u = (s - O_IN0) / (O_IN1 - O_IN0)
-        xx = lerp(PIER_L + 80, x, u)
+        xx = lerp(LWALL + 90, x, u)
         return P3(WALK, 0.3 + (u * 2.4 % 1.2), (xx, -30.0), 0.0)
     if s < OK:
         return pull_pose(x, math.pi, s, 0.3)
@@ -140,7 +135,7 @@ def obs_pose(s):
 
 def mot_pose(s):
     """MOTIVATION, the 99th... no, the 100th: dragged into the mud"""
-    if s >= M_FALL + 0.8:
+    if s >= M_FALL + 0.55:
         return None
     c = rope_c(s)
     x = c - 250
@@ -158,103 +153,121 @@ def hands(p):
 
 
 # ---------------------------------------------------------------- the world
-def draw_sky_sea(st, cam, s):
+def draw_room(st, cam, s):
+    """the pull club: concrete, high windows, one hanging lamp, the crowd along the back wall, the spike pit, the spike walls"""
     d = ImageDraw.Draw(st)
-    hy = cam.pt(cam.C + np.array([cam.fw[0], 0, cam.fw[2]]) * 40000)[1]
-    for y in range(0, H, 6):
-        if y < hy:
-            k = clamp((y - hy + 1400) / 1400)
-            col = (int(lerp(4, 22, k)), int(lerp(6, 24, k)), int(lerp(14, 44, k)))
-        else:
-            k = clamp((y - hy) / 900)
-            col = (int(lerp(16, 6, k)), int(lerp(22, 10, k)), int(lerp(40, 20, k)))
-        d.rectangle((0, y * K, W * K, (y + 6) * K), fill=col + (255,))
-    rng = np.random.default_rng(3)
-    for _ in range(220):
-        x, y = rng.uniform(0, W), rng.uniform(0, max(10.0, hy - 40))
-        r = rng.uniform(0.5, 1.8)
-        ell(d, x, y, r, r, (255, 255, 255, int(rng.uniform(80, 230))))
-    moon = cam.C + np.array([0.35, 0.22, 1.0]) * 40000
-    if cam.depth(moon) > 100:
-        mx, my = cam.pt(moon)
-        glow_at(st, [(mx, my)], 140, (190, 210, 255), 90, blur=0.6)
-        ell(d, mx, my, 46, 46, (236, 238, 228, 255))
-        for k in range(18):       # its reflection on the sea, broken by the waves
-            yy = hy + 12 + k * 26
-            if yy > H:
-                break
-            w = (30 + k * 6) * (0.6 + 0.4 * math.sin(s * 2 + k * 1.7))
-            line(d, [(mx - w, yy), (mx + w, yy)], (200, 215, 255, int(110 * (1 - k / 18))), 3)
-    # far city lights on the horizon
-    for k in range(60):
-        x = (k * 37.3 + 13) % W
-        ell(d, x, hy - 3 - (k % 5), 1.6, 1.6, (255, 200, 120, 200))
+    d.rectangle((0, 0, W * K, H * K), fill=(10, 10, 14, 255))
+    BACK = 620.0
 
-
-def draw_pier(st, cam, s):
-    d = ImageDraw.Draw(st)
-    # posts going down into the water
-    for x in np.arange(PIER_L, EDGE + 1, 180):
-        for z in (-PIER_Z, PIER_Z):
-            a, b = (x, 0, z), (x, -320, z)
+    def q(pts, col):
+        sp = clip_poly(pts, cam)
+        if len(sp) >= 3:
+            poly(d, sp, col + (255,))
+    q([(-2000, 0, BACK), (2000, 0, BACK), (2000, 1400, BACK), (-2000, 1400, BACK)], (26, 27, 34))              # back wall
+    for x0 in (-520, -60, 400):                                                                               # windows
+        q([(x0, 620, BACK - 1), (x0 + 180, 620, BACK - 1), (x0 + 180, 900, BACK - 1), (x0, 900, BACK - 1)], (22, 38, 70))
+        for k in range(1, 3):
+            a, b = (x0 + k * 60, 620, BACK - 2), (x0 + k * 60, 900, BACK - 2)
             if cam.depth(a) > 30:
-                line(d, [cam.pt(a), cam.pt(b)], (40, 30, 26, 255), max(2, 18 * cam.scale_at(a)))
-    # the deck: planks across, the mud pit cut in the middle
-    xs = list(np.arange(PIER_L, EDGE, 46.0))
-    for i, x0 in enumerate(xs):
-        x1 = min(EDGE, x0 + 44)
-        if -PIT < (x0 + x1) / 2 < PIT:
-            continue
-        sh = 0.85 + 0.15 * math.sin(i * 7.7)
-        col = (int(120 * sh), int(86 * sh), int(58 * sh))
-        q = [(x0, 0, -PIER_Z), (x1, 0, -PIER_Z), (x1, 0, PIER_Z), (x0, 0, PIER_Z)]
-        sp = clip_poly(q, cam)
-        if len(sp) >= 3:
-            poly(d, sp, col + (255,))
-    front = [(PIER_L, 0, -PIER_Z), (EDGE, 0, -PIER_Z), (EDGE, -26, -PIER_Z), (PIER_L, -26, -PIER_Z)]
-    sp = clip_poly(front, cam)
-    if len(sp) >= 3:
-        poly(d, sp, (62, 44, 32, 255))
-    # the mud pit
-    for (y, col) in ((-1, (54, 38, 26)), (-36, (86, 60, 36))):
-        q = [(-PIT, y, -PIER_Z), (PIT, y, -PIER_Z), (PIT, y, PIER_Z), (-PIT, y, PIER_Z)]
-        sp = clip_poly(q, cam)
-        if len(sp) >= 3:
-            poly(d, sp, col + (255,))
-    for k in range(5):        # bubbles in the mud
-        ph = (s * 0.7 + k * 0.23) % 1.0
-        q = (-60 + k * 30, -34, -100 + k * 45)
-        if cam.depth(q) > 30:
-            x, y = cam.pt(q)
-            r = 6 * ph * cam.scale_at(q)
-            ell(d, x, y, r, r * 0.6, (120, 92, 60, int(200 * (1 - ph))))
-    # the lamp over the pit: a post with a hanging light and its cone
-    top = np.array([0.0, 560.0, PIER_Z + 40])
-    for a, b in (((0, 0, PIER_Z + 40), top), (top, (0, 560, 0)), ((0, 560, 0), (0, 520, 0))):
-        if cam.depth(a) > 30 and cam.depth(b) > 30:
-            line(d, [cam.pt(a), cam.pt(b)], (30, 32, 40, 255), max(2, 10 * cam.scale_at(a)))
-    lamp = np.array([0.0, 515.0, 0.0])
-    if cam.depth(lamp) > 30:
-        lx, ly = cam.pt(lamp)
-        gx0, gy0 = cam.pt((-320, 0, 0))
-        gx1, gy1 = cam.pt((320, 0, 0))
-        lay = Image.new("RGBA", st.size, (0, 0, 0, 0))
-        ImageDraw.Draw(lay).polygon([(lx * K, ly * K), (gx0 * K, gy0 * K), (gx1 * K, gy1 * K)], fill=(255, 236, 190, 34))
-        st.alpha_composite(lay)
-        glow_at(st, [(lx, ly)], 60, (255, 230, 170), 200, blur=0.6)
-        ell(d, lx, ly, 14 * cam.scale_at(lamp), 8 * cam.scale_at(lamp), (255, 248, 220, 255))
-    # the sign at the far end: PIER 9 · TUG NIGHT
-    sx = PIER_L + 60
-    for zz in (-90, 90):
-        a, b = (sx, 0, zz + PIER_Z * 0.6), (sx, 300, zz + PIER_Z * 0.6)
-        if cam.depth(a) > 30:
-            line(d, [cam.pt(a), cam.pt(b)], (36, 28, 24, 255), max(2, 10 * cam.scale_at(a)))
-    c = (sx, 340, PIER_Z * 0.6)
+                line(d, [cam.pt(a), cam.pt(b)], (14, 16, 22, 255), 3)
+    c = (-420, 1060, BACK - 2)          # the club's board: the KING changes at the end
     if cam.depth(c) > 30:
         x, y = cam.pt(c)
         sc = cam.scale_at(c)
-        rrect(d, (x - 120 * sc, y - 40 * sc, x + 120 * sc, y + 40 * sc), 8 * sc, (20, 14, 18, 255), (255, 70, 90, 255), max(1, 3 * sc))
-        PW.spaced(d, x * K, (y - 24 * sc) * K, "TUG NIGHT", font(BOLD, max(8, int(34 * sc * K))), (255, 90, 110, 255), 2)
+        rrect(d, (x - 260 * sc, y - 70 * sc, x + 260 * sc, y + 70 * sc), 6 * sc, (18, 30, 24, 255))
+        king = "OBSESSION" if s >= LETGO + 0.4 else "DISCIPLINE"
+        PW.spaced(d, x * K, (y - 52 * sc) * K, "PULL CLUB  -  NO RULES", font(SEMI, max(8, int(30 * sc * K))), (150, 190, 160, 255), 3)
+        PW.spaced(d, x * K, (y + 2 * sc) * K, "KING: " + king, font(BOLD, max(8, int(40 * sc * K))),
+                  ((255, 90, 70) if king == "OBSESSION" else (200, 230, 200)) + (255,), 3)
+    q([(-2000, 0, -2000), (2000, 0, -2000), (2000, 0, BACK), (-2000, 0, BACK)], (34, 34, 40))                  # floor
+    crowd(st, d, cam, s, BACK - 90)
+    for xw, sg in ((EDGE, -1), (LWALL, 1)):     # the spike walls: a dark slab with rows of steel spikes pointing in
+        q([(xw, 0, -300), (xw, 0, 300), (xw, 520, 300), (xw, 520, -300)], (40, 40, 48))
+        for y in range(40, 500, 55):
+            for z in range(-260, 280, 70):
+                base = np.array([xw, y, z], float)
+                tip = base + np.array([sg * 46.0, 0, 0])
+                if cam.depth(base) > 30 and cam.depth(tip) > 30:
+                    a, b = cam.pt(base), cam.pt(tip)
+                    w = 9 * cam.scale_at(base)
+                    nx, ny = -(b[1] - a[1]), b[0] - a[0]
+                    nl = math.hypot(nx, ny) + 1e-6
+                    poly(d, [(a[0] + nx / nl * w, a[1] + ny / nl * w), b, (a[0] - nx / nl * w, a[1] - ny / nl * w)], (190, 194, 204, 255))
+    q([(-PIT, -1, -230), (PIT, -1, -230), (PIT, -1, 230), (-PIT, -1, 230)], (8, 8, 10))      # the pit, full of spikes
+    for xx in np.arange(-PIT + 20, PIT, 34):
+        for zz in np.arange(-200, 220, 60):
+            base = np.array([xx, -5, zz], float)
+            tip = base + np.array([0, 60.0, 0])
+            if cam.depth(base) > 30:
+                a, b = cam.pt(base), cam.pt(tip)
+                w = 8 * cam.scale_at(base)
+                poly(d, [(a[0] - w, a[1]), b, (a[0] + w, a[1])], (170, 174, 186, 255))
+    lamp = np.array([0.0, 640.0, 0.0])           # the lamp over the pit and its cone of light
+    if cam.depth(lamp) > 30:
+        lx, ly = cam.pt(lamp)
+        top = cam.pt((0, 1400, 0))
+        line(d, [top, (lx, ly)], (20, 20, 24, 255), 3)
+        gx0, gy0 = cam.pt((-380, 0, -120))
+        gx1, gy1 = cam.pt((380, 0, -120))
+        lay = Image.new("RGBA", st.size, (0, 0, 0, 0))
+        ImageDraw.Draw(lay).polygon([(lx * K, ly * K), (gx0 * K, gy0 * K), (gx1 * K, gy1 * K)], fill=(240, 240, 255, 30))
+        st.alpha_composite(lay)
+        glow_at(st, [(lx, ly)], 60, (230, 236, 255), 210, blur=0.6)
+        ell(d, lx, ly, 18 * cam.scale_at(lamp), 8 * cam.scale_at(lamp), (255, 255, 250, 255))
+
+
+_CROWD = None
+
+
+def crowd(st, d, cam, s, z):
+    """grey figures along the back wall; they laugh when someone goes down"""
+    global _CROWD
+    if _CROWD is None:
+        rng = np.random.default_rng(8)
+        _CROWD = [(x + rng.uniform(-20, 20), rng.uniform(0, 4), rng.uniform(0.85, 1.0)) for x in np.arange(-900, 950, 95)]
+    nm = "079/79_70" if (M_FALL <= s < NEXT or LETGO + 0.2 <= s < CHEAT) else IDLE
+    for x, ph, scl in _CROWD:
+        p = pose3(nm, 1.0 + ((s * 0.8 + ph) % 3.0), (x, z), -math.pi / 2, S * scl)
+        if min(cam.depth(v) for v in p.values()) < 60:
+            continue
+        sp = cam.pose(p)
+        sc = S * scl * cam.scale_at(p["hip"])
+        col = (70, 72, 82, 255)
+        for a_, b_ in (("neck", "hip"), ("hip", "kl"), ("kl", "fl"), ("hip", "kr"), ("kr", "fr"), ("neck", "el"), ("el", "hl"), ("neck", "er"), ("er", "hr")):
+            line(d, [sp[a_], sp[b_]], col, max(1.5, 17 * sc))
+        hx, hy = sp["head"]
+        ell(d, hx, hy, 26 * sc, 26 * sc, col)
+
+
+def spike_hit(st, d, cam, s):
+    """they slam into the spike wall: a white impact, dust, dizzy stars - no blood"""
+    u = s - SPLASH
+    if not (0 <= u < 3.5):
+        return
+    at = np.array([EDGE - 30, 180.0, 0.0])
+    if cam.depth(at) < 30:
+        return
+    x, y = cam.pt(at)
+    sc = cam.scale_at(at)
+    if u < 0.25:
+        glow_at(st, [(x, y)], 160 * sc + 40, (255, 255, 255), int(230 * (1 - u / 0.25)), blur=0.5)
+    rng = np.random.default_rng(4)
+    if u < 1.0:
+        for k in range(16):
+            a = rng.uniform(0, 2 * math.pi)
+            r = (40 + 260 * u) * sc
+            ell(d, x + math.cos(a) * r, y + math.sin(a) * r * 0.6 + 200 * sc * u, 10 * sc, 8 * sc, (150, 150, 160, int(180 * (1 - u))))
+    for who in ("DIS", "EGO"):       # dizzy stars over their heads
+        p = (dis_pose if who == "DIS" else ego_pose)(s)
+        if p is None or u < 0.8:
+            continue
+        hx, hy = cam.pt(p["head"])
+        sc2 = cam.scale_at(p["head"])
+        for k in range(3):
+            a = s * 5 + k * 2.1
+            sx, sy = hx + math.cos(a) * 40 * sc2, hy - 40 * sc2 + math.sin(a) * 12 * sc2
+            poly(d, [(sx + math.cos(t) * (9 if i % 2 == 0 else 4) * sc2, sy + math.sin(t) * (9 if i % 2 == 0 else 4) * sc2)
+                     for i, t in enumerate(np.linspace(0, 2 * math.pi, 11)[:-1])], (255, 220, 80, 255))
 
 
 def splash(st, d, cam, at, s, t0, big=1.0, col=(200, 220, 255)):
@@ -375,9 +388,9 @@ def camera(s):
         p = obs_pose(s)["hip"]
         return eye_cam((p[0] + 220, 220, -520), (p[0], 220, 0), 1150, 0.58)
     if s < CHEAT - 0.4:              # they fly off the end
-        return eye_cam((360, 230, -950), (540, 90, 0), 1100, 0.62)
+        return eye_cam((300, 230, -950), (420, 150, 0), 1100, 0.62)
     if s < LETGO_LINE - 0.1:         # EGO in the water: "...CHEATER."
-        return eye_cam((EDGE - 120, 150, -520), (EDGE + 180, -40, 60), 1150, 0.6)
+        return eye_cam((EDGE - 420, 160, -560), (EDGE - 120, 60, 0), 1150, 0.6)
     if s < S_LINE1 - 0.6:            # OBSESSION: "LET GO."
         p = obs_pose(s)["hip"]
         return eye_cam((p[0] + 160, 230, -420), (p[0], 230, 0), 1150, 0.6)
@@ -436,7 +449,7 @@ def hud(im, s, heads):
         elif s < LETGO + 0.6:
             PW.spaced(dd, W / 2, 238, "DISCIPLINE + EGO  vs  OBSESSION", font(SEMI, 30), (230, 232, 240, 255), 4)
         else:
-            PW.spaced(dd, W / 2, 238, "OBSESSION  ·  0 PULLS", font(SEMI, 34), (255, 80, 70, 255), 4)
+            PW.spaced(dd, W / 2, 238, "OBSESSION  ·  0 SCRATCHES", font(SEMI, 34), (255, 80, 70, 255), 4)
     if E_IN1 <= s < PULL0 + 1.5:
         PW.spaced(dd, W / 2, 300, "2  vs  1", font(BOLD, 46), (255, 120, 100, 255), 4)
     for who, t0, t1, txt in SAYS:
@@ -459,8 +472,7 @@ def frame_story(t):
     s = story(t)
     cam = camera(s)
     st = Image.new("RGBA", (W * K, H * K), (0, 0, 0, 0))
-    draw_sky_sea(st, cam, s)
-    draw_pier(st, cam, s)
+    draw_room(st, cam, s)
     d = ImageDraw.Draw(st)
     items = []
     for who, fn in (("DIS", dis_pose), ("EGO", ego_pose), ("OBS", obs_pose), ("MOT", mot_pose)):
@@ -471,8 +483,6 @@ def frame_story(t):
     heads = {}
     draw_rope(d, cam, s)
     for dep, who, p in items:
-        if who in ("DIS", "EGO") and s >= SPLASH + 0.1:
-            continue        # under the water now
         sp, sc = draw_person(st, cam, who, p, s)
         heads[who] = sp["head"]
     for who in ("DIS", "EGO"):
@@ -486,8 +496,8 @@ def frame_story(t):
             face(d, {"head": (x, y), "neck": (x, y + 40 * sc)}, "cry" if who == "DIS" else "sad", -1, s)
             ell(d, x, y + 26 * sc, 60 * sc, 10 * sc, None, (190, 210, 255, 200), max(1, 2 * sc))
             heads[who] = (x, y)
-    splash(st, d, cam, np.array([0.0, -30.0, 0.0]), s, M_FALL + 0.1, 0.8, col=(120, 90, 56))
-    splash(st, d, cam, np.array([EDGE + 130, -40.0, 0.0]), s, SPLASH, 1.4)
+    splash(st, d, cam, np.array([0.0, 20.0, 0.0]), s, M_FALL + 0.1, 0.6, col=(150, 150, 160))      # dust from the pit
+    spike_hit(st, d, cam, s)
     im = st.resize((W, H), Image.LANCZOS)
     a = np.asarray(im.convert("RGB"), np.float32) * VIG
     if OK - 0.1 <= s < LETGO + 0.3:          # the room goes red around him
@@ -500,7 +510,7 @@ def frame_story(t):
     im = Image.fromarray(a).convert("RGBA")
     dd = ImageDraw.Draw(im)
     for dep, who, p in items:
-        if who in heads and s < S_LINE1 - 0.5 and not (who in ("DIS", "EGO") and s >= SPLASH):
+        if who in heads and s < S_LINE1 - 0.5:
             hx, hy = heads[who]
             _, lab, lc = LOOK[who]
             PW.spaced(dd, hx, hy - 80, lab, font(SEMI, 32), lc + (240,), 3)
@@ -534,7 +544,7 @@ def audio():
         mix_in(out, noise(dur, seed, lo=lo, hi=hi)[:int(dur * SR)] * env(int(dur * SR), 0.002, dur * 0.8), at, g, 0.0)
     burst(video_of(M_FALL + 0.1), 0.6, 60, 900, 0.8, 5)           # SPLAT (mud)
     burst(video_of(LETGO), 0.15, 800, 5000, 0.5, 6)               # the rope snaps slack
-    burst(video_of(SPLASH), 1.2, 100, 6000, 1.0, 7)               # SPLASH
+    burst(video_of(SPLASH), 0.6, 40, 2500, 1.0, 7)                # THUD into the wall
     mix_in(out, tone(50, 0.8, (1, 2), a=0.002, d=0.7), video_of(SPLASH), 0.6, 0.0)
     out *= np.clip((DUR - tt) / 0.8, 0.0, 1)[:, None]
     out /= max(1.0, np.abs(out).max() / 0.9)
