@@ -140,6 +140,8 @@ def face_bits(d, cam, p, hd, expr, R3):
             continue
         if expr in ("happy", "laugh"):
             d.arc(((ex - 0.18 * r) * K, (ey - 0.12 * r) * K, (ex + 0.18 * r) * K, (ey + 0.2 * r) * K), 200, 340, fill=(14, 14, 16, 255), width=max(2, int(0.08 * r * K)))
+        elif expr == "closed":       # eyes shut
+            line(d, [(ex - 0.16 * r, ey + 0.02 * r), (ex + 0.16 * r, ey + 0.02 * r)], (14, 14, 16, 255), max(1.5, 0.07 * r))
         else:
             ell(d, ex, ey, 0.16 * r * (0.45 + 0.55 * vis), 0.2 * r, (14, 14, 16, 255))
             ell(d, ex - 0.05 * r, ey - 0.07 * r, 0.05 * r, 0.05 * r, (230, 230, 235, 255))
