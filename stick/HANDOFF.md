@@ -259,3 +259,21 @@ Music: Bittersweet (bench) + Rynos Theme (hit at the door). Old v1: stick/money.
 - Story: Discipline drops Motivation in the pit (streak 100) -> Ego joins, 2 vs 1 vs Obsession -> Obsession lets go,
   both slam into the spike wall (no blood, stars) -> "THEY PULLED HARDER. / OBSESSION THOUGHT FASTER."
 - Files: `stick/tug.mp4`, `stick/tug-nosound.mp4`.
+
+## Dec 11 - "Who Lasts Longest?" (stick/plank.py -> stick/plank-ego.mp4, 20.5 s)
+- Owner reference: a plank challenge (Motivated, Talented, Disciplined, Ego, Obsessed); EGO drops OUT, turns red, gets back
+  up and outlasts Obsessed. "A HURT EGO IS UNBEATABLE." Owner wanted the same idea, plank + push-ups, the same look.
+- CMU has no plank/push-up: the hold and the push-ups are built in code (plank_pose, IK arms), shown to the owner as a
+  test first (stick/hangon/plank-test.mp4). EGO's push back up is real capture (140_01 1.62-1.95).
+- New look: glossy segmented capsule figures (capsule/sphere in plank.py), both legs + feet, two eyes placed in 3D (seen as
+  the camera sees them; owner asked for two eyes), grey arena, red only for the rage. No HAHAHA (owner).
+- First try was a dead hang over a pool (stick/hangon.py, not used). Careful: stick/hang.py is an older reel - don't
+  overwrite it.
+
+## Dec 11 - "Carry It For Him vs Let Him Carry It" (stick/carry.py -> stick/carry-it.mp4, 20.8 s)
+- Owner reference: Father and Son split screen (dad carries the son's growing bag vs the son carries his own).
+  Owner asked for the payoff and the point in the last 2 s.
+- Two big panels (figures S*1.5), night street with parallax, AGE pill on the divider, loads stacked on the back
+  (SCHOOL, BOOKS, COLLEGE $, BILLS, RENT, DAD'S) with labels.
+- Walk 07_01, heavy walk 91_14 (4.0-7.3 looped, speed-matched to the street), point 18_11, squat 13_29 (31.9-34.4),
+  fall on face 90_16, sad 79_71, idle 79_73. AGE 50 at 17.8 s, the two lines at 18.8 s (last 2 s).
