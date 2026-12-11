@@ -64,7 +64,7 @@ X0 = 0.0                      # hands
 
 def plank_pose(z, k=0.0, sag=0.0, tremble=0.0, t=0.0, seed=0):
     """k: 0 = high plank (arms straight), 1 = chest on the floor; sag lowers the hips"""
-    tr = tremble * (math.sin(t * 41 + seed) * 0.6 + math.sin(t * 67 + seed * 1.7) * 0.4)
+    tr = tremble * (math.sin(t * 17 + seed) * 0.6 + math.sin(t * 29 + seed * 1.7) * 0.4) + 2.5 * math.sin(t * 2.4 + seed)   # shaking + breathing
     h = lerp(ARM_U + ARM_F - 1.5, 24, k) + tr * 0.6
     neck = np.array([X0 + 8 + tr * 0.3, h, z])
     L = TORSO + THIGH + SHIN
@@ -116,7 +116,7 @@ def blendp(a, b, k):
 
 def collapse(nm, s, p_hold):
     u = s - DROP[nm]
-    k = smooth(clamp(u / 0.45))
+    k = smooth(clamp(u / 0.7))
     return blendp(p_hold, lying_pose(LANE[nm], s), k)
 
 
@@ -129,7 +129,7 @@ def pose_of(nm, s):
     k = 0.0
     if nm == "TALENTED" and PUSHUPS[0] <= s < PUSHUPS[1]:
         u = s - PUSHUPS[0]
-        k = 0.85 * (0.5 - 0.5 * math.cos(u * 2 * math.pi / 0.75))
+        k = 0.85 * (0.5 - 0.5 * math.cos(u * 2 * math.pi / 1.0))
     sag = 10 * smooth(prog(s, SHAKE0[nm], DROP[nm]))
     hold = plank_pose(z, k, sag, 2.2 * trem, s, i * 3.1)
     if nm == "EGO":
@@ -422,7 +422,11 @@ def frame(t):
 
 
 def render(i):
-    return frame(i / FPS).tobytes()
+    acc = None
+    for k in range(2):      # a touch of motion blur: smoother movement
+        f = frame((i + k / 2) / FPS).astype(np.float32)
+        acc = f if acc is None else acc + f
+    return (acc / 2).astype(np.uint8).tobytes()
 
 
 # ---------------------------------------------------------------- sound
