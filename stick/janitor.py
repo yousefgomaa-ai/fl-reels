@@ -173,11 +173,69 @@ def ring(st, cam, lit=1.0, night=True, wet=0.0):
             L = rng.uniform(20, 70) * cam.scale_at((x, RING_Y, z))
             line(d, [(a[0] - L, a[1]), (a[0] + L, a[1])], (240, 245, 255, int(120 * wet)), 2)
     corners = [(-460, -460), (460, -460), (460, 460), (-460, 460)]
-    for cx, cz in corners:
-        seg3(d, cam, np.array([cx, RING_Y, cz]), np.array([cx, RING_Y + 260, cz]), (200, 200, 210, 255), 9)
-    for hgt, rc in ((120, (200, 40, 40)), (190, (240, 240, 245)), (250, (40, 70, 200))):
+    # apron name on the two sides that face the camera
+    for (ax, az), (bx, bz) in (((-480, -481), (480, -481)), ((-481, 480), (-481, -480)), ((481, -480), (481, 480)), ((480, 481), (-480, 481))):
+        mid = np.array([(ax + bx) / 2, RING_Y * 0.5, (az + bz) / 2])
+        n = np.array([np.sign(mid[0]) if abs(mid[0]) > 400 else 0, 0, np.sign(mid[2]) if abs(mid[2]) > 400 else 0])
+        if cam.depth(mid) > 120 and float(np.dot(cam.C - mid, n)) > 0:
+            c = cam.pt(mid)
+            z = cam.scale_at(mid)
+            f = font(BOLD, max(8, min(300, int(44 * K * z))))
+            PW.spaced(d, c[0] * K, (c[1] - 22 * z) * K, "IRON  GYM", f, (230, 200, 120, 230), 8 * K)
+    for i, (cx, cz) in enumerate(corners):
+        seg3(d, cam, np.array([cx, RING_Y, cz]), np.array([cx, RING_Y + 270, cz]), (190, 190, 200, 255), 10)
+        pad = (200, 40, 40) if i % 2 == 0 else (40, 70, 200)
+        if cam.depth((cx, RING_Y + 180, cz)) > 60:
+            PK.capsule(d, cam.pt((cx, RING_Y + 110, cz)), cam.pt((cx, RING_Y + 262, cz)), 16 * cam.scale_at((cx, RING_Y + 180, cz)), pad, (20, 20, 26))
+    for hgt, rc in ((110, (200, 40, 40)), (180, (240, 240, 245)), (250, (40, 70, 200))):
         for (ax, az), (bx, bz) in zip(corners, corners[1:] + corners[:1]):
-            seg3(d, cam, np.array([ax, RING_Y + hgt, az]), np.array([bx, RING_Y + hgt, bz]), rc + (255,), 4)
+            prev = None
+            for k in range(9):
+                u = k / 8
+                pt = np.array([lerp(ax, bx, u), RING_Y + hgt - 16 * 4 * u * (1 - u), lerp(az, bz, u)])
+                if prev is not None:
+                    seg3(d, cam, prev, pt, rc + (255,), 4.5)
+                prev = pt
+
+
+def truss(st, cam, col=(250, 246, 235), a=1.0):
+    """the square light rig over the ring, four lamps, beams down"""
+    d = ImageDraw.Draw(st)
+    y = 1150
+    sq = [(-520, -520), (520, -520), (520, 520), (-520, 520)]
+    for (ax, az), (bx, bz) in zip(sq, sq[1:] + sq[:1]):
+        seg3(d, cam, np.array([ax, y, az]), np.array([bx, y, bz]), (40, 40, 46, 255), 10)
+    for x, z in ((-300, -300), (300, -300), (300, 300), (-300, 300)):
+        if cam.depth((x, y, z)) < 80:
+            continue
+        beam(st, cam, (x, y, z), x * 0.4, z * 0.4, 260, col, 0.05 * a)
+        c = cam.pt((x, y - 10, z))
+        r = 22 * cam.scale_at((x, y, z))
+        ell(ImageDraw.Draw(st), c[0], c[1], r, r * 0.6, col + (int(255 * a),))
+
+
+def haze(st, col=(200, 200, 220), a=0.12):
+    g = Image.new("RGBA", (W // 8, H // 8), (0, 0, 0, 0))
+    arr = np.zeros((H // 8, W // 8, 4), np.uint8)
+    yy = np.linspace(0, 1, H // 8)[:, None]
+    arr[..., :3] = col
+    arr[..., 3] = (255 * a * np.exp(-((yy - 0.35) / 0.3) ** 2)).astype(np.uint8)
+    st.alpha_composite(Image.fromarray(arr, "RGBA").resize(st.size, Image.BILINEAR))
+
+
+def dust(st, cam, s, box_, n=60, col=(255, 236, 200)):
+    d = ImageDraw.Draw(st)
+    rng = np.random.default_rng(11)
+    (x0, x1), (y0, y1), (z0, z1) = box_
+    for _ in range(n):
+        x = rng.uniform(x0, x1) + 30 * math.sin(s * 0.4 + rng.uniform(0, 6))
+        y = y0 + (rng.uniform(0, 1) * (y1 - y0) + s * 20) % (y1 - y0)
+        z = rng.uniform(z0, z1)
+        if cam.depth((x, y, z)) < 100:
+            continue
+        a = cam.pt((x, y, z))
+        r = 2.2 * cam.scale_at((x, y, z)) + 0.6
+        ell(d, a[0], a[1], r, r, col + (int(rng.uniform(60, 170)),))
 
 
 def bokeh(st, s, col=(255, 230, 190), n=70, seed=3, a=0.5):
@@ -208,8 +266,10 @@ def hook_scene(st, s):
     bokeh(st, s)
     d = ImageDraw.Draw(st)
     ground3(d, cam, (10, 10, 14))
+    truss(st, cam)
     ring(st, cam)
-    pool(st, cam, HX, HZ, 420, (240, 240, 250), 0.25)
+    pool(st, cam, HX, HZ, 420, (240, 240, 250), 0.3)
+    haze(st, (210, 200, 220), 0.10)
     d = ImageDraw.Draw(st)
     # sweat / blood drops on the canvas
     rng = np.random.default_rng(2)
@@ -254,21 +314,40 @@ JX, JZ = -60.0, 40.0           # the janitor in the ring
 
 
 def gym_bg(st, cam, s):
-    sky(st, (60, 62, 70), (110, 110, 116), stars=False)
+    sky(st, (30, 24, 22), (60, 46, 38), stars=False)
     d = ImageDraw.Draw(st)
-    ground3(d, cam, (92, 88, 84))
-    tiles(d, cam, (104, 100, 96), -2400, 2400, -1600, 2000, 240)
-    box(d, cam, -2600, 2600, 0, 1500, 1700, 1760, (120, 116, 110), top=False)        # back wall
-    for wx in (-1500, -500, 500, 1500):           # tall windows (daylight)
-        a, b = cam.pt((wx - 260, 400, 1698)), cam.pt((wx + 260, 1250, 1698))
-        rrect(d, (min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1])), 4, (200, 220, 240, 255))
-        line(d, [((a[0] + b[0]) / 2, b[1]), ((a[0] + b[0]) / 2, a[1])], (140, 150, 160, 255), 5)
-    beam(st, cam, (-500, 1250, 1698), -300, 600, 500, (255, 250, 230), 0.10)
-    beam(st, cam, (500, 1250, 1698), 700, 600, 500, (255, 250, 230), 0.10)
+    ground3(d, cam, (70, 54, 42))
+    for x in np.arange(-2400, 2401, 120):     # wooden planks
+        seg3(d, cam, np.array([x, 0.5, -1600]), np.array([x, 0.5, 1690]), (58, 44, 34, 255), 2)
+    poly3(d, cam, [(-2600, 0, 1700), (2600, 0, 1700), (2600, 1600, 1700), (-2600, 1600, 1700)], (96, 62, 48, 255))     # brick wall
+    for y in np.arange(40, 1600, 60):
+        seg3(d, cam, np.array([-2600, y, 1698]), np.array([2600, y, 1698]), (78, 50, 40, 255), 2)
+    wins = (-1500, -500, 500, 1500)
+    for wx in wins:           # tall windows, low sun
+        q = clip_poly([np.array(p, float) for p in ((wx - 250, 420, 1697), (wx + 250, 420, 1697), (wx + 250, 1260, 1697), (wx - 250, 1260, 1697))], cam)
+        if len(q) >= 3:
+            poly(d, q, (255, 214, 150, 255))
+        seg3(d, cam, np.array([wx, 420, 1696]), np.array([wx, 1260, 1696]), (60, 44, 36, 255), 7)
+        seg3(d, cam, np.array([wx - 250, 840, 1696]), np.array([wx + 250, 840, 1696]), (60, 44, 36, 255), 7)
+    for wx in wins:           # god rays across the floor
+        g = Image.new("RGBA", (W * K // 4, H * K // 4), (0, 0, 0, 0))
+        gd = ImageDraw.Draw(g)
+        qq = K / 4
+        src = [cam.pt((wx - 250, 1260, 1697)), cam.pt((wx + 250, 1260, 1697)), cam.pt((wx + 250, 420, 1697)), cam.pt((wx - 250, 420, 1697))]
+        dst = [cam.pt((wx - 700, 0, -300)), cam.pt((wx - 200, 0, -300))]
+        gd.polygon([(p[0] * qq, p[1] * qq) for p in (src[0], src[1], dst[1], dst[0])], (255, 210, 140, 34))
+        st.alpha_composite(g.filter(ImageFilter.GaussianBlur(30 * qq)).resize(st.size, Image.BILINEAR))
     d = ImageDraw.Draw(st)
-    label = cam.pt((0, 1380, 1696))
-    z = cam.scale_at((0, 1380, 1696))
-    PW.spaced(d, label[0] * K, (label[1] - 40 * z) * K, "IRON GYM", font(BOLD, max(8, min(400, int(110 * K * z)))), (60, 58, 56, 255), 10 * K)
+    for px, txt in ((-1000, "FIGHT NIGHT"), (1000, "NO PAIN NO GAIN")):     # posters
+        q = clip_poly([np.array(p, float) for p in ((px - 140, 600, 1696), (px + 140, 600, 1696), (px + 140, 980, 1696), (px - 140, 980, 1696))], cam)
+        if len(q) >= 3:
+            poly(d, q, (30, 26, 28, 255))
+            c = cam.pt((px, 900, 1695))
+            z = cam.scale_at((px, 900, 1695))
+            PW.spaced(d, c[0] * K, (c[1] - 10 * z) * K, txt, font(BOLD, max(6, min(200, int(30 * K * z)))), (230, 60, 50, 255), 3 * K)
+    label = cam.pt((0, 1420, 1696))
+    z = cam.scale_at((0, 1420, 1696))
+    PW.spaced(d, label[0] * K, (label[1] - 40 * z) * K, "IRON GYM", font(BOLD, max(8, min(400, int(120 * K * z)))), (40, 28, 22, 255), 10 * K)
 
 
 def heavy_bag(d, cam, x, z, sw=0.0):
@@ -289,8 +368,8 @@ def ch1_scene(st, s):
         cam = PCam((lerp(JX + 60, -150, k), lerp(RING_Y + 60, 260, k), lerp(JZ, 0, k)), lerp(-math.pi / 2 - 0.35, -0.25, k),
                    lerp(0.05, 0.14, k), lerp(520, 1500, k), 1500, W, H, 0.58)
     else:
-        v = smooth(clamp((s - CH_IN - 4) / 2.0))
-        cam = PCam((lerp(-150, -170, v), lerp(260, 240, v), lerp(0, -40, v)), lerp(-0.25, 0.2, v), 0.12, lerp(1500, 1050, v), 1500, W, H, 0.58)
+        v = smooth(clamp((s - CH_IN - 4) / 1.6))
+        cam = PCam((lerp(-150, -160, v), lerp(260, 230, v), lerp(0, -40, v)), lerp(-0.25, 0.25, v), lerp(0.14, 0.08, v), lerp(1500, 820, v), 1500, W, H, 0.56)
     gym_bg(st, cam, s)
     d = ImageDraw.Draw(st)
     # boxers training on bags at the back
@@ -301,8 +380,10 @@ def ch1_scene(st, s):
         figure3(st, cam, p, 0.0, GREY, None, "determined", eyes=False)
         gloves(st, cam, (BZ.full(p, 0.0)), BLK_G)
         d = ImageDraw.Draw(st)
+    truss(st, cam, (255, 230, 190), 0.5)
     ring(st, cam, night=False, wet=0.8)
-    pool(st, cam, 0, 0, 600, (255, 250, 230), 0.18)
+    pool(st, cam, 0, 0, 600, (255, 220, 170), 0.22)
+    dust(st, cam, s, ((-1400, 1400), (100, 1100), (-500, 1500)))
     d = ImageDraw.Draw(st)
     bucket(d, cam, 280, -300, RING_Y)
     # the champion + his crew
@@ -323,11 +404,11 @@ def ch1_scene(st, s):
         for i in range(2):     # the crew, behind him
             ox = cx - 220 - i * 170
             if s < CH_IN + 3.6:
-                pp = walk3(ox, ox, cz - 150 + i * 260, 0.0)
+                pp = walk3(ox, ox, cz + 330 + i * 170, 0.0)
             else:
                 nm, a, b = LAUGHS[i]
-                pp = P3(nm, a + (s - CH_IN) % (b - a), -480 - i * 170, cz - 150 + i * 260, 0.2) if s > TOWEL else walk3(-480 - i * 170, -480 - i * 170, cz - 150 + i * 260, 0.0)
-            figure3(st, cam, pp, 0.0, GREY, None, "laugh" if s > TOWEL else "smug", ("CREW" if i == 0 else None))
+                pp = P3(nm, a + (s - CH_IN) % (b - a), -430 - i * 150, cz + 330 + i * 170, 0.2) if s > TOWEL else walk3(-430 - i * 150, -430 - i * 150, cz + 330 + i * 170, 0.0)
+            figure3(st, cam, pp, 0.0, GREY, None, "laugh" if s > TOWEL else "smug", None)
     # the janitor mops (then stands up straight, the towel on his head)
     if s < TOWEL:
         pj = loop3(MOP, MOP_A, MOP_B, s * 0.9, JX, JZ, math.pi * 0.95)
@@ -344,13 +425,13 @@ def ch1_scene(st, s):
         people.append((cam.depth(champ["hip"]), "c", champ))
     for _, who, p in sorted(people, key=lambda q: -q[0]):
         if who == "j":
-            sp, q = figure3(st, cam, p, jhd, JAN, None, jexpr, "HIM" if s < CH_IN + 1 else None)
+            sp, q = figure3(st, cam, p, jhd, JAN, None, jexpr, None)
             cap(st, cam, q, (50, 80, 150))
             if s < TOWEL + 0.8:
                 mop(st, cam, q, jhd)
             jq = q
         else:
-            sp, q = figure3(st, cam, p, 0.0 if s < TOWEL + 2.6 else -0.2, CHAMP, None, "smug" if s < TOWEL else "laugh", "THE CHAMPION")
+            sp, q = figure3(st, cam, p, 0.0 if s < TOWEL + 2.6 else -0.2, CHAMP, None, "smug" if s < TOWEL else "laugh", None)
             belt(st, cam, q)
             cq = q
     # the towel: from the champion's hand onto the janitor's head
@@ -381,11 +462,28 @@ _yy, _xx = np.mgrid[0:H, 0:W].astype(np.float32)
 VIG = (0.28 + 0.82 * np.exp(-(((_xx - W / 2) / (W * 0.62)) ** 2 + ((_yy - H * 0.52) / (H * 0.62)) ** 2)))[..., None]
 
 
-def finish(st, warm=False):
+def finish(st, s=0.0):
     im = st.resize((W, H), Image.LANCZOS)
     a = np.asarray(im.convert("RGB"), np.float32) * VIG
-    a = hq.bloom(np.clip(a, 0, 255).astype(np.uint8), 0.45, thr=175)
-    return Image.fromarray(a).convert("RGBA")
+    lum = a.mean(axis=2, keepdims=True) / 255
+    a = a + (1 - lum) * np.array([-8, 2, 10]) + lum * np.array([10, 2, -10])      # teal shadows, warm highlights
+    a = hq.bloom(np.clip(a, 0, 255).astype(np.uint8), 0.45, thr=175).astype(np.float32)
+    rng = np.random.default_rng(int(s * 30) % 997)
+    a += rng.normal(0, 5, (H // 2, W // 2, 1)).repeat(2, 0).repeat(2, 1)          # film grain
+    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).convert("RGBA")
+
+
+def name_card(im, s, t0, t1, name, sub):
+    """a lower-third name card"""
+    if not (t0 <= s < t1):
+        return
+    a = smooth(prog(s, t0, t0 + 0.3)) * (1 - smooth(prog(s, t1 - 0.3, t1)))
+    slide = (1 - smooth(prog(s, t0, t0 + 0.4))) * 80
+    d = ImageDraw.Draw(im)
+    x, y = 120 - slide, H - 250
+    d.rectangle((x, y, x + 8, y + 110), fill=GOLD + (int(255 * a),))
+    PW.spaced(d, x + 30 + font(BOLD, 64).getlength(name) / 2 + 2 * len(name), y - 4, name, font(BOLD, 64), (255, 255, 255, int(255 * a)), 4)
+    PW.spaced(d, x + 30 + font(SEMI, 30).getlength(sub) / 2 + 4 * len(sub), y + 70, sub, font(SEMI, 30), (230, 200, 120, int(255 * a)), 8)
 
 
 def letterbox(im, k=1.0):
@@ -400,6 +498,9 @@ def caption(im, s, t0, t1, l1, l2=None, col2=GOLD, y=760):
         return
     a1 = smooth(prog(s, t0, t0 + 0.3)) * (1 - smooth(prog(s, t1 - 0.3, t1)))
     a2 = smooth(prog(s, t0 + 0.8, t0 + 1.1)) * (1 - smooth(prog(s, t1 - 0.3, t1)))
+    sh = Image.new("RGBA", im.size, (0, 0, 0, 0))
+    ImageDraw.Draw(sh).rounded_rectangle((W / 2 - 720, y - 20, W / 2 + 720, y + (190 if l2 else 100)), 40, fill=(0, 0, 0, int(150 * a1)))
+    im.alpha_composite(sh.filter(ImageFilter.GaussianBlur(30)))
     text(im, W / 2, y, l1, 70, a=a1)
     if l2:
         text(im, W / 2, y + 90, l2, 76, col=col2, a=a2)
@@ -412,7 +513,7 @@ def frame_story(s):
     if s < FREEZE:
         st = Image.new("RGBA", (W * K, H * K), (0, 0, 0, 255))
         hook_scene(st, s)
-        im = finish(st)
+        im = finish(st, s)
         # the count, big, with the heartbeat
         n = 7 if s < HOOK_8 else 8
         t0 = 0.8 if n == 7 else HOOK_8
@@ -437,7 +538,7 @@ def frame_story(s):
     if s < CH1:       # 5 YEARS EARLIER - the same canvas by day, a mop slides in
         st = Image.new("RGBA", (W * K, H * K), (0, 0, 0, 255))
         ch1_scene(st, CH1 + 0.001 if s < CH1 else s)
-        im = finish(st)
+        im = finish(st, s)
         k = smooth(prog(s, REW1, REW1 + 0.3))
         if k < 1:
             im = vhs(im, 1 - k, s)
@@ -446,7 +547,9 @@ def frame_story(s):
         return im
     st = Image.new("RGBA", (W * K, H * K), (0, 0, 0, 255))
     ch1_scene(st, s)
-    im = finish(st)
+    im = finish(st, s)
+    name_card(im, s, CH1 + 0.6, CH1 + 2.8, "THE JANITOR", "5 YEARS. NO DAYS OFF.")
+    name_card(im, s, CH_IN + 0.8, CH_IN + 3.2, "THE CHAMPION", "21 - 0  ·  UNDEFEATED")
     caption(im, s, LINE1, CH1_END, "THE CHAMPION HAD NO IDEA", "WHO HE'D FIGHT.", y=150)
     letterbox(im)
     return im
