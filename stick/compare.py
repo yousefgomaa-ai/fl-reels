@@ -166,6 +166,9 @@ def figure(layer, pts, s, light=(-0.6, -0.8), body=BODY, alpha=1.0, blur=0.0, sc
     pad = hr + lw + 20 + blur * 3
     x0, y0 = int(min(xs) - pad), int(min(ys) - pad)
     x1, y1 = int(max(xs) + pad), int(max(ys) + pad)
+    m_ = int(pad) + 40                    # a giant close-up: only work on what can be seen
+    x0, y0 = max(x0, -m_), max(y0, -m_)
+    x1, y1 = min(x1, layer.size[0] // K + m_), min(y1, layer.size[1] // K + m_)
     w2, h2 = (x1 - x0) * K, (y1 - y0) * K
     if w2 <= 4 or h2 <= 4:
         return
@@ -198,7 +201,9 @@ def figure(layer, pts, s, light=(-0.6, -0.8), body=BODY, alpha=1.0, blur=0.0, sc
     fig = Image.fromarray(rgb, "RGB").convert("RGBA")
     fig.putalpha(m)
     # dark outline under the figure
-    out = m.filter(ImageFilter.MaxFilter(int(2 * s * K) * 2 + 1))
+    out = m
+    for _ in range(int(2 * s * K)):      # = MaxFilter(2n+1), as n 3x3 passes (same square dilation, much faster)
+        out = out.filter(ImageFilter.MaxFilter(3))
     o = Image.new("RGBA", m.size, INK + (255,))
     o.putalpha(out)
     o.alpha_composite(fig)
