@@ -589,42 +589,85 @@ def map_card(im, s, u):
     return im
 
 
-# ---------------------------------------------------------------- the climb: the fire-escape ladder
+# ---------------------------------------------------------------- the climb: a ladder up the alley wall
+# 14_33 is a leaning ladder: in the hip frame the hands and planted feet lie on the plane z = A_OFF + SLOPE * y.
+# So our ladder leans at the same slope, the hip slides along it, rungs sit at the foot steps (RUNG apart, 2 per loop),
+# and planted hands/feet are pinned to the rungs with a two-bone IK (small corrections only).
 L_A, L_B = 2.1, 5.2
+SLOPE, A_OFF = 0.465, 53.3
+LZ0 = -60.0                       # ladder plane: z = LZ0 + SLOPE * y
+RUNG = 38.5
+LAD_W = 30.0                      # rails at x = +-LAD_W
+LAD_TOP = 640.0                   # where it rests on the roof edge
+
+
+def _raw_climb(tt):
+    L = L_B - L_A
+    n, tau = int(tt // L), tt % L
+    rise = P3(LADDER, L_B, 0, 0, math.pi / 2)["hip"][1] - P3(LADDER, L_A, 0, 0, math.pi / 2)["hip"][1]
+    p = P3(LADDER, L_A + tau, 0, 0, math.pi / 2)
+    if tau < 0.2 and n > 0:
+        p = blend3(shift3(P3(LADDER, L_B - 0.2 + tau, 0, 0, math.pi / 2), 0, -rise, 0), p, smooth(tau / 0.2))
+    p = shift3(p, 0, n * rise, 0)
+    hz = LZ0 - A_OFF + SLOPE * p["hip"][1]
+    return shift3(p, 0, 0, hz)
+
+
+def ik2(root, mid, end, target):
+    l1, l2 = np.linalg.norm(mid - root), np.linalg.norm(end - mid)
+    v = target - root
+    dd = float(np.clip(np.linalg.norm(v), abs(l1 - l2) + 1e-3, l1 + l2 - 1e-3))
+    dr = v / (np.linalg.norm(v) + 1e-9)
+    pole = (mid - root) - dr * float(np.dot(mid - root, dr))
+    pole = pole / (np.linalg.norm(pole) + 1e-9)
+    a = (l1 * l1 - l2 * l2 + dd * dd) / (2 * dd)
+    h = math.sqrt(max(0.0, l1 * l1 - a * a))
+    return root + dr * a + pole * h, root + dr * dd
 
 
 def climb_pose(u, x, z, rate=1.6):
     tt = u * rate
-    L = L_B - L_A
-    n, tau = int(tt // L), tt % L
-    rise = P3(LADDER, L_B, x, z, math.pi / 2)["hip"][1] - P3(LADDER, L_A, x, z, math.pi / 2)["hip"][1]
-    p = P3(LADDER, L_A + tau, x, z, math.pi / 2)
-    if tau < 0.2 and n > 0:
-        p = blend3(shift3(P3(LADDER, L_B - 0.2 + tau, x, z, math.pi / 2), 0, -rise, 0), p, smooth(tau / 0.2))
-    return shift3(p, 0, n * rise, 0)
+    p = _raw_climb(tt)
+    q = dict(p)
+    dt = 0.03
+    pa, pb = _raw_climb(max(0.0, tt - dt * rate)), _raw_climb(tt + dt * rate)
+    for end, mid, root, off in (("fl", "kl", "hip", 8.0), ("fr", "kr", "hip", 8.0), ("hl", "el", "neck", 0.0), ("hr", "er", "neck", 0.0)):
+        vel = np.linalg.norm(pb[end] - pa[end]) / (2 * dt)
+        w = smooth(clamp((60.0 - vel) / 30.0))
+        y = p[end][1] - off
+        ry = round(y / RUNG) * RUNG + off
+        lx = float(np.clip(p[end][0], -LAD_W + 6, LAD_W - 6))
+        tgt = np.array([lx, ry, LZ0 + SLOPE * (ry - off) - (6 if off else 4)])
+        tgt = p[end] + (tgt - p[end]) * w
+        q[mid], q[end] = ik2(p[root], p[mid], p[end], tgt)
+    return shift3(q, x, 0, z)
 
 
 def ladder_scene(st, s, u):
     p = climb_pose(u, 0, 0)
     hy = p["hip"][1]
-    cam = PCam((0, hy + 40, 0), -0.55, -0.12 + 0.05 * u, 760, 1500, W, H, 0.5)
+    cam = PCam((0, hy + 50, LZ0 + SLOPE * hy), -1.2 + 0.08 * u, 0.04 + 0.03 * u, 700, 1500, W, H, 0.45)
     sky(st, (6, 8, 18), (20, 22, 40), stars=False)
     d = ImageDraw.Draw(st)
     skyline(d, cam, 2600, 7, (24, 26, 44), 0.4, x0=-3000, x1=3000)
-    # his building's wall
-    WZ = 120
-    poly3(d, cam, [(-1500, -300, WZ), (1500, -300, WZ), (1500, 2000, WZ), (-1500, 2000, WZ)], (52, 50, 66, 255))
+    # the alley floor and the building wall the ladder leans on
+    WZ = LZ0 + SLOPE * LAD_TOP + 18
+    poly3(d, cam, [(-1500, 0, -900), (1500, 0, -900), (1500, 0, WZ), (-1500, 0, WZ)], (36, 36, 46, 255))
+    poly3(d, cam, [(-1500, 0, WZ), (1500, 0, WZ), (1500, LAD_TOP, WZ), (-1500, LAD_TOP, WZ)], (52, 50, 66, 255))
+    poly3(d, cam, [(-1500, LAD_TOP, WZ), (1500, LAD_TOP, WZ), (1500, LAD_TOP + 30, WZ - 30), (-1500, LAD_TOP + 30, WZ - 30)], (80, 80, 96, 255))
     rng = np.random.default_rng(5)
-    for wy in np.arange(-200, 1900, 260):
-        for wx in (-900, -500, 300, 700):
+    for wy in (90, 370):
+        for wx in (-900, -520, 360, 740):
             on = rng.uniform() < 0.5
-            poly3(d, cam, [(wx, wy, WZ - 1), (wx + 160, wy, WZ - 1), (wx + 160, wy + 170, WZ - 1), (wx, wy + 170, WZ - 1)],
+            poly3(d, cam, [(wx, wy, WZ - 1), (wx + 170, wy, WZ - 1), (wx + 170, wy + 180, WZ - 1), (wx, wy + 180, WZ - 1)],
                   ((255, 210, 140) if on else (30, 32, 46)) + (255,))
-    # the ladder
-    for xx in (-34, 34):
-        seg3(d, cam, np.array([xx, -300, WZ - 40]), np.array([xx, 2000, WZ - 40]), (150, 150, 160, 255), 7)
-    for yy in np.arange(-300, 2000, 46):
-        seg3(d, cam, np.array([-34, yy, WZ - 40]), np.array([34, yy, WZ - 40]), (130, 130, 140, 255), 5)
+    # the ladder: two rails + rungs, leaning on the wall (drawn in depth order with the kid)
+    rails = [(np.array([xx, 0.0, LZ0]), np.array([xx, LAD_TOP + 40, LZ0 + SLOPE * (LAD_TOP + 40)])) for xx in (-LAD_W, LAD_W)]
+    rungs = [(np.array([-LAD_W, y, LZ0 + SLOPE * y]), np.array([LAD_W, y, LZ0 + SLOPE * y])) for y in np.arange(RUNG, LAD_TOP, RUNG)]
+    for a_, b_ in rungs:
+        seg3(d, cam, a_, b_, (150, 150, 160, 255), 6)
+    for a_, b_ in rails:
+        seg3(d, cam, a_, b_, (175, 175, 185, 255), 8)
     sp, q = figure3(st, cam, p, math.pi / 2, KID, None, "determined", shadow=False)
     cap(st, cam, q, CAP_COL)
     haze(st, (120, 130, 170), 0.10)
@@ -1138,7 +1181,7 @@ def frame_story(s):
         stamp(im, u, 4.6, "12:00", GOLD, W / 2, H / 2 + 260, 90, 0)
     elif nm == "ladder":
         chapter(im, s, s - u, "III  ·  THE RUN")
-        caption(im, s, s - u + 1.4, s - u + 4.8, "TONIGHT,", "HE DIDN'T STOP.", y=130)
+        caption(im, s, s - u + 2.2, s - u + 4.9, "TONIGHT,", "HE DIDN'T STOP.", y=780)
     elif nm == "replay":
         timer(im, 6 * 60 + 12 - u)
         if T_FREEZE - 0.3 < u < T_FREEZE + 1.4:
