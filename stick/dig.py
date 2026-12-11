@@ -72,11 +72,16 @@ CRUSH = RELEASE + 1.6         # ... on the gold car
 END0 = 24.0
 S_LINE1, S_LINE2 = 25.4, 26.1
 S_END = 28.6
+PRE = 1.0                     # the opening: start on the diamond deep in the rock, rise to the surface
 
 
 def bottom(s):
     """the floor of his chamber gets deeper as he digs"""
     return -float(np.interp(s, [0.0, 3.0, 9.0, 14.0, STRIKE], [700.0, 760.0, 1250.0, 1600.0, 1750.0]))
+
+
+GEM_X = 150.0
+GEM_Y = None                  # set below (the floor at the last strike)
 
 
 def depth_m(s):
@@ -85,6 +90,9 @@ def depth_m(s):
 
 def day(s):
     return int(round(np.interp(s, [2.0, 3.2, 9.0, 14.1, BELIEVE, STRIKE - 0.05, STRIKE], [1, 1, 300, 700, 999, 999, 1000])))
+
+
+GEM_Y = bottom(STRIKE) + 26
 
 
 def surface_y(x):
@@ -438,7 +446,21 @@ def draw_world(st, cam, s):
         cap(d, cam.pt((sg * (ROOM - 30), room_top - 120)), cam.pt((sg * (ROOM - 130), room_top - 22)), 13 * z, WOOD_D, INK, 2.5 * z)
     # his bag and a crate
     shape(d, [cam.pt((-ROOM + 70, yb + 4)), cam.pt((-ROOM + 160, yb + 4)), cam.pt((-ROOM + 150, yb + 74)), cam.pt((-ROOM + 80, yb + 74))], (176, 130, 70), INK, 3 * z)
-    # the diamond under the floor: it shows through a crack after the strike
+    # the diamond, buried below him the whole time: it pulses in the rock
+    if s < STRIKE - 0.02:
+        gx, gy = cam.pt((GEM_X, GEM_Y))
+        if -100 < gx < W + 100 and -100 < gy < H + 100:
+            r = max(26.0, 56 * z)
+            glow_at(st, [(gx, gy)], r * 5 * (1 + 0.15 * math.sin(s * 3)), (110, 190, 255), 150, blur=0.9)
+            ell(d, gx, gy, r * 2.0, r * 1.7, (20, 30, 70, 255))                  # its pocket in the rock
+            gem(st, d, gx, gy, r, s)
+            for k in range(4):                                                    # sparkles
+                a = s * 1.5 + k * 1.57
+                sx, sy = gx + math.cos(a) * r * 1.5, gy + math.sin(a) * r * 1.2
+                sz = r * 0.35 * (0.6 + 0.4 * math.sin(s * 7 + k))
+                line(d, [(sx - sz, sy), (sx + sz, sy)], (230, 246, 255, 230), max(1.5, r * 0.06))
+                line(d, [(sx, sy - sz), (sx, sy + sz)], (230, 246, 255, 230), max(1.5, r * 0.06))
+    # at the strike it breaks out of the floor
     if s >= STRIKE - 0.02:
         gx, gy = cam.pt((150.0, yb + 26))
         gem(st, d, gx, gy, 30 * z * (1 + 0.15 * max(0.0, 1 - (s - STRIKE) / 0.4)), s) if s < STRIKE + 0.35 else None
@@ -647,7 +669,7 @@ def at_wife(s, z=1.1, dy=0.0):
 
 def column(s):
     yb = bottom(s)
-    top, bot = 760.0, yb - 60
+    top, bot = 760.0, GEM_Y - 90
     z = H / (top - bot)
     return (190, top - 0.5 * (top - bot), z)
 
@@ -655,7 +677,8 @@ def column(s):
 def shot(s):
     """(cx, cy, zoom) of the planned shot at s, and whether this frame is a hard cut"""
     yb = bottom(s)
-    dig = (0.0, yb + 280, 1.3)
+    top, bot = yb + 640, GEM_Y - 130
+    dig = (40.0, (top + bot) / 2, min(1.45, H / (top - bot + 260)))
     if s < CATCH:                     # the boulder rolls over the top and down the hill at her
         k = smooth(s / CATCH)
         return (lerp(1150, 480, k), lerp(480, 300, k), lerp(0.75, 1.05, k)), False
@@ -666,7 +689,7 @@ def shot(s):
         a = at_wife(s, 1.12)
         return tuple(lerp(a[i], dig[i], k) for i in range(3)), False
     if s < ROCKS[0][0] - 0.35:
-        return (dig[0], dig[1], lerp(1.3, 1.4, prog(s, DIVE1, ROCKS[0][0]))), False
+        return dig, False
     if s < 5.4:
         return (big_c(s)[0][0] + 20, 360, 0.95), s < ROCKS[0][0] - 0.3
     if s < ROCKS[1][0] - 0.3:         # the whole column: her up top, him far below
@@ -674,7 +697,7 @@ def shot(s):
     if s < 7.6:
         return (big_c(s)[0][0] + 140, 380, 0.85), s < ROCKS[1][0] - 0.25
     if s < CAR0 - 0.1:
-        return (dig[0], dig[1], lerp(1.35, 1.45, prog(s, 7.6, CAR0))), s < 7.65
+        return dig, s < 7.65
     if s < T_OUT0:                    # headlights on the road over the hill
         return (lerp(2900, 2560, smooth(prog(s, CAR0, T_OUT0))), 360, 0.85), s < CAR0
     if s < SAY1:                      # he walks along the top
@@ -690,7 +713,7 @@ def shot(s):
         a = wife_pose(s)["head"]
         return (a[0] + 60, a[1] - 60, lerp(1.7, 1.8, prog(s, BELIEVE, STRIKE))), s < BELIEVE + 0.05
     if s < CLIMB0:                    # the last strike
-        return (dig[0] + 40, dig[1], lerp(1.35, 1.45, prog(s, STRIKE - 0.45, CLIMB0))), s < STRIKE - 0.4
+        return dig, s < STRIKE - 0.4
     if s < CLIMB1 + 0.2:              # the camera rides up with him
         p = husband_pose(s)
         return (60, p["hip"][1] + 40, 1.15), False
@@ -717,8 +740,17 @@ def shake(s):
     return a
 
 
+def intro(s):
+    """s in [-PRE, 0]: from the diamond, up through the rock, past him, to the hilltop"""
+    k = smooth((s + PRE) / PRE)
+    a = (GEM_X - 40, GEM_Y + 200, 1.5)
+    b = shot(0.0)[0]
+    kz = smooth(clamp((k - 0.55) / 0.45))
+    return (lerp(a[0], b[0], kz), lerp(a[1], b[1], k ** 1.4), lerp(a[2], b[2], kz))
+
+
 def camera(s):
-    (cx, cy, z), _ = shot(s)
+    (cx, cy, z), _ = shot(s) if s >= 0 else (intro(s), False)
     sh = shake(s)
     if sh > 0.3:
         rng = np.random.default_rng(int(s * 240))
@@ -737,7 +769,7 @@ def rate(s):
     return r * SPEED
 
 
-_V, _S = [0.0], [0.0]
+_V, _S = [0.0], [-PRE]
 while _S[-1] < S_END:
     _S.append(_S[-1] + rate(_S[-1]) / 240)
     _V.append(_V[-1] + 1 / 240)
@@ -803,8 +835,9 @@ TOPDARK = np.clip((_yy[..., None] - 150) / 900, 0, 1)
 
 
 def frame_story(t):
-    s = story(t)
-    cam = camera(s)
+    s_raw = story(t)
+    cam = camera(s_raw)
+    s = max(0.0, s_raw)
     st = Image.new("RGBA", (W * K, H * K), (0, 0, 0, 255))
     draw_world(st, cam, s)
     lights(st, cam, s)
@@ -821,7 +854,7 @@ def frame_story(t):
     heads, gs = {}, {}
     order = [("HUS", husband_pose), ("WIFE", wife_pose), ("TEM", tempt_pose)]
     for who, fn in order:
-        p = fn(s)
+        p = fn(s_raw if who == "HUS" else s)
         if p is None:
             continue
         sp, g = draw_person(st, d, cam, who, p, s)
@@ -844,8 +877,8 @@ def frame_story(t):
     if s >= S_LINE1 - 0.4:
         k = smooth(prog(s, S_LINE1 - 0.4, S_LINE1 + 0.2))
         a = a * (1 - k * 0.55 * (1 - TOPDARK))
-    if s < 0.25:
-        a *= smooth(s / 0.25) * 0.7 + 0.3
+    if s_raw < -PRE + 0.25:
+        a *= smooth((s_raw + PRE) / 0.25) * 0.7 + 0.3
     a = hq.bloom(np.clip(a, 0, 255).astype(np.uint8), 0.35, thr=190)
     im = Image.fromarray(a).convert("RGBA")
     dd = ImageDraw.Draw(im)
@@ -891,7 +924,8 @@ def audio():
 
     def burst(at, dur, lo, hi, g, seed):
         mix_in(out, noise(dur, seed, lo=lo, hi=hi)[:int(dur * SR)] * env(int(dur * SR), 0.003, dur * 0.8), at, g, 0.0)
-    burst(0.0, 1.3, 30, 300, 0.7, 1)
+    burst(video_of(0.0), 1.3, 30, 300, 0.7, 1)
+    mix_in(out, tone(1200, 1.2, (1, 1.5, 2), a=0.05, d=1.1), 0.05, 0.18, 0.0)      # the diamond's shimmer
     burst(video_of(CATCH), 0.5, 40, 1500, 1.0, 2)
     mix_in(out, tone(50, 0.6, (1, 2), a=0.002, d=0.5), video_of(CATCH), 0.6, 0.0)
     for k, (t0, _, _) in enumerate(ROCKS):
@@ -920,7 +954,7 @@ def audio():
 def main():
     os.makedirs(os.path.join(HERE, "dig"), exist_ok=True)
     if "--stills" in sys.argv:
-        ss = [0.5, CATCH + 0.1, 2.2, 3.6, ROCKS[0][0] + 0.1, 6.0, ROCKS[1][0] + 0.2, 8.3, CAR1, SAY1 + 0.4, SAY2 + 0.4,
+        ss = [-0.9, -0.4, 0.5, CATCH + 0.1, 2.2, 3.6, ROCKS[0][0] + 0.1, 6.0, ROCKS[1][0] + 0.2, 8.3, CAR1, SAY1 + 0.4, SAY2 + 0.4,
               SLIP + 0.15, BELIEVE + 0.5, STRIKE + 0.15, 18.5, OUT1 + 0.4, NOW + 0.2, TOP_T, CRUSH + 0.1, S_END - 0.4]
         ts = [float(a) for a in sys.argv[2:]] or [video_of(x) for x in ss]
         cols = 5
