@@ -946,11 +946,14 @@ def trophy(st, cam, base, glow_a=0.6):
               -90 if sx > 0 else 90, 90 if sx > 0 else 270, fill=(220, 170, 60, 255), width=int(5 * z * K) + 1)
 
 
-def held_trophy(st, cam, p):
-    """if both hands are up, the cup is in them; returns True when held"""
+def cup(st, cam, p, ped_top, s, t_grab):
+    """the cup sits on the pedestal until he takes it; then it is in his higher hand"""
+    k = smooth(prog(s, t_grab, t_grab + 0.35)) if p is not None else 0.0
+    if k <= 0:
+        trophy(st, cam, ped_top, 0.6 + 0.3 * math.sin(s * 4))
+        return
     hand = p["hl"] if p["hl"][1] > p["hr"][1] else p["hr"]
-    trophy(st, cam, hand + np.array([0, -8, 0]), 0.8)
-    return True
+    trophy(st, cam, ped_top * (1 - k) + (hand + np.array([0, -8, 0])) * k, 0.8)
 
 
 def dream_world(st, cam, s):
@@ -983,13 +986,16 @@ def block(d, cam, x0, x1, y0, y1, z0=-220, z1=220):
 E_PED = 260.0
 
 
+E_ARR = 1.8
+
+
 def exp_pose(u):
-    arr = 2.0
-    wx = min(E_PED - 150, E_PED - 150 - (arr - u) * 182)
+    arr = E_ARR
+    wx = min(E_PED - 85, E_PED - 85 - (arr - u) * 182)
     if u < arr:
         return walk3(wx, wx, 0, 0.0), "happy", False
     v = u - arr
-    p = loop3(JOY, 0.9, 2.5, v, E_PED - 150, 0, -math.pi / 2 + 0.6)
+    p = loop3(JOY, 0.9, 2.5, v, E_PED - 85, 0, -math.pi / 2 + 0.6)
     p = blendp(walk3(wx, wx, 0, 0.0), p, smooth(clamp(v / 0.3)))
     return p, "laugh", True
 
@@ -1002,8 +1008,7 @@ def s5_exp(st, w, h, s):
     block(d, cam, -900, 700, -400, 0)
     box(d, cam, E_PED - 40, E_PED + 40, 0, 120, -40, 40, (200, 200, 220))
     figure3(st, cam, p, 0.0 if not done else -math.pi / 2 + 0.6, WHITE3, None, ex)
-    if not (done and s > 2.3 and held_trophy(st, cam, p)):
-        trophy(st, cam, np.array([E_PED, 120, 0]))
+    cup(st, cam, p, np.array([E_PED, 120.0, 0.0]), s, E_ARR + 0.25)
     if done:
         rng = np.random.default_rng(int(s * 8))
         d = ImageDraw.Draw(st)
@@ -1089,7 +1094,11 @@ def real_pose(u):
         return p, "determined", 1.0
     v = u - R_LAD1
     top = WALL_H + TOWER_H
-    p = shift3(loop3(JOY, 0.9, 2.5, v, LAD_X + 60, 0, -math.pi / 2 + 0.4), 0, top, 0)
+    wx = min(LAD_X + 120, LAD_X + 20 + 182 * v)
+    if v < 0.55:
+        return shift3(walk3(wx, wx, 0, 0.0), 0, top, 0), "determined", 2.0
+    j = loop3(JOY, 0.9, 2.5, v - 0.55, LAD_X + 120, 0, -math.pi / 2 + 0.4)
+    p = blendp(shift3(walk3(wx, wx, 0, 0.0), 0, top, 0), shift3(j, 0, top, 0), smooth(clamp((v - 0.55) / 0.3)))
     return p, "laugh", 2.0
 
 
@@ -1098,6 +1107,10 @@ def s5_real(st, w, h, s):
     hip = p["hip"]
     ty = clamp(hip[1] - 120, 0, 600)
     cam = PCam((hip[0] + 140, 170 + ty, 0), -0.12, 0.06, 1250, 1500, w, h, 0.56)
+    if R_HANG1 <= s < R_RUN1:            # cut: a closer angle as he gets up on top of the wall
+        cam = PCam((KNEEL_X + 60, WALL_H + 110, 0), 0.5, 0.16, 780, 1500, w, h, 0.55)
+    elif s >= R_LAD1:                    # cut: up on the tower, the cup
+        cam = PCam((LAD_X + 150, WALL_H + TOWER_H + 150, 0), -0.18, 0.08, 850, 1500, w, h, 0.56)
     dream_world(st, cam, s)
     d = ImageDraw.Draw(st)
     block(d, cam, -900, WALL_X, -400, 0)
@@ -1117,12 +1130,10 @@ def s5_real(st, w, h, s):
         seg3(d, cam, np.array([LAD_X + xx, WALL_H, LZ_R]), np.array([LAD_X + xx, WALL_H + TOWER_H + 40, LZ_R + SLOPE * (TOWER_H + 40)]), (120, 90, 60, 255), 7)
     for y in np.arange(RUNG, TOWER_H + 20, RUNG):
         seg3(d, cam, np.array([LAD_X - LAD_W, WALL_H + y, LZ_R + SLOPE * y]), np.array([LAD_X + LAD_W, WALL_H + y, LZ_R + SLOPE * y]), (140, 106, 70, 255), 5)
-    box(d, cam, LAD_X + 200 - 40, LAD_X + 200 + 40, WALL_H + TOWER_H, WALL_H + TOWER_H + 120, -40, 40, (200, 200, 220))
-    hd = math.pi / 2 if phase == 1.0 else (-math.pi / 2 + 0.4 if phase == 2.0 else 0.0)
+    box(d, cam, LAD_X + 170, LAD_X + 230, WALL_H + TOWER_H, WALL_H + TOWER_H + 120, -30, 30, (200, 200, 220))
+    hd = math.pi / 2 if phase == 1.0 else (0.0 if (phase == 2.0 and s < R_LAD1 + 0.7) else (-math.pi / 2 + 0.4 if phase == 2.0 else 0.0))
     figure3(st, cam, p, hd, WHITE3, None, ex, shadow=phase != 1.0 and s < R_HANG0)
-    held = phase == 2.0 and s > R_LAD1 + 0.3 and held_trophy(st, cam, p)
-    if not held:
-        trophy(st, cam, np.array([LAD_X + 200, WALL_H + TOWER_H + 120, 0]), 0.6 + 0.3 * math.sin(s * 4))
+    cup(st, cam, p if phase == 2.0 else None, np.array([LAD_X + 200, WALL_H + TOWER_H + 120, 0.0]), s, R_LAD1 + 0.75)
     return {}
 
 
@@ -1149,22 +1160,25 @@ def s5(s):
 
 
 # ================================================================ timeline, sound, render
-SEGS = [(s1, S1_DUR), (s2, S2_DUR), (s3, S3_DUR), (s4, S4_DUR), (s5, S5_DUR)]
+SEGS = [(s1, S1_DUR), (s2, S2_DUR), (s4, S4_DUR), (s5, S5_DUR)]
+SPEED = 1.2                      # the whole reel plays 20% faster
 SEG_T = []
 _t = 0.0
 for _f, _d in SEGS:
     SEG_T.append(_t)
     _t += _d
-VDUR = _t
+VDUR_S = _t                      # story time
+VDUR = VDUR_S / SPEED            # video time
 NF = int(round(VDUR * FPS))
 
 
 def frame(t):
+    t = t * SPEED
     for (f, dur), t0 in zip(SEGS, SEG_T):
         if t < t0 + dur or f is s5:
             im = f(t - t0)
-            if t - t0 < 0.12 and t0 > 0:          # a quick white flash between truths
-                overlay(im, (255, 255, 255, int(200 * (1 - (t - t0) / 0.12))))
+            if t - t0 < 0.15 and t0 > 0:          # a quick white flash between truths
+                overlay(im, (255, 255, 255, int(200 * (1 - (t - t0) / 0.15))))
             return np.asarray(brand.tag(im).convert("RGB"))
 
 
@@ -1176,43 +1190,44 @@ MUSIC = ("Eternal Hope.mp3", 70.0, 0.85)
 
 
 def audio():
+    """effects are placed in story time and mapped to video time (V); the music plays at its normal speed"""
     n = int(VDUR * SR) + SR
     out = np.zeros((n, 2))
     put(out, track(MUSIC[0], MUSIC[1], VDUR + 1), 0.0, MUSIC[2], fin=0.6, fout=1.5)
 
+    def V(x):
+        return x / SPEED
+
     def burst(at, dur, lo, hi, g, seed):
-        mix_in(out, noise(dur, seed, lo=lo, hi=hi)[:int(dur * SR)] * env(int(dur * SR), 0.002, dur * 0.6), at, g, 0.0)
-    w_ = noise(S1_DUR, 1, lo=200, hi=1500)[:int(S1_DUR * SR)]
-    mix_in(out, w_ * (0.6 + 0.4 * np.sin(np.arange(len(w_)) / SR * 0.9))[:len(w_)], 0.0, 0.25, 0.0)       # mountain wind
-    t2 = SEG_T[1]
+        dur = dur / SPEED
+        mix_in(out, noise(dur, seed, lo=lo, hi=hi)[:int(dur * SR)] * env(int(dur * SR), 0.002, dur * 0.6), V(at), g, 0.0)
+
+    def tn(f, d_, at, g):
+        mix_in(out, tone(f, d_, (1, 0.5, 0.3), a=0.003, d=d_ * 0.8), V(at), g, 0.0)
+    L1 = V(S1_DUR)
+    w_ = noise(L1, 1, lo=200, hi=1500)[:int(L1 * SR)]
+    mix_in(out, w_ * (0.6 + 0.4 * np.sin(np.arange(len(w_)) / SR * 0.9)), 0.0, 0.25, 0.0)          # mountain wind
+    t2, t4, t5 = SEG_T[1], SEG_T[2], SEG_T[3]
     for k in range(3):
-        mix_in(out, tone(1320, 0.09, (1,), a=0.002, d=0.05), t2 + 0.1 + 0.18 * k, 0.25, 0.0)            # the alarm
+        mix_in(out, tone(1320, 0.09, (1,), a=0.002, d=0.05), V(t2 + 0.1 + 0.18 * k), 0.25, 0.0)            # the alarm
     for k in range(int(S2_DUR * 2)):
-        burst(t2 + k * 0.5, 0.02, 3000, 8000, 0.12, 300 + k)                                              # the clock
-    burst(t2 + 3 * ACT_T, ACT_T, 1500, 9000, 0.25, 41)                                                  # shower
-    t3 = SEG_T[2]
-    for t, _v in S3_FALLS:
-        burst(t3 + t - 0.15, 0.3, 40, 900, 0.9, int(t * 10))
-    cl = noise(S3_DUR - S3_B, 77, lo=600, hi=5000)[:int((S3_DUR - S3_B) * SR)]
-    cl = cl * (0.5 + 0.5 * (np.sin(np.arange(len(cl)) / SR * 2 * math.pi * 7) > 0)) * np.clip(np.arange(len(cl)) / (0.3 * SR), 0, 1)
-    mix_in(out, cl, t3 + S3_B, 0.45, 0.0)                                                                # applause
-    mix_in(out, tone(196, 1.2, (1, 0.5, 0.3), a=0.01, d=1.0) * 0.5, t3 + S3_B, 0.4, 0.0)
-    t4 = SEG_T[3]
+        burst(t2 + k * 0.5, 0.02, 3000, 8000, 0.12, 300 + k)                                               # the clock
+    burst(t2 + 3 * ACT_T, ACT_T, 1500, 9000, 0.25, 41)                                                     # shower
     for j in range(3):
         hit = t4 + j * ATT + (K_HIT - K_CT0) + 0.35
         burst(hit, 0.12, 80, 2000, 0.9, 500 + j)
         burst(hit + 0.02, 0.5, 600, 5000, 0.2, 510 + j)
         if j == 1:
-            mix_in(out, tone(880, 0.6, (1, 0.6, 0.3), a=0.001, d=0.5) * 0.5, hit + 0.55, 0.5, 0.0)          # the post
-    t5 = SEG_T[4]
-    burst(t5 + R_WALK, R_RISE + 0.2, 30, 400, 0.9, 600)                                                   # the wall rises
+            tn(880, 0.6, hit + 0.55, 0.3)                                                                    # the post
+    burst(t5 + R_WALK, R_RISE + 0.2, 30, 400, 0.9, 600)                                                    # the wall rises
+    burst(t5 + R_HANG0 + 0.3, 0.2, 60, 1200, 0.6, 602)
     burst(t5 + R_LEAP1 - 0.2, 0.3, 50, 1500, 0.7, 601)
     for f_, dt in ((523, 0.0), (659, 0.1), (784, 0.2), (1046, 0.3)):
-        mix_in(out, tone(f_, 1.8, (1, 0.4), a=0.005, d=1.4) * 0.22, t5 + R_LAD1 + dt, 0.5, 0.0)
-        mix_in(out, tone(f_, 1.8, (1, 0.4), a=0.005, d=1.4) * 0.15, t5 + 2.0 + dt, 0.4, 0.0)
+        tn(f_, 1.8, t5 + E_ARR + 0.25 + dt, 0.15)                                                             # expectation: the cup
+        tn(f_, 1.8, t5 + R_LAD1 + 0.75 + dt, 0.22)                                                            # reality: the cup
     for t0 in SEG_T[1:]:
         w2 = noise(0.25, int(t0 * 10), lo=400, hi=5000)[:int(0.25 * SR)] * np.linspace(0, 1, int(0.25 * SR)) ** 2
-        mix_in(out, w2, t0 - 0.2, 0.15, 0.0)
+        mix_in(out, w2, V(t0) - 0.2, 0.15, 0.0)
     out = out[:int(VDUR * SR)]
     tt = np.arange(len(out)) / SR
     out *= np.clip((VDUR - tt) / 0.8, 0.0, 1)[:, None]
@@ -1223,8 +1238,7 @@ def audio():
 def main():
     os.makedirs(os.path.join(HERE, NAME), exist_ok=True)
     if "--stills" in sys.argv:
-        ts = [float(a) for a in sys.argv[2:]] or [1.0, 3.0, 6.0, 8.6, 10.0, 13.0, 16.0, 19.0, 21.0, 23.5, 26.0, 28.5,
-                                                   31.0, 33.5, 36.5, 39.0, 41.0, 43.5, 46.0, 48.5, 50.5]
+        ts = [float(a) for a in sys.argv[2:]] or [round(x * VDUR / 20, 1) for x in range(21)]
         cols = 7
         cw, ch = 270, 480
         sheet = Image.new("RGB", (cw * cols, ch * math.ceil(len(ts) / cols)))
@@ -1236,7 +1250,7 @@ def main():
             sheet.paste(fr, ((j % cols) * cw, (j // cols) * ch))
         p = os.path.join(HERE, NAME, "stills.png")
         sheet.save(p)
-        print(p, "video", round(VDUR, 1), "s", [round(x, 1) for x in SEG_T])
+        print(p, "video", round(VDUR, 1), "s, segments start at", [round(x / SPEED, 1) for x in SEG_T])
         return
     out = sys.argv[1]
     wav = out + ".wav"
