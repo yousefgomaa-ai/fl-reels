@@ -486,20 +486,32 @@ ACTS = [  # (clip, a, b, station x, z, heading)
 def bedroom(st, cam, s, sunny):
     sky(st, (20, 20, 30), (20, 20, 30), stars=False)
     d = ImageDraw.Draw(st)
-    wall = (232, 206, 170) if sunny else (70, 76, 98)
-    floor = (176, 128, 92) if sunny else (60, 52, 58)
+    wall = (120, 92, 84) if sunny else (52, 58, 80)
+    floor = (110, 76, 56) if sunny else (46, 40, 46)
     poly3(d, cam, [(-1500, 0, -900), (1500, 0, -900), (1500, 0, 320), (-1500, 0, 320)], floor + (255,))
     for zz in np.arange(-860, 320, 100):
         seg3(d, cam, np.array([-1500, 0.5, zz]), np.array([1500, 0.5, zz]), tuple(int(v * 0.85) for v in floor) + (255,), 2)
     poly3(d, cam, [(-1500, 0, 320), (1500, 0, 320), (1500, 900, 320), (-1500, 900, 320)], wall + (255,))
     # window
     wx0, wx1, wy0, wy1 = -170, 230, 200, 480
-    out = (150, 200, 240) if sunny else (44, 52, 70)
+    out = (18, 26, 58) if sunny else (22, 26, 38)
     poly3(d, cam, [(wx0, wy0, 318), (wx1, wy0, 318), (wx1, wy1, 318), (wx0, wy1, 318)], out + (255,))
-    if sunny:
+    rng2 = np.random.default_rng(6)
+    for _ in range(9):           # the city at night outside
+        bx, bh = rng2.uniform(wx0, wx1 - 40), rng2.uniform(40, 150)
+        poly3(d, cam, [(bx, wy0, 317), (bx + 46, wy0, 317), (bx + 46, wy0 + bh, 317), (bx, wy0 + bh, 317)], (12, 16, 30, 255))
+        for k in range(3):
+            if rng2.uniform() < 0.6:
+                c = cam.pt((bx + 12 + 12 * (k % 2), wy0 + 15 + 30 * k, 316))
+                r = 3 * cam.scale_at((bx, wy0, 316))
+                ell(d, c[0], c[1], r, r, (255, 210, 130, 255))
+    if sunny:                    # a clear night: moon + stars
+        for _ in range(14):
+            c = cam.pt((rng2.uniform(wx0, wx1), rng2.uniform(wy0 + 160, wy1), 316))
+            ell(d, c[0], c[1], 1.6, 1.6, (230, 235, 255, 255))
         c = cam.pt((150, 420, 317))
-        r = 26 * cam.scale_at((150, 420, 317))
-        ell(d, c[0], c[1], r, r, (255, 244, 200, 255))
+        r = 24 * cam.scale_at((150, 420, 317))
+        ell(d, c[0], c[1], r, r, (240, 244, 255, 255))
     else:
         rng = np.random.default_rng(int(s * 30))
         for _ in range(30):
@@ -519,8 +531,12 @@ def bedroom(st, cam, s, sunny):
         line(d, [c, (c[0] + math.sin(ang) * r * L_, c[1] - math.cos(ang) * r * L_)], (30, 30, 36, 255), wd)
     # bed, mat, shower, desk
     box(d, cam, -760, -330, 0, 55, 40, 300, (110, 80, 60))
-    box(d, cam, -760, -330, 55, 95, 40, 300, (230, 232, 240) if sunny else (150, 156, 176))
-    box(d, cam, -740, -620, 95, 125, 180, 290, (250, 250, 252) if sunny else (170, 176, 196))
+    box(d, cam, -760, -330, 55, 95, 40, 300, (200, 196, 210) if sunny else (110, 116, 140))
+    box(d, cam, -740, -620, 95, 125, 180, 290, (220, 216, 228) if sunny else (130, 136, 160))
+    # bedside lamp
+    box(d, cam, -300, -220, 0, 80, 200, 280, (90, 66, 50))
+    seg3(d, cam, np.array([-260, 80, 240]), np.array([-260, 170, 240]), (60, 60, 60, 255), 4)
+    box(d, cam, -295, -225, 170, 215, 205, 275, (255, 220, 160) if sunny else (80, 76, 70))
     poly3(d, cam, [(-200, 0.6, -110), (200, 0.6, -110), (200, 0.6, 90), (-200, 0.6, 90)], (120, 80, 170, 255))
     seg3(d, cam, np.array([470, 0, 300]), np.array([470, 420, 300]), (190, 190, 200, 255), 6)
     seg3(d, cam, np.array([470, 420, 300]), np.array([470, 420, 220]), (190, 190, 200, 255), 6)
@@ -529,13 +545,15 @@ def bedroom(st, cam, s, sunny):
     c = cam.pt((970, 170, 80))
     glow(st, cam, (960, 170, 80), 140, (170, 210, 255), 0.35 if sunny else 0.5, 18)
     d = ImageDraw.Draw(st)
-    if sunny:      # the morning sun across the room
+    if sunny:      # warm lamps on: a cosy night
+        glow(st, cam, (-260, 190, 240), 260, (255, 200, 130), 0.45, 26)
+        floor_pool(st, cam, -100, 60, 700, (255, 200, 140), 0.28)
+        glow(st, cam, (40, 700, 300), 420, (255, 210, 150), 0.18, 40)
+    else:          # lights off, the moonless rainy window is the only light
+        q = [cam.pt(p) for p in ((wx0, wy1, 310), (wx1, wy1, 310), (wx1 + 300, 0.6, -260), (wx0 + 300, 0.6, -260))]
         g = Image.new("RGBA", st.size, (0, 0, 0, 0))
-        q = [cam.pt(p) for p in ((wx0, wy1, 310), (wx1, wy1, 310), (wx1 + 380, 0.6, -260), (wx0 + 380, 0.6, -260))]
-        ImageDraw.Draw(g).polygon([(x * K, y * K) for x, y in q], fill=(255, 230, 170, 70))
+        ImageDraw.Draw(g).polygon([(x * K, y * K) for x, y in q], fill=(120, 140, 200, 40))
         st.alpha_composite(g.filter(ImageFilter.GaussianBlur(20 * K)))
-    else:
-        glow(st, cam, (-600, 300, 250), 300, (255, 200, 140), 0.12, 30)
 
 
 def shower_front(st, cam, s, on, sunny):
@@ -577,7 +595,7 @@ def s2_draw(st, w, h, s, motivated):
 
 
 def s2(s):
-    top, ex = panel(HW, HH, s, lambda st, w, h: s2_draw(st, w, h, s, True), warm=0.8)
+    top, ex = panel(HW, HH, s, lambda st, w, h: s2_draw(st, w, h, s, True), warm=0.5)
     bot, _ = panel(HW, HH, s, lambda st, w, h: s2_draw(st, w, h, s, False), cool=0.8, bloom=0.2)
     im = Image.new("RGBA", (W, H), (0, 0, 0, 255))
     im.paste(top, (0, 0))
@@ -904,7 +922,7 @@ def s4(s):
 # ================================================================ 5  EXPECTATION / REALITY (split)
 S5_DUR = 12.4
 END_T = 10.2                 # the closing line comes in
-SAND, SAND_D = (226, 186, 140), (176, 132, 96)
+SAND, SAND_D = (150, 140, 176), (100, 92, 130)
 WALL_X, WALL_H = 120.0, 300.0
 GAP_X0 = WALL_X + 420.0        # end of the wall block
 LAD_X = None
@@ -936,8 +954,16 @@ def held_trophy(st, cam, p):
 
 
 def dream_world(st, cam, s):
-    sky(st, (110, 180, 220), (250, 214, 180), stars=False)
+    sky(st, (6, 10, 30), (52, 40, 90), stars=True, seed=11)
     d = ImageDraw.Draw(st)
+    w, h = st.size[0] / K, st.size[1] / K
+    g = Image.new("RGBA", st.size, (0, 0, 0, 0))
+    gd = ImageDraw.Draw(g)
+    mx, my = w * 0.8, h * 0.2
+    gd.ellipse(((mx - 150) * K, (my - 150) * K, (mx + 150) * K, (my + 150) * K), fill=(190, 205, 255, 60))
+    st.alpha_composite(g.filter(ImageFilter.GaussianBlur(30)))
+    d = ImageDraw.Draw(st)
+    ell(d, mx, my, 46, 46, (240, 244, 255, 255))
     rng = np.random.default_rng(3)
     for _ in range(7):          # soft clouds
         x, y, r = rng.uniform(-2000, 2400), rng.uniform(700, 1400), rng.uniform(80, 180)
@@ -945,12 +971,12 @@ def dream_world(st, cam, s):
             q = (x + k * r * 0.9 + 20 * math.sin(s * 0.3), y + (k % 2) * r * 0.3, 2400)
             c = cam.pt(q)
             rr_ = r * cam.scale_at(q)
-            ell(d, c[0], c[1], rr_, rr_ * 0.75, (255, 255, 255, 200))
+            ell(d, c[0], c[1], rr_, rr_ * 0.75, (70, 72, 110, 255))
 
 
 def block(d, cam, x0, x1, y0, y1, z0=-220, z1=220):
     box(d, cam, x0, x1, y0, y1, z0, z1, SAND)
-    seg3(d, cam, np.array([x0, y1, z0]), np.array([x1, y1, z0]), (255, 236, 200, 255), 3)
+    seg3(d, cam, np.array([x0, y1, z0]), np.array([x1, y1, z0]), (200, 210, 255, 255), 3)
 
 
 # --- expectation: a short flat walk, a pedestal, the cup
@@ -974,7 +1000,7 @@ def s5_exp(st, w, h, s):
     dream_world(st, cam, s)
     d = ImageDraw.Draw(st)
     block(d, cam, -900, 700, -400, 0)
-    box(d, cam, E_PED - 40, E_PED + 40, 0, 120, -40, 40, (240, 236, 228))
+    box(d, cam, E_PED - 40, E_PED + 40, 0, 120, -40, 40, (200, 200, 220))
     figure3(st, cam, p, 0.0 if not done else -math.pi / 2 + 0.6, WHITE3, None, ex)
     if not (done and s > 2.3 and held_trophy(st, cam, p)):
         trophy(st, cam, np.array([E_PED, 120, 0]))
@@ -1091,7 +1117,7 @@ def s5_real(st, w, h, s):
         seg3(d, cam, np.array([LAD_X + xx, WALL_H, LZ_R]), np.array([LAD_X + xx, WALL_H + TOWER_H + 40, LZ_R + SLOPE * (TOWER_H + 40)]), (120, 90, 60, 255), 7)
     for y in np.arange(RUNG, TOWER_H + 20, RUNG):
         seg3(d, cam, np.array([LAD_X - LAD_W, WALL_H + y, LZ_R + SLOPE * y]), np.array([LAD_X + LAD_W, WALL_H + y, LZ_R + SLOPE * y]), (140, 106, 70, 255), 5)
-    box(d, cam, LAD_X + 200 - 40, LAD_X + 200 + 40, WALL_H + TOWER_H, WALL_H + TOWER_H + 120, -40, 40, (240, 236, 228))
+    box(d, cam, LAD_X + 200 - 40, LAD_X + 200 + 40, WALL_H + TOWER_H, WALL_H + TOWER_H + 120, -40, 40, (200, 200, 220))
     hd = math.pi / 2 if phase == 1.0 else (-math.pi / 2 + 0.4 if phase == 2.0 else 0.0)
     figure3(st, cam, p, hd, WHITE3, None, ex, shadow=phase != 1.0 and s < R_HANG0)
     held = phase == 2.0 and s > R_LAD1 + 0.3 and held_trophy(st, cam, p)
@@ -1101,14 +1127,14 @@ def s5_real(st, w, h, s):
 
 
 def s5(s):
-    top, _ = panel(HW, HH, s, lambda st, w, h: s5_exp(st, w, h, s), warm=0.3)
-    bot, _ = panel(HW, HH, s, lambda st, w, h: s5_real(st, w, h, s), warm=0.3)
+    top, _ = panel(HW, HH, s, lambda st, w, h: s5_exp(st, w, h, s), cool=0.3)
+    bot, _ = panel(HW, HH, s, lambda st, w, h: s5_real(st, w, h, s), cool=0.3)
     im = Image.new("RGBA", (W, H), (0, 0, 0, 255))
     im.paste(top, (0, 0))
     im.paste(bot, (0, HH))
     a = smooth(prog(s, 0.1, 0.4)) * (1 - smooth(prog(s, END_T - 0.3, END_T)))
-    label(im, W / 2, 110, "EXPECTATION", a, 46, (40, 40, 50))
-    label(im, W / 2, HH + 72, "REALITY", a, 46, (40, 40, 50))
+    label(im, W / 2, 110, "EXPECTATION", a, 46)
+    label(im, W / 2, HH + 72, "REALITY", a, 46)
     faded(im, 1.0, lambda d: d.rectangle((0, HH - 3, W, HH + 3), fill=GOLD + (255,)))
     if s > END_T:
         k = smooth(prog(s, END_T, END_T + 0.4))
