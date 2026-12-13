@@ -1079,7 +1079,7 @@ def s7_draw(st, w, h, u):
     ex_b = "cry" if u < S7_ON else "happy"
     asp, _ = figure_c(st, cam, A, PAIR_HD, mom_out(1.0), ex_a, 1.0, floor_y=DECK)
     blanket(st, cam, A, PAIR_HD, E)
-    bsp, _ = figure_c(st, cam, B, PAIR_HD, SON_W, ex_b, 1.0, floor_y=DECK)
+    bsp, _ = figure_c(st, cam, B, PAIR_HD - math.pi, SON_W, ex_b, 1.0, floor_y=DECK)     # he faces her (she is on his right)
     weather(st, w, h, E, u, 9)
     return {"asp": asp, "bsp": bsp, "L": L}
 
