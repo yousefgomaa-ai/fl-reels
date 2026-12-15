@@ -12,6 +12,10 @@ Also read: `stick/WORKFLOW.md` (the owner's full rule book + channel data) and `
   Build only after the owner says **"نفذ"**.
 - **Send stills first** (a contact sheet from `--stills`), then render the full video after approval.
 - Commit and push every finished reel. Then send the mp4 with **title, first comment and credit lines**.
+- **When the owner sends a reference video (standing rule, Dec 15):** the video is only there so I understand the
+  **idea**. Keep the **exact same idea and the same beats, in the same order, and do the execution the same way**.
+  Change only the **design** (characters, colours, setting, look). Do not invent events, do not change the format, and
+  do not swap in a different way of executing it. If I have to deviate for a technical reason, I say so before I build.
 - Ideas from other channels are fine, but **never a scene-for-scene copy**. Use our own design.
 
 ## THE CONSTITUTION (from our best videos: "Fail Faster" and the track race)
