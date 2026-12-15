@@ -45,7 +45,7 @@ from mocap import SEG  # noqa
 import closer as C  # noqa
 from biz import sky, box  # noqa
 import porchlight as PL  # noqa
-from porchlight import OUT, figure_c, P3s, run_s, walk_s, loop_s, tint, gblob, gpool, cam_at, on_ground, say_overlay, narr  # noqa
+from porchlight import OUT, P3s, run_s, walk_s, loop_s, tint, gblob, gpool, cam_at, on_ground, say_overlay, narr  # noqa
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NAME = "needwin"
@@ -57,15 +57,48 @@ HW, HH = W, H // 2
 TRIP, DIVE, GETUP, KNEEL_B = "104/104_13", "090/90_16", "140/140_01", "023/23_03"
 JOY, SADC, POINT, IDLE, WAVE, SIT = "079/79_69", "079/79_71", "018/18_11", "079/79_73", "141/141_16", "013/13_04"
 
-HERO_O = OUT(top=(146, 148, 162), pants=(58, 62, 90), shoe=(138, 112, 96), hair=(30, 24, 24), style="messy")
-RIVAL_O = OUT(top=(30, 190, 206), pants=(24, 24, 34), shoe=(236, 250, 110), hair=(236, 214, 120), style="short")
-COACH_O = OUT(top=(44, 48, 66), pants=(44, 48, 66), shoe=(240, 240, 244), hair=(44, 40, 40), style="short", longsleeve=True)
-MOM_N = OUT(top=(196, 110, 132), pants=(196, 110, 132), calf=(236, 208, 188), shoe=(70, 50, 44), hair=(60, 40, 34), style="bun",
-            skirt=(196, 110, 132), longsleeve=False)
-DAD_N = OUT(top=(104, 118, 92), pants=(96, 80, 66), shoe=(160, 116, 70), hair=(44, 36, 30), style="short")
+WHITE = (234, 236, 242)
+HERO_O = dict(body=WHITE, acc="cap", col=(236, 120, 40))                       # our usual hero: white body + the orange cap
+RIVAL_O = dict(body=WHITE, acc="helmet", col=(30, 190, 206))                   # the rival: a teal racing helmet
+COACH_O = dict(body=WHITE, acc="cap", col=(70, 76, 96))
+MOM_N = dict(body=(214, 198, 236), acc="bun", hair=(60, 40, 34), style="bun")  # mom: lavender with a bun (as in the earlier reels)
+DAD_N = dict(body=WHITE, acc="cap", col=(96, 84, 74))
 KH, KR = 0.9, 0.95                 # hero / rival scale
 RUN_V = 520.0
 F = 6000.0                         # the finish line (x)
+
+
+def helmet(st, cam, q, col):
+    d = ImageDraw.Draw(st)
+    h = q["head"]
+    z = cam.scale_at(h)
+    a = cam.pt(h + np.array([0, 9, 0]))
+    r = 30 * S * z
+    d.chord(((a[0] - r * 1.1) * K, (a[1] - r * 1.08) * K, (a[0] + r * 1.1) * K, (a[1] + r * 0.62) * K), 180, 360, fill=col + (255,))
+    d.chord(((a[0] - r * 1.1) * K, (a[1] - r * 1.08) * K, (a[0] + r * 1.1) * K, (a[1] + r * 0.62) * K), 200, 340, outline=(255, 255, 255, 200), width=int(3 * K))
+
+
+def figure_c(st, cam, p, hd, o, expr="neutral", k=1.0, shadow=True, eyes=True, floor_y=None):
+    """the channel's usual figure (white, shaded, with eyes); an accessory tells the characters apart"""
+    sp, q = BZ.figure3(st, cam, p, hd, o["body"], None, expr, None, shadow and (floor_y in (None, 0.0)), eyes)
+    acc = o.get("acc")
+    if acc == "cap":
+        cap(st, cam, q, o["col"])
+    elif acc == "helmet":
+        helmet(st, cam, q, o["col"])
+    elif acc == "bun":
+        PL.hair(st, cam, q, hd, o, k)
+    return sp, q
+
+
+def tint_o(o, k):
+    o2 = dict(o)
+    for key in ("body", "col"):
+        if key in o:
+            o2[key] = tuple(int(c * k) for c in o[key])
+    return o2
+
+
 
 
 def tag_text(im, x, y, txt, col=(255, 255, 255), a=1.0, size=38):
@@ -532,7 +565,6 @@ def s5_draw(st, w, h, u):
             mom = blendp_(run_s(PAR.L, F + 440, 10, math.pi), kneel, smooth(clamp(v / 0.4)))
         fhd = math.pi if arrived else hd
         figure_c(st, cam, dad, fhd, DAD_N, "happy", 1.0, floor_y=0.0)
-        cap(st, cam, PL.full_s(dad, fhd, 1.0), (84, 72, 64))
         figure_c(st, cam, mom, fhd, MOM_N, "cry" if arrived else "happy", 1.0, floor_y=0.0)
     PL.weather(st, w, h, E_RAIN, u + 9, 6)
     confetti(st, w, h, u, smooth(prog(u, T_FIN, T_FIN + 0.4)))
@@ -557,8 +589,7 @@ def s5(s):
 
 # ================================================================ 2  TRAINING (split screen)
 S2D = 7.0
-HERO_B = OUT(top=(146, 148, 162), pants=(58, 62, 90), shoe=(236, 206, 176), hair=(30, 24, 24), style="messy")     # barefoot
-RICH_T = OUT(top=(30, 190, 206), pants=(24, 24, 34), shoe=(236, 250, 110), hair=(236, 214, 120), style="short")
+RICH_T = RIVAL_O
 
 
 def gym(st, cam, u):
@@ -744,7 +775,6 @@ def s3_draw(st, w, h, u):
     dx = -40 + 150 * v
     dad = walk_s(dx, dx, 560, 0.0, 1.0)
     sp, q = figure_c(st, cam, dad, 0.0, DAD_N, "tired", 1.0, floor_y=0.0)
-    cap(st, cam, PL.full_s(dad, 0.0, 1.0), (84, 72, 64))
     d = ImageDraw.Draw(st)
     for sd in ("fl", "fr"):          # the cloth wrapped around his broken sandals
         a_, b_ = cam.pt(q[sd]), cam.pt(q["t" + sd[1]])
@@ -753,13 +783,6 @@ def s3_draw(st, w, h, u):
     boy = loop_s(IDLE, 0.3, 2.5, u, 215, 170, math.pi / 2, KH)
     bsp, _ = figure_c(st, cam, boy, math.pi / 2, tint_o(HERO_O, 0.62), "sad", KH, floor_y=0.0)
     return {"bsp": bsp, "msp": sp, "cam": cam}
-
-
-def tint_o(o, k):
-    o2 = dict(o)
-    for key in ("top", "pants", "shoe", "skin", "hair"):
-        o2[key] = tuple(int(c * k) for c in o[key])
-    return o2
 
 
 def s3(s):
