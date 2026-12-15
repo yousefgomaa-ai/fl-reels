@@ -304,6 +304,10 @@ def hero_pose(u):
         p = P3s(JUMPC, lerp(0.95, 1.85, k), lerp(X_STOP, XW - 5, smooth(k)), HZ, 0.0, 1.08)
         p = shift3(p, 0, top * smooth(prog(u, T_JUMP + 0.35, T_JUMP + 0.95)), 0)
         return p, 0.0
+    if u < T_FORT0 + 3.8:                      # he keeps slamming on the roof: every slam raises the next part of the fortress
+        tt = (u - (T_JUMP + 0.95)) * 1.9
+        p = loop_s(SQUAT, 31.9, 34.4, tt, XW - 5, HZ, math.pi, 1.08)
+        return shift3(p, 0, top, 0), math.pi
     pt = prog(u, T_CANNON + 1.0, T_FIRE - 0.5)
     if u >= T_CANNON + 1.0:
         p = P3s(POINT, lerp(2.2, 3.4, 0.5 + 0.5 * math.sin(u * 2)), XW - 5, HZ, math.pi, 1.08)
@@ -796,7 +800,7 @@ def camera(u, w, h):
         return cam_at(tuple(tgt), lerp(-0.5, -0.62, k), lerp(0.05, 0.12, k), lerp(820, 1100, k), w, h, 0.56)
     if u < T_FORT0 + 1.5:                                       # the wall surges: climb with him, then pull out over the horde
         k = smooth(prog(u, T_JUMP + 1.2, T_FORT0 + 1.5))
-        tgt = np.array([XW - 200 - 20 * k, lerp(190, 470, k), lerp(120, 180, k)])
+        tgt = np.array([XW - 200 - 20 * k, lerp(190, 470, k), lerp(120, 180, k)]) + shake(u % 0.6 + T_JUMP + 1.0, T_JUMP + 1.0, 0.25, 9.0)
         return cam_at(tuple(tgt), lerp(-0.62, 0.5, k), lerp(0.12, 0.24, k), lerp(1100, 2500, k), w, h, 0.46)
     if u < T_CANNON:                                            # the reveal: the whole fortress over the horde
         k = smooth(prog(u, T_FORT0 + 1.5, T_CANNON))
@@ -851,6 +855,15 @@ def world(st, w, h, u):
     if T_DASH_END < u < T_DASH_END + 1.0:
         dust(st, cam, (hero_x(u) - 40, 0, HZ), u - T_DASH_END, 1.0, 22, 5, 360)
         ring(st, cam, (hero_x(u), 0, HZ), u - T_DASH_END, 0.8, 600, (235, 242, 255), 9.0)
+    # the slams on the roof: a ring, a flash and a burst of bricks, every 0.6 s while the fortress rises
+    for n_ in range(12):
+        t0 = T_JUMP + 1.0 + 0.6 * n_
+        if t0 > T_FORT0 + 3.6:
+            break
+        if 0 <= u - t0 < 0.5:
+            yk = keep_top(t0)
+            ring(st, cam, (XW, yk, 100), u - t0, 0.5, 380, (235, 240, 255), 7.0, 0.9)
+            gblob(st, cam, (XW, yk + 40, 100), 300, (210, 225, 255), 0.35 * (1 - (u - t0) / 0.5))
     # the cannon
     rec = max(0.0, 1 - (u - T_FIRE) / 0.5) if u >= T_FIRE else 0.0
     rec2 = max(0.0, 1 - (u - T_FIRE2) / 0.5) if u >= T_FIRE2 else 0.0
@@ -930,6 +943,12 @@ def audio():
             break
         burst(t0, 0.3, 40, 900, 1.0, 20 + n_)
         mix_in(out, tone(52, 0.35, (1, 0.5), a=0.003, d=0.26), t0, 0.8, 0.0)
+    for n_ in range(10):
+        t0 = T_JUMP + 1.0 + 0.6 * n_
+        if t0 > T_FORT0 + 3.6:
+            break
+        burst(t0, 0.3, 40, 900, 0.9, 80 + n_)
+        mix_in(out, tone(50, 0.3, (1, 0.5), a=0.003, d=0.22), t0, 0.7, 0.0)
     # the surge: stone grinding up, a rising tone
     bed(T_SURGE0, T_FORT1, 0.35, 60, 800, 31)
     mix_in(out, tone(80, T_SURGE1 - T_SURGE0, (1, 0.5), a=0.4, d=0.5) * 0.25, T_SURGE0, 0.5, 0.0)
