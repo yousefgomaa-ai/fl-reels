@@ -9,7 +9,8 @@ and becomes INSANITY. DISCIPLINE gets out, stands up, lies flat on the ground an
 RESISTANCE - they pull the chain out. "Even after I pushed you?"  "You still needed a hand."  "One more round?"
 WHICH ONE ARE YOU?
 
-Our design: a bright desert - blue sky, a blazing sun, red-rock buttes, dunes, cacti and a dead tree - with a dark glowing
+Our design: every character is the same ice white and is told apart by CLOTHES (shirt, trousers, headband / bandana /
+cap / spiky hair); a bright desert - blue sky, a blazing sun, red-rock buttes, dunes, cacti and a dead tree - with a dark glowing
 quicksand pit and swirling grains, solid neon figures with dark outlines and a perspective follow camera (3D), and the three
 name cards as neon title cards.
 
@@ -53,13 +54,20 @@ RUN_A, RUN_P, RUN_STRIDE, WALK_STRIDE = T.RUN_A, T.RUN_P, G.RUN_STRIDE, G.WALK_S
 PU_MID, PU_AMP = 2.15, 0.6
 
 # ---------------------------------------------------------------- the world (x along the pit, y up, z into the screen)
-PIT_X, PIT_Z, PIT_RX, PIT_RZ = 0.0, 0.0, 900.0, 470.0
+PIT_X, PIT_Z, PIT_RX, PIT_RZ = 0.0, 0.0, 900.0, 540.0
 Z0 = -100.0                                   # everybody stands along this line
 TREE_X = 1010.0
-CAMF = 1900.0
-PITCH = 0.36
+CAMF = 2600.0
+PITCH = 0.24
 
-COL = {"DISC": (160, 228, 255), "OBS": (255, 88, 100), "MOT": (255, 206, 84), "MAD": (70, 232, 140)}
+COL = {"DISC": (110, 190, 255), "OBS": (255, 98, 106), "MOT": (255, 206, 84), "MAD": (90, 232, 150)}     # label / card accents only
+BODY_W = (238, 242, 252)                                                                                 # everybody is the same ice white
+CLOTH = {   # shirt, trousers (None = shorts-free: bare legs), accessory
+    "DISC": ((62, 122, 214), (30, 42, 92), "band"),
+    "OBS": ((222, 52, 62), (72, 28, 34), "bandana"),
+    "MOT": ((250, 192, 44), (96, 72, 40), "cap"),
+    "MAD": ((34, 36, 46), (24, 26, 34), "spikes"),
+}
 X0 = {"DISC": -440.0, "OBS": -170.0, "MOT": 100.0, "MAD": 370.0}
 ZZ = {"DISC": -100.0, "OBS": -125.0, "MOT": -95.0, "MAD": -78.0}
 
@@ -73,7 +81,7 @@ CARDS = [(9.0, 1.0, "MANIA", "OBS"), (12.0, 1.0, "INSANITY", "MAD"), (24.0, 1.0,
 T_RUN0, T_RUN1 = 12.35, 13.4
 EXIT_T = 14.6
 GETUP0, GETUP1 = EXIT_T, EXIT_T + 1.6
-WALK0, WALK1 = GETUP1, GETUP1 + 1.7
+WALK0, WALK1 = GETUP1, GETUP1 + 2.2
 TURN1 = WALK1 + 0.4
 LIE0, LIE1 = TURN1, TURN1 + 1.0
 PUSH0, PUSH1 = LIE1, LIE1 + 1.2              # the branch slides across
@@ -84,7 +92,7 @@ PULL0, PULL1 = 25.0, 28.0
 SIT_T = 28.2
 S_END = 33.2
 
-FIN = {"INS": -1420.0, "RES": -1250.0, "MOT": -1110.0, "OBS": -970.0}     # where they end up
+FIN = {"INS": -1520.0, "RES": -1340.0, "MOT": -1150.0, "OBS": -960.0}     # where they end up
 LIE_X = -1250.0
 BRANCH_L = 1450.0
 MOT_X0 = 100.0
@@ -157,8 +165,12 @@ def idle(s, x, z, h=0.0, sink=0.0):
     return sunk(P3(IDLE, 0.6 + (s * 0.5) % 2.0, x, z, h), sink)
 
 
+WADE = "079/79_02"
+
+
 def run_inplace(s, x, z, h=0.0, sink=0.0, rate=1.9):
-    return sunk(P3(RUN, RUN_A + ((s * rate) % 1.0) * RUN_P, x, z, h), sink)
+    """wading through sand: the swimming capture (bent forward, the arms scoop), looped with a crossfade"""
+    return sunk(G.loop(WADE, 2.0, 1.4, s * rate * 0.5, (x, z), h, 0.3), sink)
 
 
 def run_pose(x, z, dist, h=0.0, y=0.0):
@@ -271,10 +283,10 @@ def disc_state(s):
         b = G.grounded(P3(GETUP, lerp(1.7, 4.6, k), xe, z, math.pi), 0.0)
         return blend3(a, b, smooth(clamp(k / 0.25))), "tired", 0
     if s < WALK1:
-        dist = (WALK1 - WALK0) * 165.0
+        dist = xe - FIN["RES"]
         x = xe - dist * prog(s, WALK0, WALK1)
         return walk_pose(x, z, xe - x, math.pi), "determined", 0
-    xw = xe - (WALK1 - WALK0) * 165.0
+    xw = FIN["RES"]
     if s < TURN1:
         h = math.pi + math.pi * smooth(prog(s, WALK1, TURN1))
         return idle(s, xw, z, h), "determined", 0
@@ -312,7 +324,7 @@ def obs_state(s):
         return run_inplace(s, x + 4 * math.sin(s * 4), z, 0.0, obs_sink(s), 2.0), "determined"
     if s < T_LAND:
         u = s - T_STOMP
-        p = G.jump_pose(u, T_LAND - T_STOMP, x, MANIA_X - 40, -126.0, -130.0, 210.0)
+        p = G.jump_pose(u, T_LAND - T_STOMP, x, MANIA_X - 40, -126.0, -130.0, 150.0)
         return G.shift(p, dz=z), "shocked"
     if s < MANIA_T:                                            # MANIA: flailing, sinking
         xm = lerp(MANIA_X - 40, MANIA_X, smooth(prog(s, T_LAND, 9.0)))
@@ -792,12 +804,71 @@ def neon(st, sp, sc, col, bodycol=None):
     G.neon(st, sp, sc, col)
 
 
+def _dark(c, k):
+    return tuple(int(v * k) for v in c)
+
+
+def clothes(d, sp, sc, key):
+    """shirt, sleeves and trousers over the white body (scaled to the zoom)"""
+    shirt, pants, _ = CLOTH[key]
+    ink = _dark(shirt, 0.55)
+    nx, ny = sp["neck"]
+    hx, hy = sp["hip"]
+    vx, vy = hx - nx, hy - ny
+    ln = math.hypot(vx, vy) + 1e-6
+    ux, uy = vx / ln, vy / ln
+    px, py = -uy, ux
+    w = 33 * sc
+    for a, m, e in (("hip", "kl", "fl"), ("hip", "kr", "fr")):
+        line(d, [sp[a], sp[m], sp[e]], _dark(pants, 0.6) + (255,), 28 * sc + 4)
+        line(d, [sp[a], sp[m], sp[e]], pants + (255,), 28 * sc)
+    for a, m, e in (("neck", "el", "hl"), ("neck", "er", "hr")):
+        line(d, [sp[a], sp[m], sp[e]], ink + (255,), 27 * sc + 4)
+        line(d, [sp[a], sp[m], sp[e]], shirt + (255,), 27 * sc)
+    q = [(nx + px * w / 2, ny + py * w / 2), (nx - px * w / 2, ny - py * w / 2),
+         (hx - px * w * 0.47 + ux * 6 * sc, hy - py * w * 0.47 + uy * 6 * sc), (hx + px * w * 0.47 + ux * 6 * sc, hy + py * w * 0.47 + uy * 6 * sc)]
+    poly(d, q, shirt + (255,))
+    ell(d, nx, ny, w * 0.5, w * 0.34, shirt + (255,))
+    for hnd in ("hl", "hr"):
+        ell(d, sp[hnd][0], sp[hnd][1], 12.5 * sc, 12.5 * sc, BODY_W + (255,))
+
+
+def accessory(d, sp, sc, key, f):
+    kind = CLOTH[key][2]
+    hx, hy = sp["head"]
+    R = 39 * sc
+    acc = COL[key]
+    if kind in ("band", "bandana"):
+        pts = [(hx + R * 0.99 * math.cos(math.radians(a)), hy - R * 0.36 + R * 0.16 * math.sin(math.radians(a))) for a in range(180, 361, 12)]
+        pts = [(hx - R * 0.99 + (hx + R * 0.99 - (hx - R * 0.99)) * i / (len(pts) - 1), hy - R * 0.38 + R * 0.10 * math.sin(math.pi * i / (len(pts) - 1)) * 0) for i in range(len(pts))]
+        col = (62, 122, 214) if kind == "band" else (222, 52, 62)
+        line(d, pts, _dark(col, 0.55) + (255,), 11 * sc + 3)
+        line(d, pts, col + (255,), 11 * sc)
+        if kind == "bandana":
+            bx = hx - f * R * 0.95
+            poly(d, [(bx, hy - R * 0.38), (bx - f * R * 0.75, hy - R * 0.72), (bx - f * R * 0.62, hy - R * 0.2)], col + (255,))
+    elif kind == "cap":
+        col = (250, 192, 44)
+        dome = [(hx + R * 1.04 * math.cos(math.radians(a)), hy - R * 0.2 + R * 1.0 * math.sin(math.radians(a))) for a in range(180, 361, 10)]
+        poly(d, dome, _dark(col, 0.55) + (255,))
+        dome = [(hx + R * 0.98 * math.cos(math.radians(a)), hy - R * 0.22 + R * 0.94 * math.sin(math.radians(a))) for a in range(180, 361, 10)]
+        poly(d, dome, col + (255,))
+        line(d, [(hx + f * R * 0.35, hy - R * 0.3), (hx + f * R * 1.45, hy - R * 0.22)], _dark(col, 0.55) + (255,), 10 * sc + 3)
+        line(d, [(hx + f * R * 0.35, hy - R * 0.3), (hx + f * R * 1.45, hy - R * 0.22)], col + (255,), 10 * sc)
+    elif kind == "spikes":
+        for i, a in enumerate(range(200, 341, 28)):
+            ra = math.radians(a)
+            b0 = (hx + R * 0.9 * math.cos(ra - 0.2), hy + R * 0.9 * math.sin(ra - 0.2))
+            b1 = (hx + R * 0.9 * math.cos(ra + 0.2), hy + R * 0.9 * math.sin(ra + 0.2))
+            tip = (hx + R * (1.65 + 0.2 * (i % 2)) * math.cos(ra), hy + R * (1.65 + 0.2 * (i % 2)) * math.sin(ra))
+            poly(d, [b0, tip, b1], (26, 28, 36, 255))
+
+
 def draw_char(st, cam, key, p, expr, s, lit, bodycol=None, face_on=True):
     sp = cam.pose(p)
     sc = S * cam.scale_at(p["hip"])
     g = sc / S
-    base = COL[key]
-    col = lerp3((236, 240, 255), base, lit)
+    col = lerp3((200, 206, 224), BODY_W, lit)
     xs = [v[0] for v in sp.values()]
     ys = [v[1] for v in sp.values()]
     pad = 120 * sc + 40
@@ -805,16 +876,21 @@ def draw_char(st, cam, key, p, expr, s, lit, bodycol=None, face_on=True):
     if bb[2] - bb[0] < 8 or bb[3] - bb[1] < 8:
         return sp, g
     lay = Image.new("RGBA", st.size, (0, 0, 0, 0))
-    glow_at(lay, [sp[j] for j in ("head", "neck", "hip", "hl", "hr", "fl", "fr")], 20 * sc, col, 70, blur=0.6)
+    glow_at(lay, [sp[j] for j in ("head", "neck", "hip", "hl", "hr", "fl", "fr")], 20 * sc, (255, 255, 255), 60, blur=0.6)
     od = ImageDraw.Draw(lay)
     for a_, b_ in G.BONES:
         line(od, [sp[a_], sp[b_]], (26, 16, 24, 255), 30 * sc * 1.1 + 11)
     ell(od, sp["head"][0], sp["head"][1], 35.5 * sc * 1.1 + 5.5, 35.5 * sc * 1.1 + 5.5, (26, 16, 24, 255))
-    G.neon(lay, sp, sc * 1.1, col)
-    figure(lay, sp, sc * 1.1, light=(0.4, -0.9), body=(bodycol if bodycol else col))
+    for a_, b_ in G.BONES:
+        line(od, [sp[a_], sp[b_]], col + (255,), 30 * sc * 1.1)
+    figure(lay, sp, sc * 1.1, light=(0.4, -0.9), body=col)
+    f = 1 if sp["head"][0] >= sp["neck"][0] - 2 else -1
+    if lit > 0.5:
+        clothes(od, sp, sc * 1.1, key)
     if face_on:
-        f = 1 if sp["head"][0] >= sp["neck"][0] - 2 else -1
         G.big_face(lay, sp, expr, f, s, g)
+    if lit > 0.5:
+        accessory(od, sp, sc * 1.1, key, f)
     # under the sand: everything below the surface is cut away
     cy = cam.pt(np.array([p["hip"][0], 9.0, p["hip"][2]]))[1]
     lay.paste((0, 0, 0, 0), (0, int(cy * K), W * K, H * K))
@@ -911,7 +987,7 @@ def card_frame(nm, who, k, t):
     if nm == "MANIA":
         p = G.grounded(P3(JOY, 1.0 + tt * 1.2, 0, 0, -math.pi / 2), 0.0)
         wob = 14 * math.sin(tt * 14)
-        p = hands_to(p, {"hl": (p["neck"][0] - 118 + wob, p["head"][1] + 38 - wob, 0.0), "hr": (p["neck"][0] + 118 + wob, p["head"][1] + 38 + wob, 0.0)})
+        p = hands_to(p, {"hl": (p["neck"][0] - 175 + wob, p["head"][1] + 70 - wob, 0.0), "hr": (p["neck"][0] + 175 + wob, p["head"][1] + 70 + wob, 0.0)})
         lg = 26 + 8 * math.sin(tt * 14)
         for f_, k_, sg in (("fl", "kl", -1), ("fr", "kr", 1)):
             tg = np.array([p["hip"][0] + sg * lg * 1.4, 4.0, 0.0])
@@ -927,13 +1003,16 @@ def card_frame(nm, who, k, t):
     lay = Image.new("RGBA", (W * K, H * K), (0, 0, 0, 0))
     ring = cam.pt(np.array([0, 0, 0]))
     glow_at(lay, [(ring[0], ring[1])], 330, col, 90, blur=0.9)
-    glow_at(lay, [sp[j] for j in ("head", "neck", "hip", "hl", "hr", "fl", "fr")], 26 * sc, col, 150, blur=0.7)
-    G.neon(lay, sp, sc * 1.1, col)
-    body = (14, 12, 26) if nm == "INSANITY" else col
-    figure(lay, sp, sc * 1.1, light=(0.4, -0.9), body=body)
-    if nm != "INSANITY":
-        f = 1 if sp["head"][0] >= sp["neck"][0] - 2 else -1
-        face(ImageDraw.Draw(lay), sp, "shocked" if nm == "MANIA" else "determined", f, t)
+    glow_at(lay, [sp[j] for j in ("head", "neck", "hip", "hl", "hr", "fl", "fr")], 26 * sc, col, 130, blur=0.7)
+    od = ImageDraw.Draw(lay)
+    for a_, b_ in G.BONES:
+        line(od, [sp[a_], sp[b_]], col + (255,), 30 * sc * 1.1 + 12)
+    ell(od, sp["head"][0], sp["head"][1], 35.5 * sc * 1.1 + 6, 35.5 * sc * 1.1 + 6, col + (255,))
+    figure(lay, sp, sc * 1.1, light=(0.4, -0.9), body=BODY_W)
+    clothes(od, sp, sc * 1.1, who)
+    f = 1 if sp["head"][0] >= sp["neck"][0] - 2 else -1
+    face(ImageDraw.Draw(lay), sp, "shocked" if nm in ("MANIA", "INSANITY") else "determined", f, t)
+    accessory(od, sp, sc * 1.1, who, f)
     im.alpha_composite(lay.resize((W, H), Image.LANCZOS))
     # the neon word
     d = ImageDraw.Draw(im)
@@ -997,8 +1076,6 @@ def overlay(im, heads, s):
         PW.spaced(sd, W / 2, 192, "WHO GETS OUT?" if s < T_SPREAD else "THE HARDER YOU FIGHT, THE FASTER YOU SINK", font(SEMI, 30), (30, 14, 8, 255), 3)
     else:
         PW.spaced(sd, W / 2, 132, "WHICH ONE ARE YOU?", font(BOLD, 76), (30, 14, 8, int(255 * smooth(prog(s, S_END - 1.9, S_END - 1.5)))), 3)
-    if 17.4 <= s < 19.0:
-        PW.spaced(sd, W / 2, 472, "WHO DO YOU SAVE?", font(BOLD, 80), (30, 14, 8, int(255 * smooth(prog(s, 17.4, 17.7)) * (1 - smooth(prog(s, 18.7, 19.0))))), 4)
     sh = sh.filter(ImageFilter.GaussianBlur(3))
     im.alpha_composite(sh)
     im.alpha_composite(sh)
