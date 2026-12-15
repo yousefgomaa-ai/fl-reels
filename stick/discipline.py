@@ -181,26 +181,29 @@ def stage(st, cam, u, glow=0.0):
 # ---------------------------------------------------------------- 1  HOOK
 S1D = 3.8
 T_TRIP = 1.25
-X_TRIP = F - 70.0
+X_TRIP = F - 260.0
 
 
 def hook_x(u):
     if u < T_TRIP:
         return X_TRIP - RUN_V * (T_TRIP - u)
-    return X_TRIP + 110 * (1 - math.exp(-(u - T_TRIP) * 2.6))
+    return X_TRIP + 70 * (1 - math.exp(-(u - T_TRIP) * 2.6))
 
 
 def hook_rival_x(u):
-    return X_TRIP - RUN_V * (T_TRIP - u) - 34 if u < T_TRIP + 0.4 else X_TRIP - 34 + RUN_V * 0.4 + 470 * (u - T_TRIP - 0.4)
+    return X_TRIP - 34 + RUN_V * (u - T_TRIP)
+
+
+T_RCROSS = T_TRIP + 34 / RUN_V + (F - X_TRIP) / RUN_V - 34 / RUN_V      # the rival reaches the ribbon
 
 
 def s1_draw(st, w, h, u):
     xh, xr = hook_x(u), hook_rival_x(u)
     k = smooth(prog(u, T_TRIP + 0.2, 2.8))
-    cam = cam_at((lerp(xh + 90, xh + 30, k), lerp(150, 50, k), -10), lerp(-0.24, -0.08, k), lerp(0.05, 0.12, k), lerp(820, 470, k), w, h, 0.56)
+    cam = cam_at((lerp(xh + 90, xh + 150, k), lerp(150, 70, k), -10), lerp(-0.24, -0.1, k), lerp(0.05, 0.1, k), lerp(820, 640, k), w, h, 0.56)
     stage(st, cam, u)
     torn = xr > F
-    ribbon(st, cam, torn, max(0.0, u - (T_TRIP + 0.4 + 34 / RUN_V + 0.05)))
+    ribbon(st, cam, torn, max(0.0, (xr - F) / RUN_V))
     # the rival: cuts in behind him, hooks his heel, runs on and breaks the ribbon
     zr = lerp(LANE_R, -4.0, smooth(prog(u, 0.45, 1.05)))
     if u > T_TRIP + 0.2:
@@ -218,8 +221,8 @@ def s1_draw(st, w, h, u):
         ex = "shocked" if v < 0.9 else "cry"
     hsp, q = fig(st, cam, ph, 0.0, "hero", ex, u)
     N.impact(st, cam, (X_TRIP - 12, 22, -8), u - (T_TRIP - 0.12))
-    if u > T_TRIP + 0.55:
-        N.confetti(st, w, h, u, smooth(prog(u, T_TRIP + 0.55, T_TRIP + 0.9)))
+    if xr > F:
+        N.confetti(st, w, h, u, smooth(clamp((xr - F) / 150)))
     return {"hsp": hsp}
 
 
@@ -626,7 +629,8 @@ def s3_draw(st, w, h, u):
         exh = "shocked" if v < 0.9 else "cry"
     elif u < T_UP:
         w_ = (u - T_LIE) / (T_UP - T_LIE)
-        g = to_floor(P3s(N.GETUP, lerp(1.7, 4.6, w_), xh, LANE_H, 0.0, 1.0), 1.0)
+        ghd = math.pi * (1 - smooth(prog(w_, 0.45, 0.95)))      # the clip lies the other way round: start head-forward, turn while rising
+        g = to_floor(P3s(N.GETUP, lerp(1.7, 4.6, w_), xh, LANE_H, ghd, 1.0), 1.0)
         p = N.blendp_(N.trip_fwd(1.0, xh, LANE_H), g, smooth(clamp(w_ / 0.15)))
         exh = "determined"
     else:
