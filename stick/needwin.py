@@ -41,6 +41,7 @@ from perfect_wave import clamp, env, font, lerp, mix_in, noise, prog, smooth, to
 from money_chars import S, GOLD  # noqa
 from money import put, track  # noqa
 from orbit3d import blend3, shift3, to_floor, PCam  # noqa
+from mocap import SEG  # noqa
 import closer as C  # noqa
 from biz import sky, box  # noqa
 import porchlight as PL  # noqa
@@ -65,7 +66,6 @@ DAD_N = OUT(top=(104, 118, 92), pants=(96, 80, 66), shoe=(160, 116, 70), hair=(4
 KH, KR = 0.9, 0.95                 # hero / rival scale
 RUN_V = 520.0
 F = 6000.0                         # the finish line (x)
-LANE_H, LANE_R = -15.0, 80.0
 
 
 def tag_text(im, x, y, txt, col=(255, 255, 255), a=1.0, size=38):
@@ -74,6 +74,141 @@ def tag_text(im, x, y, txt, col=(255, 255, 255), a=1.0, size=38):
         PW.spaced(d, x + 2, y + 3, txt, f, (0, 0, 0, 170), 5)
         PW.spaced(d, x, y, txt, f, col + (255,), 5)
     C.faded(im, a, fn)
+
+
+
+# ================================================================ the bike (no cycling in the mocap database: pure geometry)
+def ik3(root, target, l1, l2, pole):
+    v = target - root
+    n = float(np.linalg.norm(v)) + 1e-9
+    dd = float(np.clip(n, abs(l1 - l2) + 1e-3, l1 + l2 - 1e-3))
+    dr = v / n
+    pv = pole - dr * float(np.dot(pole, dr))
+    pv = pv / (np.linalg.norm(pv) + 1e-9)
+    a = (l1 * l1 - l2 * l2 + dd * dd) / (2 * dd)
+    h = math.sqrt(max(0.0, l1 * l1 - a * a))
+    return root + dr * a + pv * h, root + dr * dd
+
+
+class Bike:
+    """local axes: x forward, y up, z sideways; scaled by kb, then rolled (falling over), pitched (hill), turned to heading"""
+    R = 40.0
+
+    def __init__(self, kb, x, z, hd=0.0, pitch=0.0, roll=0.0, y0=0.0):
+        self.kb, self.x, self.z, self.hd, self.y0 = kb, x, z, hd, y0
+        self.ch, self.sh = math.cos(hd), math.sin(hd)
+        self.cp, self.sp = math.cos(pitch), math.sin(pitch)
+        self.cr, self.sr = math.cos(roll), math.sin(roll)
+
+    def dir(self, v):
+        X, Y, Z = float(v[0]), float(v[1]), float(v[2])
+        Y2, Z2 = Y * self.cr - Z * self.sr, Y * self.sr + Z * self.cr
+        X3, Y3 = X * self.cp - Y2 * self.sp, X * self.sp + Y2 * self.cp
+        return np.array([X3 * self.ch - Z2 * self.sh, Y3, X3 * self.sh + Z2 * self.ch])
+
+    def pt(self, v):
+        return self.dir(np.array(v, float) * self.kb) + np.array([self.x, self.y0, self.z])
+
+
+BK = dict(RA=(-52, 40, 0), FA=(52, 40, 0), BB=(-6, 34, 0), TT0=(-22, 90, 0), ST=(-24, 100, 0), HT=(38, 98, 0), HB=(32, 76, 0), HBc=(42, 104, 0))
+CRANK = 17.0
+
+
+def draw_bike(st, cam, b, theta, wheel_ang, frame_col, rim_col=(190, 194, 206), disc=False, rust=False, stand=False):
+    d = ImageDraw.Draw(st)
+    out = (24, 24, 30)
+    P = lambda k: b.pt(BK[k])   # noqa
+    zz = cam.scale_at(P("BB"))
+    # wheels: tyre ring + rim + spokes (or a solid disc)
+    for ax in ("RA", "FA"):
+        c = np.array(BK[ax], float)
+        ring = [cam.pt(b.pt(c + np.array([math.cos(a), math.sin(a), 0.0]) * Bike.R)) for a in np.linspace(0, 2 * math.pi, 30)]
+        inner = [cam.pt(b.pt(c + np.array([math.cos(a), math.sin(a), 0.0]) * (Bike.R - 4))) for a in np.linspace(0, 2 * math.pi, 30)]
+        if disc:
+            poly(d, ring, (30, 34, 44, 255))
+        line(d, ring + [ring[0]], out + (255,), 7 * zz * b.kb + 2)
+        line(d, ring + [ring[0]], (46, 46, 54, 255), 5 * zz * b.kb + 1)
+        line(d, inner + [inner[0]], rim_col + (255,), 2)
+        if not disc:
+            for j in range(8):
+                a = wheel_ang + j * math.pi / 4
+                line(d, [cam.pt(b.pt(c)), cam.pt(b.pt(c + np.array([math.cos(a), math.sin(a), 0.0]) * (Bike.R - 4)))], (200, 204, 216, 200), 1.2)
+        hub = cam.pt(b.pt(c))
+        ell(d, hub[0], hub[1], 3.2 * zz * b.kb + 1, 3.2 * zz * b.kb + 1, rim_col + (255,))
+    # frame, fork, seat post, bars
+    tubes = [("BB", "HB"), ("BB", "TT0"), ("TT0", "HT"), ("HB", "FA"), ("BB", "RA"), ("TT0", "RA"), ("TT0", "ST"), ("HT", "HBc"), ("HB", "HT")]
+    for a_, b_ in tubes:
+        PK.capsule(d, cam.pt(P(a_)), cam.pt(P(b_)), 2.6 * zz * b.kb + 0.6, frame_col, out)
+    for sg in (-1, 1):                         # the bars and grips
+        PK.capsule(d, cam.pt(b.pt((42, 104, 0))), cam.pt(b.pt((44, 102, 20 * sg))), 2.0 * zz * b.kb + 0.5, (40, 40, 46), out)
+    sd = cam.pt(P("ST"))
+    rrect(d, (sd[0] - 12 * zz * b.kb, sd[1] - 3 * zz * b.kb, sd[0] + 12 * zz * b.kb, sd[1] + 3 * zz * b.kb), 3, (30, 30, 36, 255))
+    # chainring, cranks and pedals
+    bb = b.pt(BK["BB"])
+    for sg, th in ((-1, theta), (1, theta + math.pi)):
+        ped = b.pt((BK["BB"][0] + CRANK * math.cos(th), BK["BB"][1] + CRANK * math.sin(th), 11 * sg))
+        line(d, [cam.pt(bb), cam.pt(ped)], (36, 36, 44, 255), 3 * zz * b.kb + 1)
+        pc = cam.pt(ped)
+        rrect(d, (pc[0] - 7 * zz * b.kb, pc[1] - 2 * zz * b.kb, pc[0] + 7 * zz * b.kb, pc[1] + 2 * zz * b.kb), 1.5, (30, 30, 36, 255))
+    if stand:
+        for sg in (-1, 1):
+            line(d, [cam.pt(b.pt((-52, 40, 0))), cam.pt(b.pt((-70, 0, 22 * sg)))], (120, 124, 140, 255), 4)
+        line(d, [cam.pt(b.pt((-72, 0, -22))), cam.pt(b.pt((-72, 0, 22)))], (120, 124, 140, 255), 4)
+
+
+def rider_pose(b, k, theta, mode="ride", lean=0.95):
+    """a rider on the bike: hip on the saddle, torso leaning, feet on the pedals (2-bone IK), hands on the bars (or up)"""
+    S_ = S * k
+    LT, LH = SEG["neck"] * S_, SEG["head"] * S_
+    L1, L2, A1, A2 = SEG["kl"] * S_, SEG["fl"] * S_, SEG["el"] * S_, SEG["hl"] * S_
+    hip = b.pt((-24, 106, 0))
+    neck = hip + b.dir((math.sin(lean), math.cos(lean), 0.0)) * LT
+    head = neck + b.dir((math.sin(lean * 0.45), math.cos(lean * 0.45), 0.0)) * LH
+    p = {"hip": hip, "neck": neck, "head": head}
+    lat = b.dir((0, 0, 1.0))
+    for sgn, nm, th in ((-1, "l", theta), (1, "r", theta + math.pi)):
+        ped = (BK["BB"][0] + CRANK * math.cos(th) + 3, BK["BB"][1] + CRANK * math.sin(th) + 7, 11 * sgn)
+        knee, foot = ik3(hip + lat * sgn * 7 * k, b.pt(ped), L1, L2, b.dir((1.0, 0.3, 0.3 * sgn)))
+        p["k" + nm], p["f" + nm] = knee, foot
+        sh = neck + lat * sgn * PK.HALF_SH * k + np.array([0, -4 * k, 0])
+        if mode == "ride":
+            el, hnd = ik3(sh, b.pt((44, 102, 20 * sgn)), A1, A2, b.dir((-0.3, -1.0, 0.7 * sgn)))
+        else:                                   # arms thrown up: I'VE WON
+            tgt = sh + b.dir((0.25, 1.0, 0.8 * sgn)) * (A1 + A2) * 0.96
+            el, hnd = ik3(sh, tgt, A1, A2, b.dir((0.4, 0.1, 0.7 * sgn)))
+        p["e" + nm], p["h" + nm] = el, hnd
+    return p
+
+
+def push_arm(p, b, k):
+    """running with the bike beside him: his far arm is on the bars (IK), the other swings with the mocap"""
+    S_ = S * k
+    lat = np.array([0.0, 0.0, 1.0])
+    sh = p["neck"] + lat * PK.HALF_SH * k + np.array([0, -4 * k, 0])
+    el, hnd = ik3(sh, b.pt((44, 102, -20)), SEG["el"] * S_, SEG["hl"] * S_, np.array([-0.3, -1.0, -0.3]))
+    q = dict(p)
+    q["er"], q["hr"] = el, hnd
+    return q
+
+
+def hero_bike_cols():
+    return dict(frame_col=(204, 100, 64), rim_col=(176, 170, 160))
+
+
+def rival_bike_cols():
+    return dict(frame_col=(30, 196, 212), rim_col=(220, 232, 244), disc=True)
+
+
+def ride(st, cam, x, z, o, expr, k, cols, dist, mode="ride", lean=0.95, theta0=0.0, hd=0.0, pitch=0.0, y0=0.0, freeze=None, stand=False, bike_roll=0.0):
+    """draw a bike + rider rolling along (wheel + crank phase follow the distance travelled)"""
+    kb = k * 1.05
+    b = Bike(kb, x, z, hd, pitch, bike_roll, y0)
+    wa = -dist / (Bike.R * kb)
+    th = theta0 - (freeze if freeze is not None else dist) / (2 * Bike.R * kb)
+    draw_bike(st, cam, b, th, wa, stand=stand, **cols)
+    p = rider_pose(b, k, th, mode, lean)
+    sp, q = figure_c(st, cam, p, hd, o, expr, k, floor_y=y0)
+    return sp, q, b
 
 
 # ================================================================ the stadium (night, rain)
@@ -90,7 +225,7 @@ def stadium(st, cam, u, crowd_on=1.0, glare=1.0):
     c0 = int((tx - 1500) // 44)
     for i in range(c0, c0 + 68):
         for row in range(9):
-            rng = np.random.default_rng(i * 31 + row)
+            rng = np.random.default_rng(abs(i * 31 + row))
             x = i * 44 + rng.uniform(-6, 6)
             f = (row + 0.5) / 9
             y = 20 + 600 * f
@@ -112,16 +247,11 @@ def stadium(st, cam, u, crowd_on=1.0, glare=1.0):
     for fx in (tx - 900, tx + 1100):
         for k in range(4):
             gblob(st, cam, (fx + k * 38, 760, 700), 220, (230, 238, 255), 0.35 * glare)
-    # bunting along the top of the stands
-    for i in range(c0 // 14 - 3, c0 // 14 + 12):
-        x0 = i * 600
-        pts = [(x0 + 600 * f, 470 + 40 * (1 - (2 * f - 1) ** 2) * -1 + 40, 380 + 140 * 0.0) for f in np.linspace(0, 1, 9)]
-        for a_, b_ in zip(pts, pts[1:]):
-            seg3(d, cam, np.array(a_), np.array(b_), (160, 166, 190, 255), 3)
-        for j, (a_, b_) in enumerate(zip(pts, pts[1:])):
-            m = (np.array(a_) + np.array(b_)) / 2
-            tri = [tuple(np.array(a_)), tuple(np.array(b_)), tuple(m + np.array([0, -70, 0]))]
-            poly3(d, cam, tri, [(236, 238, 248), (120, 140, 200), (210, 90, 90)][(i + j) % 3] + (255,))
+    # the stadium roof: a dark canopy over the top rows with a long LED strip under its edge
+    poly3(d, cam, [(tx - 3500, 640, 560), (tx + 3500, 640, 560), (tx + 3500, 720, 820), (tx - 3500, 720, 820)], (14, 18, 34, 255))
+    poly3(d, cam, [(tx - 3500, 612, 540), (tx + 3500, 612, 540), (tx + 3500, 640, 560), (tx - 3500, 640, 560)], (30, 36, 62, 255))
+    seg3(d, cam, np.array([tx - 3500, 608, 540]), np.array([tx + 3500, 608, 540]), (200, 222, 255, 255), 6)
+    gblob(st, cam, (tx, 600, 540), 1400, (200, 222, 255), 0.12 * glare, 0.2)
     # advertising boards along the track, lit from within
     for i in range(int((tx - 1400) // 200), int((tx + 1400) // 200)):
         x = i * 200
@@ -155,9 +285,9 @@ def stadium(st, cam, u, crowd_on=1.0, glare=1.0):
         gblob(st, cam, (F + 10, 320, 60), 340, (200, 220, 255), 0.25 * glare)
 
 
-def runner(st, cam, p, hd, o, expr, k):
-    sp, q = figure_c(st, cam, p, hd, o, expr, k, floor_y=0.0)
-    return sp, q
+BV = 640.0                         # bike speed
+LANE_H, LANE_R = -15.0, 80.0
+HK, RK = 0.9, 0.95
 
 
 # ---------------------------------------------------------------- 1  HOOK
@@ -165,15 +295,13 @@ S1D = 5.0
 
 
 def s1_draw(st, w, h, u):
-    xh = F - 5200 + RUN_V * u
+    xh = F - 5600 + BV * u
     xr = xh + 70 + 30 * math.sin(u * 1.6)
     k = smooth(prog(u, 2.6, 5.0))
-    cam = cam_at((xh + lerp(180, 60, k), 160, 20), lerp(-0.34, -0.1, k), 0.05, lerp(780, 600, k), w, h, 0.57)
+    cam = cam_at((xh + lerp(180, 60, k), 160, 20), lerp(-0.34, -0.1, k), 0.05, lerp(900, 700, k), w, h, 0.57)
     stadium(st, cam, u)
-    ph = run_s(xh * 0.98, xh, LANE_H, 0.0, KH)
-    pr = run_s(xr * 0.98, xr, LANE_R, 0.0, KR)
-    rsp, _ = runner(st, cam, pr, 0.0, RIVAL_O, "determined", KR)
-    hsp, _ = runner(st, cam, ph, 0.0, HERO_O, "determined", KH)
+    rsp, _, _ = ride(st, cam, xr, LANE_R, RIVAL_O, "determined", RK, rival_bike_cols(), xr, theta0=2.0)
+    hsp, _, _ = ride(st, cam, xh, LANE_H, HERO_O, "determined", HK, hero_bike_cols(), xh)
     PL.weather(st, w, h, E_RAIN, u, 3)
     return {"hsp": hsp, "rsp": rsp}
 
@@ -192,27 +320,23 @@ def s1(s):
     return im, ex
 
 
-# ---------------------------------------------------------------- 4  THE LAST LAP / 5  THE FALL
+# ---------------------------------------------------------------- 4  THE LAST LAP
 S4D = 5.4
-S4_START = F - 3300
-S4_VR = RUN_V - 30
+S4_START = F - 760 - BV * S4D
 
 
 def s4_pos(u):
-    xh = S4_START + RUN_V * u
-    xr = xh + 70 - 28 * u
-    return xh, xr
+    xh = S4_START + BV * u
+    return xh, xh + 70 - 28 * u
 
 
 def s4_draw(st, w, h, u):
     xh, xr = s4_pos(u)
     k = smooth(prog(u, 0, S4D))
-    cam = cam_at((xh + 60, 150, -10), lerp(-0.22, 0.12, k), 0.04, lerp(640, 520, k), w, h, 0.56)
+    cam = cam_at((xh + 60, 150, -10), lerp(-0.22, 0.12, k), 0.04, lerp(780, 640, k), w, h, 0.56)
     stadium(st, cam, u + 7)
-    ph = run_s(xh * 0.98, xh, LANE_H, 0.0, KH)
-    pr = run_s(xr * 0.98, xr, LANE_R, 0.0, KR)
-    rsp, _ = runner(st, cam, pr, 0.0, RIVAL_O, "angry", KR)
-    hsp, _ = runner(st, cam, ph, 0.0, HERO_O, "determined", KH)
+    ride(st, cam, xr, LANE_R, RIVAL_O, "angry", RK, rival_bike_cols(), xr, theta0=2.0, lean=1.0)
+    hsp, _, _ = ride(st, cam, xh, LANE_H, HERO_O, "determined", HK, hero_bike_cols(), xh, lean=1.05)
     PL.weather(st, w, h, E_RAIN, u + 5, 4)
     return {"hsp": hsp}
 
@@ -226,14 +350,16 @@ def s4(s):
     return im, ex
 
 
+# ---------------------------------------------------------------- 5  THE FALL, THE CLIMB BACK, THE WIN
 S5D = 9.0
 S5_X0 = F - 760
 T_FALL, T_LIE_END, T_UP_END = 0.4, 1.7, 3.4
-XF = S5_X0 + RUN_V * T_FALL                 # where he trips
-X_LIE = XF + 150
-T_PASS = T_UP_END + (F - 150 - X_LIE) / 640.0
-T_FIN = T_UP_END + (F - X_LIE) / 640.0
-HERO_END = F + 280
+XF = S5_X0 + BV * T_FALL                    # where he comes off
+X_LIE = XF + 120
+PUSH_V = 540.0
+T_FIN = T_UP_END + (F - X_LIE) / PUSH_V
+HERO_END = F + 300
+KB = HK * 1.05
 
 
 def blendp_(a, b, k):
@@ -244,53 +370,50 @@ def blendp_(a, b, k):
     return blend3(a, b, k)
 
 
-def s5_hero(u):
-    """pose, hip x, expression"""
+def hero_x(u):
+    """where his hip is (for the camera and the counters)"""
     if u < T_FALL:
-        x = S5_X0 + RUN_V * u
-        return run_s(x * 0.98, x, LANE_H, 0.0, KH), x, "determined"
+        return S5_X0 + BV * u
     if u < T_LIE_END:
-        v = u - T_FALL
-        x = XF + 150 * (1 - math.exp(-v * 2.4))
-        return C.trip_pose(v, x, LANE_H), x, "shocked" if v < 0.9 else "cry"
+        return XF + 120 * (1 - math.exp(-(u - T_FALL) * 2.4))
     if u < T_UP_END:
-        v = (u - T_LIE_END) / (T_UP_END - T_LIE_END)
-        g = to_floor(P3s(GETUP, lerp(1.7, 4.6, v), X_LIE, LANE_H, 0.0, 1.0), 1.0)
-        return blendp_(C.trip_pose(1.0, X_LIE, LANE_H), g, smooth(clamp(v / 0.15))), X_LIE, "determined"
+        return X_LIE
     if u < T_FIN:
-        x = X_LIE + 640 * (u - T_UP_END)
-        p = run_s(x, x, LANE_H, 0.0, KH)
-        if u < T_UP_END + 0.25:
-            g = shift3(to_floor(P3s(GETUP, 4.6, X_LIE, LANE_H, 0.0, 1.0), 1.0), x - X_LIE, 0, 0)
-            p = blendp_(g, p, smooth(clamp((u - T_UP_END) / 0.25)))
-        return p, x, "determined"
-    v = u - T_FIN
-    x = F + 278 * (1 - math.exp(-v * 2.3))
-    p = run_s(x, x, LANE_H, 0.0, KH)
-    j = loop_s(JOY, 0.9, 2.5, u, x, LANE_H, 0.0, KH)
-    return blendp_(p, j, smooth(clamp((v - 0.7) / 0.5))), x, "laugh"
+        return X_LIE + PUSH_V * (u - T_UP_END)
+    return F + 300 * (1 - math.exp(-(u - T_FIN) * 2.3))
 
 
-def s5_rival(u):
-    xr0 = S5_X0 - 86 + RUN_V * u
-    cel = F - 150
-    if u < T_PASS + 0.1:
-        if xr0 < F - 280:
-            return run_s(xr0 * 0.98, xr0, LANE_R, 0.0, KR), xr0, "angry"
-        t_slow = (F - 280 - (S5_X0 - 86)) / RUN_V
-        v = u - t_slow
-        x = min(cel, F - 280 + 360 * v - 130 * v * v)
-        if x < cel - 3:
-            return run_s(x * 0.98, x, LANE_R, 0.0, KR), x, "smug"
-        return loop_s(JOY, 0.9, 2.5, u, cel, LANE_R, 0.0, KR), cel, "laugh"
-    v = u - (T_PASS + 0.1)
-    x = cel + 520 * v
-    if x < F + 160:
-        p = run_s(x, x, LANE_R, 0.0, KR)
-        if v < 0.25:
-            p = blendp_(loop_s(JOY, 0.9, 2.5, u, cel, LANE_R, 0.0, KR), shift3(p, 0, 0, 0), smooth(v / 0.25))
-        return p, x, "shocked"
-    return loop_s(SADC, 1.0, 3.5, u, F + 160, LANE_R, 0.0, KR), F + 160, "sad"
+def build_rival():
+    """the rival's x(u), sampled: full speed, then he throws his arms up and coasts, then panics when he sees him coming"""
+    dt = 0.01
+    xs, x, v, t = [], S5_X0 - 86.0, BV, 0.0
+    state = "go"
+    for i in range(int(S5D / dt) + 2):
+        xs.append((x, state))
+        if state == "go" and x >= F - 290:
+            state = "coast"
+        if state == "coast":
+            v += (22.0 - v) * 3.2 * dt
+            if hero_x(t) > x + 40:
+                state = "panic"
+        elif state == "panic":
+            v += (460.0 - v) * 4.0 * dt
+            if x > F + 190:
+                state = "stop"
+        elif state == "stop":
+            v += (0.0 - v) * 4.0 * dt
+        x += v * dt
+        t += dt
+    return xs
+
+
+RIV = build_rival()
+T_PASS = next(i * 0.01 for i, (x, st_) in enumerate(RIV) if i * 0.01 > T_UP_END and hero_x(i * 0.01) > x)
+
+
+def rival_at(u):
+    i = min(len(RIV) - 1, int(u / 0.01))
+    return RIV[i]
 
 
 PAR = PL.Path([(F + 1000, 240), (F + 440, 10)])
@@ -313,42 +436,104 @@ def confetti(st, w, h, u, a):
         line(d, [(x - dx, y - dy), (x + dx, y + dy)], col + (int(255 * a),), 6)
 
 
+def draw_hero(st, cam, u):
+    """the rider: on the bike, thrown off it, lying, getting up, then running with the bike beside him"""
+    xh = hero_x(u)
+    if u < T_FALL:
+        sp, q, b = ride(st, cam, xh, LANE_H, HERO_O, "determined", HK, hero_bike_cols(), xh, lean=1.05)
+        return sp, "determined"
+    v = u - T_FALL
+    # the bike goes over on its side and slides on
+    bike_u = BV * v if v < 0.4 else None
+    slide = 280 * (1 - math.exp(-v * 2.0))
+    roll = 1.45 * smooth(clamp(v / 0.35))
+    bx = XF + slide
+    if u >= T_UP_END - 0.9:                           # he picks it up
+        k2 = smooth(clamp((u - (T_UP_END - 0.9)) / 0.9))
+        bx = lerp(XF + 280, hero_x(u) + 50 - 42 * KB, k2) if u < T_UP_END else hero_x(u) + 50 - 42 * KB
+        roll = 1.45 * (1 - k2)
+    b = Bike(KB, bx, LANE_H + (0 if roll > 0.3 else 38), 0.0, 0.0, roll, 0.0)
+    wa = -(bx) / (Bike.R * KB)
+    if roll < 0.3 and u >= T_UP_END:
+        b = Bike(KB, bx, LANE_H + 38, 0.0, 0.0, roll, 0.0)
+    draw_bike(st, cam, b, -bx / (2 * Bike.R * KB), wa, **hero_bike_cols())
+    if u < T_LIE_END:
+        x = hero_x(u)
+        p = C.trip_pose(v, x, LANE_H)
+        ex = "shocked" if v < 0.9 else "cry"
+    elif u < T_UP_END:
+        w_ = (u - T_LIE_END) / (T_UP_END - T_LIE_END)
+        g = to_floor(P3s(GETUP, lerp(1.7, 4.6, w_), X_LIE, LANE_H, 0.0, 1.0), 1.0)
+        p = blendp_(C.trip_pose(1.0, X_LIE, LANE_H), g, smooth(clamp(w_ / 0.15)))
+        ex = "determined"
+    elif u < T_FIN:
+        x = hero_x(u)
+        p = run_s(x, x, LANE_H, 0.0, HK)
+        if u < T_UP_END + 0.25:
+            g = shift3(to_floor(P3s(GETUP, 4.6, X_LIE, LANE_H, 0.0, 1.0), 1.0), x - X_LIE, 0, 0)
+            p = blendp_(g, p, smooth(clamp((u - T_UP_END) / 0.25)))
+        p = push_arm(p, b, HK)
+        ex = "determined"
+    else:
+        x = hero_x(u)
+        w_ = u - T_FIN
+        p = run_s(x, x, LANE_H, 0.0, HK)
+        j = loop_s(JOY, 0.9, 2.5, u, x, LANE_H, 0.0, HK)
+        p = blendp_(push_arm(p, b, HK), j, smooth(clamp((w_ - 0.5) / 0.4)))
+        ex = "laugh"
+    sp, _ = figure_c(st, cam, p, 0.0, HERO_O, ex, HK, floor_y=0.0)
+    return sp, ex
+
+
+def draw_rival(st, cam, u):
+    x, state = rival_at(u)
+    if state == "go":
+        ride(st, cam, x, LANE_R, RIVAL_O, "angry", RK, rival_bike_cols(), x, theta0=2.0, lean=1.0)
+    elif state == "coast":                                   # arms up, no pedalling: certain he has won
+        ride(st, cam, x, LANE_R, RIVAL_O, "laugh", RK, rival_bike_cols(), x, theta0=2.0, mode="up", lean=0.25, freeze=F - 290)
+    elif state == "panic":
+        ride(st, cam, x, LANE_R, RIVAL_O, "shocked", RK, rival_bike_cols(), x, theta0=2.0, lean=1.0)
+    else:
+        ride(st, cam, x, LANE_R, RIVAL_O, "sad", RK, rival_bike_cols(), x, theta0=2.0, lean=0.7, freeze=x)
+    return x
+
+
 def s5_draw(st, w, h, u):
-    ph, xh, ex = s5_hero(u)
-    pr, xr, exr = s5_rival(u)
+    xh = hero_x(u)
     k = smooth(prog(u, 0.5, 1.6))
     k2 = smooth(prog(u, 3.3, 4.6))
     k3 = smooth(prog(u, 5.4, 8.4))
     if u < 3.3:
-        tgt = (lerp(xh + 60, X_LIE + 110, k), lerp(150, 100, k), -10)
-        yaw, pit, dist = lerp(-0.2, 0.10, k), lerp(0.04, 0.02, k), lerp(560, 700, k)
+        tgt = (lerp(xh + 60, X_LIE + 130, k), lerp(150, 100, k), -10)
+        yaw, pit, dist = lerp(-0.2, 0.10, k), lerp(0.04, 0.02, k), lerp(640, 800, k)
     else:
-        tgt = (lerp(X_LIE + 110, xh + 200, k2), lerp(100, 150, k2), -10)
-        yaw, pit, dist = lerp(0.10, -0.2, k2), lerp(0.02, 0.05, k2), lerp(700, 640, k2)
+        tgt = (lerp(X_LIE + 130, xh + 200, k2), lerp(100, 150, k2), -10)
+        yaw, pit, dist = lerp(0.10, -0.2, k2), lerp(0.02, 0.05, k2), lerp(800, 700, k2)
     if u > 5.4:
         tgt = (lerp(tgt[0], F + 330, k3), lerp(tgt[1], 190, k3), -10)
-        yaw, pit, dist = lerp(yaw, -0.12, k3), lerp(pit, 0.06, k3), lerp(dist, 1000, k3)
+        yaw, pit, dist = lerp(yaw, -0.12, k3), lerp(pit, 0.06, k3), lerp(dist, 1050, k3)
     cam = PCam(tgt, yaw, pit, dist, 1500, w, h, 0.56)
     hush = smooth(prog(u, 0.9, 1.3)) * (1 - smooth(prog(u, T_UP_END - 0.1, T_UP_END + 0.2)))
     stadium(st, cam, u + 11, crowd_on=1.0 - 0.9 * hush, glare=1.0 - 0.6 * hush)
-    runner(st, cam, pr, 0.0, RIVAL_O, exr, KR)
-    hsp, _ = runner(st, cam, ph, 0.0, HERO_O, ex, KH)
+    xr = draw_rival(st, cam, u)
+    hsp, _ = draw_hero(st, cam, u)
     # his parents run out of the stands
     if u >= PAR_T0:
         d_ = clamp(PAR_V * (u - PAR_T0), 0, PAR.L)
         pos, hd = PAR.state(d_)
-        if d_ < PAR.L - 1:
+        arrived = d_ >= PAR.L - 1
+        if not arrived:
             dad = run_s(d_, pos[0] - 90, pos[1], hd)
             mom = run_s(d_ + 40, pos[0], pos[1], hd)
         else:
             v = u - PAR_T1
             dad = loop_s(JOY, 0.9, 2.5, u, F + 500, 20, math.pi)
-            mom = blendp_(run_s(PAR.L, F + 440, 10, math.pi), P3s(KNEEL_B, 2.4, F + 345, -15, math.pi), smooth(clamp(v / 0.4))) if v < 0.4 else P3s(KNEEL_B, 2.4, F + 345, -15, math.pi)
-            if v < 0.4:
-                mom = shift3(mom, 0, 0, 0)
-        runner(st, cam, dad, hd if d_ < PAR.L - 1 else math.pi, DAD_N, "happy", 1.0)
-        cap(st, cam, PL.full_s(dad, hd if d_ < PAR.L - 1 else math.pi, 1.0), (84, 72, 64))
-        runner(st, cam, mom, hd if d_ < PAR.L - 1 else math.pi, MOM_N, "cry" if d_ >= PAR.L - 1 else "happy", 1.0)
+            kneel = P3s(KNEEL_B, 2.4, F + 345, -15, math.pi)
+            mom = blendp_(run_s(PAR.L, F + 440, 10, math.pi), kneel, smooth(clamp(v / 0.4)))
+        fhd = math.pi if arrived else hd
+        figure_c(st, cam, dad, fhd, DAD_N, "happy", 1.0, floor_y=0.0)
+        cap(st, cam, PL.full_s(dad, fhd, 1.0), (84, 72, 64))
+        figure_c(st, cam, mom, fhd, MOM_N, "cry" if arrived else "happy", 1.0, floor_y=0.0)
     PL.weather(st, w, h, E_RAIN, u + 9, 6)
     confetti(st, w, h, u, smooth(prog(u, T_FIN, T_FIN + 0.4)))
     return {"hsp": hsp, "xh": xh, "xr": xr}
@@ -356,9 +541,9 @@ def s5_draw(st, w, h, u):
 
 def s5(s):
     im, ex = C.panel(W, H, s, lambda st, w, h: s5_draw(st, w, h, s), cool=0.5 * (1 - smooth(prog(s, T_FIN, T_FIN + 1))), warm=0.5 * smooth(prog(s, T_FIN, T_FIN + 1)))
-    pos1 = s < 1.1 or s >= T_FIN or ex["xh"] > ex["xr"]
+    pos1 = s < 1.1 or s >= T_PASS or ex["xh"] > ex["xr"]
     C.counter(im, 190, 120, "LAP", "4 / 4", 1.0, (240, 244, 255))
-    pop = max(0.0, 1 - (s - T_FIN) / 0.25) if s >= T_FIN else 0.0
+    pop = max(0.0, 1 - (s - T_PASS) / 0.25) if s >= T_PASS else 0.0
     C.counter(im, W - 190, 120, "POSITION", "1 / 2" if pos1 else "2 / 2", 1.0, GOLD if pos1 else (255, 120, 110), pop)
     say_overlay(im, s, 2.2, 3.3, "DON'T WORRY, SON.", ex["hsp"], 0, -120, 44)
     if 2.0 <= s < 2.9:                  # his dad's voice: a warm flicker over the frame
@@ -394,29 +579,20 @@ def gym(st, cam, u):
         xx += bw + rg.uniform(4, 20)
     for xq in np.arange(-700, 701, 233):
         seg3(d, cam, np.array([xq, 120, 356]), np.array([xq, 520, 356]), (30, 34, 50, 255), 8)
-    # the treadmill (a belt whose stripes move) + a console
-    box(d, cam, -110, 250, 0, 28, -46, 46, (30, 32, 44))
-    poly3(d, cam, [(-100, 30, -40), (240, 30, -40), (240, 30, 40), (-100, 30, 40)], (50, 54, 70, 255))
-    for k in range(10):
-        xs = -100 + ((k * 36 - u * 300) % 360)
-        poly3(d, cam, [(xs, 30.5, -40), (min(240, xs + 10), 30.5, -40), (min(240, xs + 10), 30.5, 40), (xs, 30.5, 40)], (92, 98, 122, 255))
-    seg3(d, cam, np.array([250, 28, -40]), np.array([250, 150, -40]), (200, 204, 216, 255), 7)
-    seg3(d, cam, np.array([250, 28, 40]), np.array([250, 150, 40]), (200, 204, 216, 255), 7)
-    box(d, cam, 240, 268, 130, 170, -46, 46, (30, 32, 44))
-    gblob(st, cam, (255, 150, 0), 120, (150, 210, 255), 0.35)
+    box(d, cam, -160, 90, 0, 6, -70, 70, (36, 40, 56))      # a rubber mat under the trainer
+    gblob(st, cam, (60, 140, 0), 300, (150, 210, 255), 0.18)
 
 
 def s2_top(st, w, h, u):
     cam = cam_at((165, 130, 0), -0.22, 0.05, 880, w, h, 0.56)
     gym(st, cam, u)
-    v = 330 + 90 * u
-    rich = shift3(run_s(v * u, 60, 0, 0.0, KH), 0, 30, 0)
-    rsp, _ = figure_c(st, cam, rich, 0.0, RICH_T, "determined", KH, floor_y=30)
-    # the coach beside the machine: points at the stopwatch, claps when it beats the record
+    # the rich boy on a pro bike clamped to a trainer; the coach points at the stopwatch, claps at the record
+    dist = 300 * u * (1 + 0.2 * smooth(prog(u, 0, S2D)))
+    rsp, _, _ = ride(st, cam, 60, 0.0, RICH_T, "determined", RK, rival_bike_cols(), dist, lean=1.0, stand=True)
     coach = loop_s(POINT, 2.0, 2.85, u * 0.8, 300, -50, math.pi, 1.0)
     if u > 3.4:
         coach = loop_s(JOY, 0.9, 2.5, u, 300, -50, math.pi, 1.0)
-    figure_c(st, cam, coach, math.pi, COACH_O, "happy" if u > 3.4 else "neutral", 1.0)
+    figure_c(st, cam, coach, math.pi, COACH_O, "happy" if u > 3.4 else "neutral", 1.0, floor_y=0.0)
     return {"rsp": rsp}
 
 
@@ -432,6 +608,7 @@ def road(st, cam, u, x_cam):
     for lay, (col, amp, by) in enumerate((((120, 110, 140), 90, 0.4), ((82, 96, 96), 60, 0.46))):
         pts = [(0, h)] + [(xx, h * by + amp * (0.5 * math.sin(xx / 120 + lay * 2) + 0.3 * math.sin(xx / 50 + lay))) for xx in range(0, int(w) + 41, 40)] + [(w, h)]
         poly(d, pts, col + (255,))
+
     def yroad(x):
         return 0.0 if x < 700 else 0.26 * (x - 700)
     poly3(d, cam, [(x_cam - 3000, 0, -2600), (x_cam + 3000, 0, -2600), (x_cam + 3000, 0, 1600), (x_cam - 3000, 0, 1600)], (96, 130, 70, 255))
@@ -448,28 +625,17 @@ def road(st, cam, u, x_cam):
     return yroad
 
 
-def bucket(st, cam, hand):
-    d = ImageDraw.Draw(st)
-    c = cam.pt(hand + np.array([0, -30, 0]))
-    z = cam.scale_at(hand)
-    poly(d, [(c[0] - 13 * z, c[1] - 12 * z), (c[0] + 13 * z, c[1] - 12 * z), (c[0] + 9 * z, c[1] + 16 * z), (c[0] - 9 * z, c[1] + 16 * z)], (150, 150, 160, 255))
-    ell(d, c[0], c[1] - 12 * z, 13 * z, 4 * z, (90, 160, 220, 255))
-    line(d, [cam.pt(hand), (c[0], c[1] - 12 * z)], (60, 60, 66, 255), 2)
-
-
 def s2_bottom(st, w, h, u):
-    x = 100 + 330 * u
-    cam = cam_at((x + 140, 150 + max(0.0, 0.26 * (x - 700)), 0), -0.26, 0.05, 760, w, h, 0.56)
+    x = 100 + 380 * u
+    cam = cam_at((x + 140, 150 + max(0.0, 0.26 * (x - 700)), 0), -0.26, 0.05, 860, w, h, 0.56)
     yroad = road(st, cam, u, x)
     yy = yroad(x)
-    kid = on_ground(run_s(x, x, 0.0, 0.0, KH), yy)
-    sp, q = figure_c(st, cam, kid, 0.0, HERO_B, "determined", KH, floor_y=yy)
-    for hh in ("hl", "hr"):
-        bucket(st, cam, kid[hh] if hh in kid else q[hh])
+    pitch = 0.25 * smooth(clamp((x - 650) / 200))
+    sp, q, b = ride(st, cam, x, 0.0, HERO_O, "determined", HK, hero_bike_cols(), x, lean=1.1, pitch=pitch, y0=yy)
     d = ImageDraw.Draw(st)
-    for j in range(7):             # dust kicked up behind him
+    for j in range(7):             # dust kicked up behind the old bike
         rg = np.random.default_rng(j + int(u * 6))
-        c = cam.pt((x - 40 - rg.uniform(0, 160), yy + rg.uniform(2, 40), rg.uniform(-30, 30)))
+        c = cam.pt((x - 70 - rg.uniform(0, 160), yy + rg.uniform(2, 40), rg.uniform(-30, 30)))
         r = rg.uniform(6, 16) * cam.scale_at((x, 0, 0))
         ell(d, c[0], c[1], r, r, (210, 180, 140, int(rg.uniform(60, 150))))
     return {"sp": sp}
@@ -604,7 +770,7 @@ def s3(s):
         mp = ex["msp"]["head"]
         a = smooth(prog(s, 3.2, 3.5)) * (1 - smooth(prog(s, 3.9, 4.2)))
         tag_text(im, mp[0] - 10, mp[1] + 260, "*grumble*", (250, 236, 214), a, 36)
-    narr(im, s, S3_CUT + 0.3, S3D, "DAD WALKED TO WORK", "SO HE COULD HAVE SHOES.", 300, 60, 52)
+    narr(im, s, S3_CUT + 0.3, S3D, "DAD SOLD HIS SCOOTER", "SO HE COULD HAVE A BIKE.", 300, 60, 52)
     if s < 0.3:
         C.overlay(im, (0, 0, 0, int(255 * (1 - s / 0.3))))
     return im, ex
@@ -667,10 +833,9 @@ def audio():
     bed(T[4] + 0.9, T[4] + T_UP_END, 0.22, 1500, 9000, 7)
     bed(T[4] + T_UP_END, VDUR, 0.45, 300, 3000, 8)           # the roar
     # footsteps on the wet track, the trip, the heartbeat while he is down
-    for k in range(10):
-        burst(T[0] + 0.4 + 0.27 * k, 0.1, 80, 1200, 0.45, 20 + k)
-    for k in range(10):
-        burst(T[3] + 0.3 + 0.27 * k, 0.1, 80, 1200, 0.45, 40 + k)
+    bed(T[0], T[1], 0.16, 2500, 7000, 20)                   # tyres on the wet track, the chain
+    bed(T[3], T[4] + 0.4, 0.16, 2500, 7000, 21)
+    bed(T[1], T[2], 0.1, 2500, 6000, 22)
     burst(T[4] + T_FALL + 0.45, 0.35, 40, 900, 1.0, 61)
     for k in range(6):
         for dt, g in ((0.0, 1.0), (0.22, 0.65)):
