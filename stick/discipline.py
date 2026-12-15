@@ -789,7 +789,7 @@ def audio():
         mix_in(out, w, a, g, 0.0)
     T = SEG_T
     T1, T2, T3, T4 = T
-    put(out, track("Undaunted.mp3", 60.0, T2 - T1 + 0.4), T1 - 0.1, 0.7, fin=0.3, fout=0.6)
+    put(out, track("Undaunted.mp3", 60.0, T2 - T1 + 0.4), 0.0, 0.7, fin=0.3, fout=0.6)
     put(out, track("Hitman.mp3", 20.0, T3 - T2 + 0.4), T2 - 0.1, 0.8, fin=0.4, fout=0.5)
     put(out, track("Undaunted.mp3", 110.0, T4 - T3 + 0.6), T3 - 0.1, 0.75, fin=0.3, fout=0.4)
     put(out, track("Eternal Hope.mp3", 20.0, VDUR - T4 - T4_FIN + 1.0), T4 + T4_FIN - 0.2, 0.95, fin=0.3, fout=1.4)
