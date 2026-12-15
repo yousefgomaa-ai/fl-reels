@@ -59,9 +59,9 @@ JOY, SADC, POINT, IDLE, WAVE, SIT = "079/79_69", "079/79_71", "018/18_11", "079/
 
 WHITE = (234, 236, 242)
 HERO_O = dict(body=WHITE, acc="cap", col=(236, 120, 40))                       # our usual hero: white body + the orange cap
-RIVAL_O = dict(body=WHITE, acc="helmet", col=(30, 190, 206))                   # the rival: a teal racing helmet
+RIVAL_O = dict(body=WHITE, acc="cap", col=(30, 190, 206))                   # the rival: a teal racing helmet
 COACH_O = dict(body=WHITE, acc="cap", col=(70, 76, 96))
-MOM_N = dict(body=(214, 198, 236), acc="bun", hair=(60, 40, 34), style="bun")  # mom: lavender with a bun (as in the earlier reels)
+MOM_N = dict(body=(214, 198, 236), acc="cap", col=(190, 70, 120))  # mom: lavender with a bun (as in the earlier reels)
 DAD_N = dict(body=WHITE, acc="cap", col=(96, 84, 74))
 KH, KR = 0.9, 0.95                 # hero / rival scale
 RUN_V = 520.0
@@ -76,6 +76,17 @@ def helmet(st, cam, q, col):
     r = 30 * S * z
     d.chord(((a[0] - r * 1.1) * K, (a[1] - r * 1.08) * K, (a[0] + r * 1.1) * K, (a[1] + r * 0.62) * K), 180, 360, fill=col + (255,))
     d.chord(((a[0] - r * 1.1) * K, (a[1] - r * 1.08) * K, (a[0] + r * 1.1) * K, (a[1] + r * 0.62) * K), 200, 340, outline=(255, 255, 255, 200), width=int(3 * K))
+
+
+def trip_fwd(u, x, z):
+    """the crash, but forward: head and hands go the way he was riding (+x)"""
+    q = C.P3(C.TRIP, C.lerp(0.62, 1.18, C.clamp(u / 0.55)), x, z, 0.0)
+    if u >= 0.42:
+        dv = C.P3(C.DIVE, C.lerp(3.3, 3.95, C.clamp((u - 0.5) / 0.45)), x, z, math.pi)
+        q = C.blend3(q, dv, C.smooth(C.clamp((u - 0.42) / 0.16)))
+    if u > 0.3:
+        q = C.to_floor(q, C.smooth(C.clamp((u - 0.3) / 0.3)))
+    return q
 
 
 def figure_c(st, cam, p, hd, o, expr="neutral", k=1.0, shadow=True, eyes=True, floor_y=None):
@@ -492,12 +503,12 @@ def draw_hero(st, cam, u):
     draw_bike(st, cam, b, -bx / (2 * Bike.R * KB), wa, **hero_bike_cols())
     if u < T_LIE_END:
         x = hero_x(u)
-        p = C.trip_pose(v, x, LANE_H)
+        p = trip_fwd(v, x, LANE_H)
         ex = "shocked" if v < 0.9 else "cry"
     elif u < T_UP_END:
         w_ = (u - T_LIE_END) / (T_UP_END - T_LIE_END)
         g = to_floor(P3s(GETUP, lerp(1.7, 4.6, w_), X_LIE, LANE_H, 0.0, 1.0), 1.0)
-        p = blendp_(C.trip_pose(1.0, X_LIE, LANE_H), g, smooth(clamp(w_ / 0.15)))
+        p = blendp_(trip_fwd(1.0, X_LIE, LANE_H), g, smooth(clamp(w_ / 0.15)))
         ex = "determined"
     elif u < T_FIN:
         x = hero_x(u)
