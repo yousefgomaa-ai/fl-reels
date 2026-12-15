@@ -195,12 +195,12 @@ def crowd_state(u, tau_list):
         k = np.where(hit, 1 - d / R, 0)
         dx = np.where(hit, (x0 - B[0]) / np.maximum(d, 1), 0)
         dz = np.where(hit, (z0 - B[2]) / np.maximum(d, 1), 0)
-        vx, vz = dx * (260 + 640 * k) + 120, dz * (260 + 640 * k)
+        vx, vz = -(0.45 + 0.55 * np.abs(dx)) * (260 + 640 * k), dz * (260 + 640 * k)      # thrown back, away from the fortress
         vy = 520 + 880 * k
         g = 1250.0
         tl = 2 * vy / g
         tt = np.minimum(tau, tl)
-        xs = x0 + vx * tt
+        xs = np.minimum(x0 + vx * tt, XR0 - 60.0)
         zs = z0 + vz * tt
         ys = np.maximum(0, vy * tt - 0.5 * g * tt * tt)
         sgn = np.where(H_SWAY > 3.1, 1, -1)
