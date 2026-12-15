@@ -335,9 +335,22 @@ def shield(st, cam, q, u):
     line(d, [(c[0], c[1] - r * 0.8), (c[0], c[1] + r * 0.8)], (200, 204, 220, 255), 2 * z)
 
 
+def blob_shadow(st, cam, x, y, z, rx, rz, a=0.5):
+    """a soft contact shadow lying on a surface at height y"""
+    d = ImageDraw.Draw(st)
+    for k_, al in ((1.0, 0.35), (0.72, 0.45), (0.45, 0.55)):
+        pts = [cam.pt((x + math.cos(t) * rx * k_, y + 1.0, z + math.sin(t) * rz * k_)) for t in np.linspace(0, 2 * math.pi, 28)]
+        poly(d, pts, (6, 8, 14, int(255 * a * al)))
+
+
 def draw_hero(st, cam, u, wind=-1.0, glow=1.0):
     p, hd = hero_pose(u)
-    sp, q = N.figure_c(st, cam, p, hd, HERO_O, "determined", 1.08, floor_y=None)
+    on_top = u >= T_JUMP
+    y_sh = keep_top(u) * smooth(prog(u, T_JUMP + 0.35, T_JUMP + 0.95)) if on_top else 0.0
+    if on_top:
+        fx = (q_x := float(p['fl'][0]) * 0.5 + float(p['fr'][0]) * 0.5)
+        blob_shadow(st, cam, fx, y_sh, float(p['hip'][2]), 52, 30, 0.8)
+    sp, q = N.figure_c(st, cam, p, hd, HERO_O, "determined", 1.08, floor_y=(1.0 if on_top else None))
     scarf(st, cam, q, u, wind)
     if u < T_BUILD + 1.0:
         shield(st, cam, q, u)
@@ -521,6 +534,29 @@ def torch(st, cam, p3, u, a=1.0):
         poly(d, [(c[0] - 6 * z * sc, c[1] + 4 * z), (c[0] - 2 * z * sc, c[1] - 14 * z * sc * fl), (c[0] + 1 * z, c[1] - 24 * z * sc * fl), (c[0] + 4 * z * sc, c[1] - 12 * z * sc * fl), (c[0] + 6 * z * sc, c[1] + 4 * z)], col + (int(255 * a),))
 
 
+def merlons(B, x0, x1, y, z0, z1, h=44, dep=30, w=50, gap=40, ends=False):
+    """battlements: small blocks around the OUTER edge of a flat top (the middle stays an open platform)"""
+    zz = z0 + 6
+    while zz + w <= z1:
+        B.append((x0, x0 + dep, y, y + h, zz, zz + w, CREN, False))
+        B.append((x1 - dep, x1, y, y + h, zz, zz + w, CREN, False))
+        zz += w + gap
+    if ends:
+        xx = x0 + dep + gap * 0.6
+        while xx + w <= x1 - dep:
+            B.append((xx, xx + w, y, y + h, z0, z0 + dep, CREN, False))
+            B.append((xx, xx + w, y, y + h, z1 - dep, z1, CREN, False))
+            xx += w + gap
+
+
+def merlons_x(B, x0, x1, y, z0, z1, h=40, dep=26, w=50, gap=40):
+    xx = x0 + 6
+    while xx + w <= x1:
+        B.append((xx, xx + w, y, y + h, z0, z0 + dep, CREN, False))
+        B.append((xx, xx + w, y, y + h, z1 - dep, z1, CREN, False))
+        xx += w + gap
+
+
 def fortress(st, cam, u):
     d = ImageDraw.Draw(st)
     wt = wall_top(u)
@@ -537,6 +573,7 @@ def fortress(st, cam, u):
             seg3(d, cam, np.array([xb + ix * (XB - xb) / 6, 0.8, Z0]), np.array([xb + ix * (XB - xb) / 6, 0.8, Z1]), (62, 66, 84, 255), 2)
     B.append((xa, xb, 0, wt, Z0, kz0, STONE, True))
     B.append((xa, xb, 0, wt, kz1, Z1, STONE, True))
+    B.append((xa, xb, 0, wt, kz0, kz1, STONE, True))
     if kt > wt + 2:
         B.append((xa - 60, xb + 60, 0, kt, kz0, kz1, KEEP, True))
     f_k = smooth(prog(u, T_FORT0, T_FORT1))
@@ -547,17 +584,11 @@ def fortress(st, cam, u):
             B.append((XW - 160, XW + 160, 0, ht, zc - 40, zc + 240, TOWER, True))
             towers.append((zc, ht))
             if smooth(prog(u, T_FORT0 + 2.0, T_FORT0 + 3.0)) > 0.05:
-                zz = zc
-                zz = zc - 40
-                while zz < zc + 240 - 46:
-                    B.append((XW - 160, XW + 160, ht, ht + 44, zz, zz + 52, CREN, False))
-                    zz += 90
+                merlons(B, XW - 160, XW + 160, ht, zc - 40, zc + 240, ends=True)
         if smooth(prog(u, T_FORT0 + 1.2, T_FORT0 + 2.6)) > 0.05:
-            for (za, zb, xx0, xx1, yy) in ((Z0 + 160, kz0, xa, xb, wt), (kz1, Z1 - 160, xa, xb, wt), (kz0, kz1, xa - 60, xb + 60, kt)):
-                zz = za
-                while zz < zb - 46:
-                    B.append((xx0, xx1, yy, yy + 38, zz, zz + 46, CREN, False))
-                    zz += 82
+            merlons(B, xa, xb, wt, Z0 + 170, kz0 - 10)
+            merlons(B, xa, xb, wt, kz1 + 10, Z1 - 170)
+            merlons(B, xa - 60, xb + 60, kt, kz0, kz1, h=52, dep=34, ends=True)
     enc = smooth(prog(u, T_FORT0 + 0.6, T_FORT0 + 3.2))
     if enc > 0.02:
         he = HW * enc
@@ -568,19 +599,19 @@ def fortress(st, cam, u):
             ht = (HW + 230) * enc
             B.append((XB - 160, XB + 160, 0, ht, zc - 40, zc + 240, TOWER, True))
             if enc > 0.95:
-                zz = zc
-                zz = zc - 40
-                while zz < zc + 240 - 46:
-                    B.append((XB - 160, XB + 160, ht, ht + 44, zz, zz + 52, CREN, False))
-                    zz += 90
+                merlons(B, XB - 160, XB + 160, ht, zc - 40, zc + 240, ends=True)
         if enc > 0.95:
-            for xx in np.arange(xb + 40, XB - 200, 150):
-                for (zz0, yy) in ((Z0, he), (Z1 - 120, he)):
-                    B.append((xx, xx + 60, he, he + 34, zz0 + 20, zz0 + 100, CREN, False))
-            zz = Z0 + 160
-            while zz < Z1 - 160:
-                B.append((XB - 120, XB - 60, he, he + 34, zz, zz + 46, CREN, False))
-                zz += 82
+            merlons_x(B, xb + 180, XB - 180, he, Z0, Z0 + 120)
+            merlons_x(B, xb + 180, XB - 180, he, Z1 - 120, Z1)
+            merlons(B, XB - 120, XB, he, Z0 + 260, Z1 - 260, dep=28)
+    # grounding: a dark contact band on the floor along both faces of the wall and the keep
+    gs = smooth(prog(wt, 6, 40))
+    if gs > 0.02:
+        d2 = ImageDraw.Draw(st)
+        for (x0_, x1_) in ((xa - 70, xa), (xb, xb + 70)):
+            poly3(d2, cam, [(x0_, 0.7, Z0), (x1_, 0.7, Z0), (x1_, 0.7, Z1), (x0_, 0.7, Z1)], (6, 8, 14, int(150 * gs)))
+        if kt > wt + 2:
+            poly3(d2, cam, [(xa - 130, 0.8, kz0), (xa - 60, 0.8, kz0), (xa - 60, 0.8, kz1), (xa - 130, 0.8, kz1)], (6, 8, 14, int(150 * gs)))
     cen = lambda t: np.array([(t[0] + t[1]) / 2, (t[2] + t[3]) / 2, (t[4] + t[5]) / 2])   # noqa
     B.sort(key=lambda t: -cam.depth(cen(t)))
     for t in B:
@@ -631,8 +662,9 @@ def bricks_burst(st, cam, u):
             a = rg.uniform(0, 2 * math.pi)
             sp = rg.uniform(140, 360)
             p = (XW + math.cos(a) * sp * k, 20 + 200 * k - 380 * k * k * rg.uniform(0.6, 1.2) + rg.uniform(0, 30), 60 + math.sin(a) * sp * k * 1.2)
-            if p[1] < 0:
+            if p[1] < 2:
                 continue
+            blob_shadow(st, cam, p[0], 0.8, p[2], 10, 7, 0.4)
             c = cam.pt(p)
             z = cam.scale_at(p)
             r = rg.uniform(9, 16) * z
@@ -651,6 +683,7 @@ def cannon(st, cam, u, recoil_t):
     br = np.array([XW + 60 + rec, kt + 55 - rise, 255.0])
     mz = np.array([XW - 250 + rec * 0.4, kt + 120 - rise, 255.0])
     z1 = cam.scale_at(br)
+    blob_shadow(st, cam, XW - 70 + rec * 0.6, kt - rise * 0.0, 255.0, 150, 62, 0.7 * a)
     PK.capsule(d, cam.pt(br), cam.pt(mz), 24 * z1, (64, 66, 82), (14, 14, 22))
     PK.capsule(d, cam.pt(br + np.array([-20, 8, 0])), cam.pt(mz + np.array([60, 4, 0])), 28 * z1, (44, 46, 60), (14, 14, 22))
     for sgn in (-1, 1):                                  # wheels
@@ -756,12 +789,12 @@ def camera(u, w, h):
         return cam_at(tuple(tgt), lerp(0.5, 0.34, k), 0.2, lerp(2100, 1750, k), w, h, 0.46)
     if u < T_FIRE - 0.3:                                        # orbit round to the hero and the cannon
         k = smooth(prog(u, T_CANNON, T_FIRE - 0.3))
-        tgt = np.array([lerp(XW - 220, XW - 90, k), lerp(300, 420, k), lerp(150, 160, k)])
-        return cam_at(tuple(tgt), lerp(0.3, -0.5, k), lerp(0.17, 0.08, k), lerp(2000, 820, k), w, h, 0.56)
+        tgt = np.array([lerp(XW - 200, XW - 90, k), lerp(400, 440, k), lerp(120, 160, k)])
+        return cam_at(tuple(tgt), lerp(0.34, -0.5, k), lerp(0.2, 0.3, k), lerp(1750, 1050, k), w, h, 0.56)
     if u < T_FIRE2 - 1.2:
         k = smooth(prog(u, T_FIRE + 0.2, T_FIRE + 3.2))
-        tgt = np.array([lerp(XW - 90, XW - 520, k), lerp(420, 190, k), lerp(160, 150, k)]) + shake(u, T_FIRE, 1.2, 26.0)
-        return cam_at(tuple(tgt), lerp(-0.5, 0.5, k), lerp(0.08, 0.16, k), lerp(820, 2100, k), w, h, 0.56)
+        tgt = np.array([lerp(XW - 90, XW - 520, k), lerp(440, 190, k), lerp(160, 150, k)]) + shake(u, T_FIRE, 1.2, 26.0)
+        return cam_at(tuple(tgt), lerp(-0.5, 0.5, k), lerp(0.3, 0.16, k), lerp(1050, 2100, k), w, h, 0.56)
     if u < T_AERIAL0:
         k = smooth(prog(u, T_FIRE2 - 1.2, T_AERIAL0))
         tgt = np.array([XW - 480, lerp(190, 120, k), 150.0]) + shake(u, T_FIRE2, 1.0, 22.0)
