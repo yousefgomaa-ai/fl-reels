@@ -54,26 +54,32 @@ HERO_O = dict(body=(250, 250, 255))
 SCARF = (226, 38, 52)
 
 # ------------------------------------------------------------------ timeline (scene time, before SPEED)
-T_JOG, T_DASH_END = 3.0, 5.2
-T_BUILD = 6.0
-T_JUMP = 8.0
-T_SURGE0, T_SURGE1 = 8.4, 12.0
-T_FORT0, T_FORT1 = 12.0, 17.0
-T_CANNON = 20.0
-T_FIRE = 23.2
-T_FIRE2 = 28.2
-T_AERIAL0 = 29.2
-T_END = 34.2
+T_RAV0, T_RAV1 = 2.2, 3.7          # the ground splits open ahead of him
+T_JUMP0, T_JUMP1 = 3.95, 5.25      # the super leap across the ravine
+T_TURN0, T_TURN1 = 5.5, 6.3        # he turns to face the horde
+T_BRICK0, T_BRICK1 = 6.6, 16.6     # the horde throws bricks across the ravine
+T_WALL0, T_WALL1 = 7.6, 15.6       # ... and the wall grows where they land
+T_LEAP = 10.6                      # he leaps on top of the half-built wall
+T_SURGE0, T_SURGE1 = 14.2, 17.2
+T_FORT0, T_FORT1 = 15.4, 20.4
+T_CANNON = 20.8
+T_FIRE = 24.0
+T_FIRE2 = 28.8
+T_AERIAL0 = 29.8
+T_END = 34.6
 VDUR = T_END
 NF = int(round(VDUR / SPEED * FPS))
 
-XW = 3600.0                      # the wall plane (the horde comes from -x)
+XR0 = 2600.0                       # the edge of the horde's bank
+RW = 360.0                         # the ravine
+XR1 = XR0 + RW                     # the edge of his bank
+XW = XR1 + 170.0                   # the wall (he builds on his bank)
 Z0, Z1 = -820.0, 1020.0          # the wall's extent
 HK = 690.0                       # keep height (the crowd is ~260 tall: the fortress towers over it)
 HW = 480.0                       # curtain wall height
 XB = XW + 1000.0                 # the back wall of the courtyard
-BLAST = np.array([XW - 520.0, 30.0, 140.0])
-BLAST2 = np.array([XW - 860.0, 30.0, 380.0])
+BLAST = np.array([XR0 - 380.0, 30.0, 140.0])
+BLAST2 = np.array([XR0 - 700.0, 30.0, 380.0])
 
 # ================================================================ the white crowd (instanced, vectorised)
 JN = ["head", "neck", "hip", "el", "hl", "er", "hr", "kl", "fl", "kr", "fr"]
@@ -96,14 +102,60 @@ NH = COLS * ROWS
 _i = np.arange(NH)
 _row, _col = _i // COLS, _i % COLS
 _jx = RS.uniform(-8, 8, NH)
-H_X0 = -400.0 - _row * 100.0 + _jx
+H_X0 = -420.0 - _row * 100.0 + _jx
 H_Z = Z0 + 70 + _col * (Z1 - Z0 - 140) / (COLS - 1) + RS.uniform(-8, 8, NH) + (_row % 2) * 24
-H_V = 360.0 + RS.uniform(-3, 3, NH)
+H_V = 420.0 + RS.uniform(-3, 3, NH)
 H_PH = RS.uniform(0, 1, NH)
 H_SC = RS.uniform(0.94, 1.04, NH)
-H_STOP = XW - 300.0 - _row * 100.0 + _jx
+H_STOP = XR0 - 70.0 - _row * 100.0 + _jx
 H_SWAY = RS.uniform(0, 6.28, NH)
 H_HD = RS.normal(0, 0.08, NH)
+
+# the horde throws bricks across the ravine: every brick has a thrower in the front rank and a place on the wall
+NB = 190
+_RB = np.random.default_rng(11)
+B_T = T_BRICK0 + (T_BRICK1 - T_BRICK0) * np.sort(_RB.uniform(0, 1, NB)) ** 1.25
+B_Z = _RB.uniform(Z0 + 40, Z1 - 40, NB)
+B_DX = _RB.uniform(-60, 60, NB)
+B_J = np.array([int(np.argmin(np.abs(H_Z[:COLS] - z))) for z in B_Z])          # thrower = front-rank figure nearest in z
+B_FL = 1.05
+L1_ARM = float(np.linalg.norm(POSES[0][3] - POSES[0][1]))
+L2_ARM = float(np.linalg.norm(POSES[0][4] - POSES[0][3]))
+
+
+def throw_phase(u):
+    ph = -np.ones(NH)
+    for i in np.where((B_T - 0.45 < u) & (u < B_T + 0.35))[0]:
+        ph[B_J[i]] = (u - (B_T[i] - 0.45)) / 0.8
+    return ph
+
+
+def _nd(v):
+    v = np.array(v, float)
+    return v / np.linalg.norm(v)
+
+
+def apply_throw(pts, ph, sc):
+    for i in np.where(ph >= 0)[0]:
+        p = ph[i]
+        neck = pts[i, 1]
+        rest_e, rest_h = pts[i, 5].copy(), pts[i, 6].copy()
+        e_b = neck + _nd((-0.4, 0.9, 0.0)) * L1_ARM * sc[i]
+        h_b = e_b + _nd((-0.9, 0.5, 0.0)) * L2_ARM * sc[i]
+        e_f = neck + _nd((0.8, -0.3, 0.0)) * L1_ARM * sc[i]
+        h_f = e_f + _nd((1.0, -0.1, 0.0)) * L2_ARM * sc[i]
+        if p < 0.45:
+            k = smooth(p / 0.45)
+            e, h = rest_e * (1 - k) + e_b * k, rest_h * (1 - k) + h_b * k
+        elif p < 0.62:
+            k = smooth((p - 0.45) / 0.17)
+            e, h = e_b * (1 - k) + e_f * k, h_b * (1 - k) + h_f * k
+        else:
+            k = smooth((p - 0.62) / 0.38)
+            e, h = e_f * (1 - k) + rest_e * k, h_f * (1 - k) + rest_h * k
+        pts[i, 5], pts[i, 6] = e, h
+    return pts
+
 
 LABELS_A = ["SELF-DOUBT", "DOUBT", "WEAKNESS", "FEAR", "EXCUSES", "DOUBT", "FEAR", "SELF-SABOTAGE", "WEAKNESS", "EXCUSES"]
 LABELS_B = ["ANXIETY", "APATHY", "LAZINESS", "NEGATIVITY", "DISTRACTION", "ENVY", "INSECURITY", "PROCRASTINATION", "DOUBT", "GIVING UP", "FEAR", "EXCUSES"]
@@ -182,6 +234,7 @@ def draw_crowd(st, cam, u, tau_list, fog_col, label_t=None, labels=LABELS_A, vis
     ph = (H_PH + u * H_V / (RSTRIDE * H_SC)) % 1.0
     idx = (ph * NP).astype(int) % NP
     pts = POSES[idx] * H_SC[:, None, None]
+    pts = apply_throw(pts, throw_phase(u), H_SC)
     # rotate about the hip in the x-y plane (a thrown body tumbling)
     hip = pts[:, 2:3, :]
     rel = pts - hip
@@ -245,74 +298,71 @@ def draw_crowd(st, cam, u, tau_list, fog_col, label_t=None, labels=LABELS_A, vis
 
 
 # ================================================================ the hero (speedster)
-def hero_x(u):
-    """where the hero's hip is on the ground plane"""
-    if u < T_JOG:
-        return 300.0 + 420.0 * u
-    if u < T_DASH_END:
-        return 300.0 + 420.0 * T_JOG + 1000.0 * (u - T_JOG)
-    x1 = 300.0 + 420.0 * T_JOG + 1000.0 * (T_DASH_END - T_JOG)
-    v = 1000.0
-    dt = u - T_DASH_END
-    return x1 + v * (1 - math.exp(-dt * 7)) / 7.0                      # the skid
-
-
-X_STOP = hero_x(T_DASH_END + 3)
+X_TAKE = XR0 - 120.0
+X_LAND = XW + 290.0
 HZ = 80.0
 
 
+def jump_f(s_):
+    """position along the leap: slower in the middle (slow motion at the top)"""
+    return s_ + 0.12 * math.sin(2 * math.pi * s_)
+
+
+def hero_x(u):
+    """where the hero's hip is on the ground plane"""
+    if u < T_RAV0:
+        return 300.0 + 420.0 * u
+    if u < T_JUMP0:
+        return lerp(300.0 + 420.0 * T_RAV0, X_TAKE, (u - T_RAV0) / (T_JUMP0 - T_RAV0))
+    if u < T_JUMP1:
+        return lerp(X_TAKE, X_LAND, jump_f((u - T_JUMP0) / (T_JUMP1 - T_JUMP0)))
+    if u < T_LEAP:
+        return X_LAND
+    if u < T_LEAP + 0.95:
+        return lerp(X_LAND, XW, smooth(prog(u, T_LEAP, T_LEAP + 0.95)))
+    return XW
+
+
 def wall_top(u):
-    """top of the curtain wall: every slam lifts one layer (it eases up), then the surge"""
-    if u < T_BUILD + 0.35:
+    """the wall grows where the bricks land"""
+    if u < T_WALL0:
         return 0.0
-    t = u - T_BUILD - 0.35
-    n = int(t / 0.55)
-    f = smooth(prog(t - n * 0.55, 0.0, 0.3))
-    base = min(n + f, 3.0) * 38.0
-    if u < T_SURGE0:
-        return base
-    return lerp(base, HW, smooth(prog(u, T_SURGE0, T_SURGE1)))
+    return HW * prog(u, T_WALL0, T_WALL1) ** 0.95
 
 
 def keep_top(u):
-    return lerp(wall_top(u), HK, smooth(prog(u, T_SURGE0 + 0.4, T_SURGE1 + 0.8))) if u > T_SURGE0 else wall_top(u)
+    return lerp(wall_top(u), HK, smooth(prog(u, T_SURGE0, T_SURGE1))) if u > T_SURGE0 else wall_top(u)
 
 
 def hero_pose(u):
-    """-> pose dict (world), heading, expression"""
+    """-> pose dict (world), heading"""
     xh = hero_x(u)
-    if u < T_DASH_END:
-        d = xh
-        ph = (d / (RSTRIDE * 1.08)) % 1.0
-        p = P3s(RUN, RUN_A + ph * RUN_P, xh, HZ, 0.0, 1.08)
-        return p, 0.0
-    if u < T_BUILD:
-        # the skid: a deep crouch carrying him on
-        k = smooth(prog(u, T_DASH_END, T_BUILD))
-        run = P3s(RUN, RUN_A + 0.2 * RUN_P, xh, HZ, 0.0, 1.08)
-        sq = P3s(SQUAT, 32.6, xh, HZ, 0.0, 1.08)
-        return N.blendp_(run, sq, k), 0.0
-    if u < T_JUMP:
-        # kneeling slams: the squat loop sped up, one slam per cycle
-        tt = (u - T_BUILD) * 1.9
-        p = loop_s(SQUAT, 31.9, 34.4, tt, X_STOP, HZ, 0.0, 1.08)
-        return p, 0.0
-    # leaps on top of the wall and stays there
-    k = prog(u, T_JUMP, T_JUMP + 0.95)
+    if u < T_JUMP0:
+        ph = (xh / (RSTRIDE * 1.08)) % 1.0
+        return P3s(RUN, RUN_A + ph * RUN_P, xh, HZ, 0.0, 1.08), 0.0
+    if u < T_JUMP1:                                             # the super leap: a clip jump plus a huge arc
+        f = jump_f((u - T_JUMP0) / (T_JUMP1 - T_JUMP0))
+        p = P3s(JUMPC, lerp(0.95, 1.85, f), xh, HZ, 0.0, 1.08)
+        return shift3(p, 0, 430.0 * 4 * f * (1 - f), 0), 0.0
+    if u < T_LEAP:                                              # lands in a crouch, stands, turns to face the horde and raises the shield
+        hd = math.pi * smooth(prog(u, T_TURN0, T_TURN1))
+        sq = P3s(SQUAT, 32.4, X_LAND, HZ, 0.0, 1.08)
+        idl = loop_s(IDLE, 0.3, 2.5, u, X_LAND, HZ, hd, 1.08)
+        k = smooth(prog(u, T_JUMP1, T_TURN0))
+        return N.blendp_(sq, idl, k) if u < T_TURN0 else idl, hd
+    if u < T_LEAP + 0.95:                                       # leaps onto the half-built wall, still facing them
+        k = prog(u, T_LEAP, T_LEAP + 0.95)
+        p = P3s(JUMPC, lerp(0.95, 1.85, k), xh, HZ, math.pi, 1.08)
+        return shift3(p, 0, wall_top(u) * smooth(prog(k, 0.35, 1.0)), 0), math.pi
     top = keep_top(u)
-    if k < 1:
-        p = P3s(JUMPC, lerp(0.95, 1.85, k), lerp(X_STOP, XW - 5, smooth(k)), HZ, 0.0, 1.08)
-        p = shift3(p, 0, top * smooth(prog(u, T_JUMP + 0.35, T_JUMP + 0.95)), 0)
-        return p, 0.0
-    if u < T_FORT0 + 3.8:                      # he keeps slamming on the roof: every slam raises the next part of the fortress
-        tt = (u - (T_JUMP + 0.95)) * 1.9
-        p = loop_s(SQUAT, 31.9, 34.4, tt, XW - 5, HZ, math.pi, 1.08)
+    if u < T_FORT0 + 3.8:                                       # he keeps slamming on the roof: every slam raises the next part
+        tt = (u - (T_LEAP + 0.95)) * 1.9
+        p = loop_s(SQUAT, 31.9, 34.4, tt, XW, HZ, math.pi, 1.08)
         return shift3(p, 0, top, 0), math.pi
-    pt = prog(u, T_CANNON + 1.0, T_FIRE - 0.5)
     if u >= T_CANNON + 1.0:
-        p = P3s(POINT, lerp(2.2, 3.4, 0.5 + 0.5 * math.sin(u * 2)), XW - 5, HZ, math.pi, 1.08)
+        p = P3s(POINT, lerp(2.2, 3.4, 0.5 + 0.5 * math.sin(u * 2)), XW, HZ, math.pi, 1.08)
         return shift3(p, 0, top, 0), math.pi
-    p = loop_s(IDLE, 0.3, 2.5, u, XW - 5, HZ, math.pi * (1 - smooth(prog(u, T_JUMP + 1.0, T_JUMP + 1.6))), 1.08)
+    p = loop_s(IDLE, 0.3, 2.5, u, XW, HZ, math.pi, 1.08)
     return shift3(p, 0, top, 0), math.pi
 
 
@@ -330,9 +380,9 @@ def scarf(st, cam, q, u, wind=-1.0, col=SCARF):
     line(d, [(a[0], a[1] - 2.0 * z) for a in P[:6]], (255, 130, 140, 220), 2.2 * z)
 
 
-def shield(st, cam, q, u):
+def shield(st, cam, q, u, hd=0.0):
     d = ImageDraw.Draw(st)
-    h = q["hl"] + np.array([0, 4, 22.0])
+    h = q["hl"] + np.array([math.cos(hd) * 26.0, 4, math.sin(hd) * 26.0 + 6.0])
     c = cam.pt(h)
     z = cam.scale_at(h)
     r = 40 * z
@@ -354,15 +404,15 @@ def blob_shadow(st, cam, x, y, z, rx, rz, a=0.5):
 
 def draw_hero(st, cam, u, wind=-1.0, glow=1.0):
     p, hd = hero_pose(u)
-    on_top = u >= T_JUMP
-    y_sh = keep_top(u) * smooth(prog(u, T_JUMP + 0.35, T_JUMP + 0.95)) if on_top else 0.0
+    on_top = u >= T_LEAP + 0.3
+    y_sh = keep_top(u) * smooth(prog(u, T_LEAP + 0.35, T_LEAP + 0.95)) if on_top else 0.0
     if on_top:
-        fx = (q_x := float(p['fl'][0]) * 0.5 + float(p['fr'][0]) * 0.5)
+        fx = float(p['fl'][0]) * 0.5 + float(p['fr'][0]) * 0.5
         blob_shadow(st, cam, fx, y_sh, float(p['hip'][2]), 52, 30, 0.8)
     sp, q = N.figure_c(st, cam, p, hd, HERO_O, "determined", 1.08, floor_y=(1.0 if on_top else None))
     scarf(st, cam, q, u, wind)
-    if u < T_BUILD + 1.0:
-        shield(st, cam, q, u)
+    if u < T_FORT0 + 3.8:
+        shield(st, cam, q, u, hd)
     return sp, q, p, hd
 
 
@@ -464,22 +514,25 @@ def moon(st, cam, u, hy):
     ell(d, c[0], c[1], 66 * z * 0.52, 66 * z * 0.52, (246, 248, 255, int(255 * a)))
 
 
+def ravine_w(u):
+    return RW * smooth(prog(u, T_RAV0, T_RAV1))
+
+
 def plain(st, cam, u):
     d = ImageDraw.Draw(st)
     cx = cam.C[0]
     gcol = (40, 46, 66)
     poly3(d, cam, [(cx - 9000, 0, -4500), (cx + 9000, 0, -4500), (cx + 9000, 0, 6500), (cx - 9000, 0, 6500)], gcol + (255,))
-    # a paved parade ground: faint lines give the floor a readable perspective
-    gl = (58, 66, 92, 255)
+    gl = (58, 66, 92, 255)                              # the faint paving lines of the parade ground
     x0 = int((cx - 4200) // 240) * 240
     for xx in range(x0, int(cx + 5200), 240):
         seg3(d, cam, np.array([xx, 0.3, -1500]), np.array([xx, 0.3, 2200]), gl, 1.6)
     for zz in range(-1440, 2200, 240):
         seg3(d, cam, np.array([x0, 0.3, zz]), np.array([cx + 5200, 0.3, zz]), gl, 1.6)
     rg = np.random.default_rng(3)
-    for i in range(160):                              # scattered stones
+    for i in range(160):                                # scattered stones
         x, z = rg.uniform(-2400, 6200), rg.uniform(-1300, 1900)
-        if abs(x - cx) > 4200:
+        if abs(x - cx) > 4200 or XR0 - 30 < x < XR1 + 30:
             continue
         c = cam.pt((x, 0, z))
         zz = cam.scale_at((x, 0, z))
@@ -487,6 +540,39 @@ def plain(st, cam, u):
         ell(d, c[0], c[1], r, r * 0.42, (30, 34, 50, 255))
         ell(d, c[0], c[1] - r * 0.12, r * 0.82, r * 0.3, (64, 70, 96, 255))
     gblob(st, cam, (cam.C[0] + 1700 * cam.fw[0], 20, cam.C[2] + 1700 * cam.fw[2]), 2600, (96, 112, 170), 0.2, 0.14)
+    ravine(st, cam, u)
+
+
+def ravine(st, cam, u):
+    """a deep ravine between the horde's bank and his: a black void with rock walls"""
+    rw = ravine_w(u)
+    if rw < 4:
+        return
+    d = ImageDraw.Draw(st)
+    xa, xb = XR0, XR0 + rw
+    zA, zB = -2600.0, 3400.0
+    deep = -900.0
+    # rock walls (only the faces that look into the void from where the camera is)
+    if cam.C[0] < xb:                                    # his bank's face, seen from the horde side or from above
+        poly3(d, cam, [(xb, 0, zA), (xb, 0, zB), (xb, deep, zB), (xb, deep, zA)], (30, 32, 46, 255))
+        for k_ in range(1, 7):
+            seg3(d, cam, np.array([xb, -k_ * 110, zA]), np.array([xb, -k_ * 110, zB]), (18, 20, 30, 255), 2)
+    if cam.C[0] > xa:                                    # the horde bank's face, seen from his side or from above
+        poly3(d, cam, [(xa, 0, zA), (xa, 0, zB), (xa, deep, zB), (xa, deep, zA)], (26, 28, 40, 255))
+        for k_ in range(1, 7):
+            seg3(d, cam, np.array([xa, -k_ * 110, zA]), np.array([xa, -k_ * 110, zB]), (16, 18, 28, 255), 2)
+    poly3(d, cam, [(xa, deep, zA), (xb, deep, zA), (xb, deep, zB), (xa, deep, zB)], (3, 4, 9, 255))
+    # the lips, lit by the moon
+    for xx in (xa, xb):
+        seg3(d, cam, np.array([xx, 0.6, zA]), np.array([xx, 0.6, zB]), (96, 104, 134, 255), 5)
+    if T_RAV0 < u < T_RAV1 + 0.8:                        # dust and rubble shaken out of the cracking ground
+        rg = np.random.default_rng(int(u * 30))
+        for j in range(26):
+            p = (xa + rg.uniform(-40, rw + 40), rg.uniform(10, 120), rg.uniform(-500, 1300))
+            c = cam.pt(p)
+            z = cam.scale_at(p)
+            r = rg.uniform(12, 34) * z
+            ell(d, c[0], c[1], r, r * 0.8, (110, 116, 140, int(rg.uniform(40, 120))))
 
 
 def motes(st, cam, u, a=1.0):
@@ -503,24 +589,48 @@ def motes(st, cam, u, a=1.0):
         ell(d, c[0], c[1], 3.4 * z, 3.4 * z, (214, 222, 240, int(110 * a * (0.5 + 0.5 * math.sin(u + j)))))
 
 
-def brick_box(d, cam, x0, x1, y0, y1, z0, z1, col, seams=True, bh=38.0, bw=95.0):
-    box(d, cam, x0, x1, y0, y1, z0, z1, col)
-    if not seams:
+def sbox(d, cam, x0, x1, y0, y1, z0, z1, col):
+    """an opaque box: all faces that face the camera, shaded"""
+    if y1 - y0 < 0.5:
         return
-    # mortar lines on the face towards the horde (x0 side) and on the front face
-    face_x = x0 if cam.C[0] < x0 else x1
+    C_ = cam.C
+    P = lambda x, y, z: cam.pt((x, y, z))   # noqa
+    sh = lambda k: tuple(int(min(255, v * k)) for v in col) + (255,)   # noqa
+    if C_[2] < z0:
+        poly(d, [P(x0, y0, z0), P(x1, y0, z0), P(x1, y1, z0), P(x0, y1, z0)], sh(0.9))
+    if C_[2] > z1:
+        poly(d, [P(x0, y0, z1), P(x1, y0, z1), P(x1, y1, z1), P(x0, y1, z1)], sh(0.9))
+    if C_[0] < x0:
+        poly(d, [P(x0, y0, z0), P(x0, y0, z1), P(x0, y1, z1), P(x0, y1, z0)], sh(0.65))
+    if C_[0] > x1:
+        poly(d, [P(x1, y0, z0), P(x1, y0, z1), P(x1, y1, z1), P(x1, y1, z0)], sh(0.65))
+    if C_[1] > y1:
+        poly(d, [P(x0, y1, z0), P(x1, y1, z0), P(x1, y1, z1), P(x0, y1, z1)], sh(1.15))
+
+
+def brick_box(d, cam, x0, x1, y0, y1, z0, z1, col, seams=True, bh=38.0, bw=95.0):
+    sbox(d, cam, x0, x1, y0, y1, z0, z1, col)
+    if not seams or y1 - y0 < 2:
+        return
+    if cam.C[0] < x0:
+        face_x = x0
+    elif cam.C[0] > x1:
+        face_x = x1
+    else:
+        return
     n = max(1, int((y1 - y0) / bh))
+    mc = tuple(int(c * 0.55) for c in col) + (255,)
     for r in range(1, n + 1):
         yy = y0 + r * bh
         if yy >= y1:
             break
-        seg3(d, cam, np.array([face_x, yy, z0]), np.array([face_x, yy, z1]), tuple(int(c * 0.55) for c in col) + (255,), 1.6)
-    zs = np.arange(z0 + bw * 0.5, z1, bw)
+        seg3(d, cam, np.array([face_x, yy, z0]), np.array([face_x, yy, z1]), mc, 1.6)
+    mc2 = tuple(int(c * 0.6) for c in col) + (255,)
     for r in range(n):
         ya, yb = y0 + r * bh, min(y1, y0 + (r + 1) * bh)
         off = (bw * 0.5) if r % 2 else 0.0
-        for zz in np.arange(z0 + off + bw * 0.5, z1, bw)[:60]:
-            seg3(d, cam, np.array([face_x, ya, zz]), np.array([face_x, yb, zz]), tuple(int(c * 0.6) for c in col) + (255,), 1.4)
+        for zz in np.arange(z0 + off + bw * 0.5, z1, bw)[:40]:
+            seg3(d, cam, np.array([face_x, ya, zz]), np.array([face_x, yb, zz]), mc2, 1.4)
 
 
 STONE = (150, 154, 174)
@@ -588,9 +698,15 @@ def fortress(st, cam, u):
         poly3(d, cam, [(xb, 0.5, Z0), (XB, 0.5, Z0), (XB, 0.5, Z1), (xb, 0.5, Z1)], (46, 50, 66, 255))
         for ix in range(1, 6):
             seg3(d, cam, np.array([xb + ix * (XB - xb) / 6, 0.8, Z0]), np.array([xb + ix * (XB - xb) / 6, 0.8, Z1]), (62, 66, 84, 255), 2)
-    B.append((xa, xb, 0, wt, Z0, kz0, STONE, True))
-    B.append((xa, xb, 0, wt, kz1, Z1, STONE, True))
-    B.append((xa, xb, 0, wt, kz0, kz1, STONE, True))
+    pw = prog(u, T_WALL0, T_WALL1)
+    ncol = 20
+    cw = (Z1 - Z0) / ncol
+    rg_ = np.random.default_rng(5)
+    rag = rg_.uniform(0, 1, ncol)
+    flat = smooth(prog(pw, 0.78, 1.0))
+    for ci in range(ncol):
+        hc = wt * (1 - 0.3 * rag[ci] * (1 - flat))
+        B.append((xa, xb, 0, hc, Z0 + ci * cw, Z0 + (ci + 1) * cw, STONE, True))
     if kt > wt + 2:
         B.append((xa - 60, xb + 60, 0, kt, kz0, kz1, KEEP, True))
     f_k = smooth(prog(u, T_FORT0, T_FORT1))
@@ -636,7 +752,7 @@ def fortress(st, cam, u):
         if seams:
             brick_box(d, cam, x0, x1, y0, y1, z0, z1, col, bh=50.0 if y1 > 260 else 38.0, bw=110.0)
         else:
-            box(d, cam, x0, x1, y0, y1, z0, z1, col)
+            sbox(d, cam, x0, x1, y0, y1, z0, z1, col)
     if f_k > 0.02:
         fa = smooth(prog(u, T_FORT0 + 2.8, T_FORT0 + 3.8))
         if fa > 0.05:                                    # a gate in the keep and red banners on the towers and the keep
@@ -663,31 +779,60 @@ def fortress(st, cam, u):
             torch(st, cam, (XW - 134, ht - 6, zc + 40), u, ta)
 
 
-def bricks_burst(st, cam, u):
-    """the slams: bricks burst out of the ground, a ring, a flash"""
+def brick_src(i):
+    j = B_J[i]
+    return np.array([min(H_X0[j] + H_V[j] * B_T[i], H_STOP[j]) + 46.0, 205.0, H_Z[j] + 5 * math.sin(B_T[i] * 2.2 + H_SWAY[j])])
+
+
+def brick_dst(i):
+    tl = B_T[i] + B_FL
+    return np.array([XW + B_DX[i], wall_top(tl) + 10.0, B_Z[i]])
+
+
+def bricks_flying(st, cam, u):
+    """the horde's bricks: thrown across the ravine in arcs; each one lands on the wall"""
     d = ImageDraw.Draw(st)
-    for n in range(0, 14):
-        t0 = T_BUILD + 0.35 + 0.55 * n
-        if t0 > T_SURGE0 - 0.05:
-            break
-        t = u - t0
-        if not (0 <= t < 0.55):
-            continue
-        k = t / 0.55
-        rg = np.random.default_rng(100 + n)
-        ring(st, cam, (XW + 40, 0, 60), t, 0.5, 520, (235, 240, 255), 8.0, 0.9)
-        gblob(st, cam, (XW + 40, 60, 60), 360, (210, 225, 255), 0.4 * (1 - k))
-        for j in range(18):
-            a = rg.uniform(0, 2 * math.pi)
-            sp = rg.uniform(140, 360)
-            p = (XW + math.cos(a) * sp * k, 20 + 200 * k - 380 * k * k * rg.uniform(0.6, 1.2) + rg.uniform(0, 30), 60 + math.sin(a) * sp * k * 1.2)
-            if p[1] < 2:
+    for i in np.where((B_T <= u) & (u < B_T + B_FL + 0.25))[0]:
+        t = u - B_T[i]
+        a, b = brick_src(i), brick_dst(i)
+        if t < B_FL:
+            def pos(tt):
+                k = clamp(tt / B_FL)
+                return a * (1 - k) + b * k + np.array([0, 340.0 * 4 * k * (1 - k), 0])
+            p = pos(t)
+            if cam.depth(p) < 80:
                 continue
-            blob_shadow(st, cam, p[0], 0.8, p[2], 10, 7, 0.4)
             c = cam.pt(p)
             z = cam.scale_at(p)
-            r = rg.uniform(9, 16) * z
-            rrect(d, (c[0] - r, c[1] - r * 0.6, c[0] + r, c[1] + r * 0.6), 2, (176, 180, 196, int(255 * (1 - k * 0.6))))
+            tail = [cam.pt(pos(max(0.0, t - 0.04 * n))) for n in range(1, 4)]
+            line(d, [c] + tail, (210, 218, 240, 110), 4.5 * z)
+            ang = t * 9 + i
+            hw_, hh_ = 15 * z, 8 * z
+            pts = [(c[0] + math.cos(ang) * hw_ * sx - math.sin(ang) * hh_ * sy, c[1] + math.sin(ang) * hw_ * sx + math.cos(ang) * hh_ * sy) for sx, sy in ((1, 1), (1, -1), (-1, -1), (-1, 1))]
+            poly(d, pts, (196, 200, 218, 255), (60, 64, 84, 255), 1.4)
+        else:                                            # the puff where it lands
+            k = (t - B_FL) / 0.25
+            c = cam.pt(b)
+            z = cam.scale_at(b)
+            for n in range(5):
+                ang = n * 1.26 + i
+                ell(d, c[0] + math.cos(ang) * 22 * k * z, c[1] - 10 * k * z - abs(math.sin(ang)) * 16 * k * z, 7 * z * (1 - k), 5 * z * (1 - k), (214, 220, 240, int(200 * (1 - k))))
+
+
+def aura(st, cam, u, a):
+    """the speed force: radial streaks and a glow around the leaping hero"""
+    if a <= 0.02:
+        return
+    p, hd = hero_pose(u)
+    c3 = p["hip"]
+    gblob(st, cam, c3, 420, (200, 225, 255), 0.55 * a)
+    c = cam.pt(c3)
+    d = ImageDraw.Draw(st)
+    rg = np.random.default_rng(int(u * 45))
+    for j in range(18):
+        ang = rg.uniform(0, 2 * math.pi)
+        r0, r1 = rg.uniform(140, 240), rg.uniform(280, 520)
+        line(d, [(c[0] + math.cos(ang) * r0, c[1] + math.sin(ang) * r0), (c[0] + math.cos(ang) * r1, c[1] + math.sin(ang) * r1)], (235, 244, 255, int(rg.uniform(60, 170) * a)), rg.uniform(2, 6))
 
 
 def cannon(st, cam, u, recoil_t):
@@ -784,43 +929,51 @@ def shake(u, t0, dur, amp):
 
 
 def camera(u, w, h):
-    if u < 2.0:                        # low, right at the horde, then a whip to the hero
+    if u < 2.0:                                  # low, right at the horde, then a whip to the hero
         k = smooth(prog(u, 1.0, 2.0))
         hx = 300.0 + 420.0 * u
-        tgt = np.array([lerp(-1100 + 340 * u, hx + 140, k), lerp(100, 125, k), lerp(160, 40, k)])
+        tgt = np.array([lerp(-1000 + 420 * u, hx + 140, k), lerp(100, 125, k), lerp(160, 40, k)])
         return cam_at(tuple(tgt), lerp(0.22, -0.3, k), 0.03, lerp(560, 860, k), w, h, 0.56)
-    if u < T_BUILD:
+    if u < T_JUMP0:                              # he runs, the ground splits open ahead of him
         xh = hero_x(u)
-        dash = smooth(prog(u, T_JOG, T_JOG + 0.4)) * (1 - smooth(prog(u, T_DASH_END, T_DASH_END + 0.6)))
-        tgt = np.array([xh + lerp(140, 200, dash), 130, 40])
-        return cam_at(tuple(tgt), -0.3 + 0.05 * math.sin(u * 0.6), 0.03, lerp(860, 1250, dash), w, h, 0.56)
-    if u < T_JUMP + 1.2:
-        k = smooth(prog(u, T_BUILD, T_JUMP + 1.0))
-        tgt = np.array([lerp(X_STOP + 160, XW - 260, k), lerp(130, 190, k), lerp(60, 120, k)]) + shake(u, T_BUILD + 0.35, 6.0, 16.0)
-        return cam_at(tuple(tgt), lerp(-0.5, -0.62, k), lerp(0.05, 0.12, k), lerp(820, 1100, k), w, h, 0.56)
-    if u < T_FORT0 + 1.5:                                       # the wall surges: climb with him, then pull out over the horde
-        k = smooth(prog(u, T_JUMP + 1.2, T_FORT0 + 1.5))
-        tgt = np.array([XW - 200 - 20 * k, lerp(190, 470, k), lerp(120, 180, k)]) + shake(u % 0.6 + T_JUMP + 1.0, T_JUMP + 1.0, 0.25, 9.0)
-        return cam_at(tuple(tgt), lerp(-0.62, 0.5, k), lerp(0.12, 0.24, k), lerp(1100, 2500, k), w, h, 0.46)
-    if u < T_CANNON:                                            # the reveal: the whole fortress over the horde
-        k = smooth(prog(u, T_FORT0 + 1.5, T_CANNON))
-        tgt = np.array([XW - 200, lerp(470, 520, k), lerp(180, 120, k)])
-        return cam_at(tuple(tgt), lerp(0.5, 0.36, k), 0.24, lerp(2500, 2100, k), w, h, 0.46)
-    if u < T_FIRE - 0.3:                                        # up and over the keep, to the hero and the cannon (high: nothing to cut through)
+        k = smooth(prog(u, T_RAV0, T_JUMP0))
+        tgt = np.array([xh + lerp(150, 330, k), 140, 40]) + shake(u, T_RAV0, 1.8, 18.0)
+        return cam_at(tuple(tgt), lerp(-0.3, -0.12, k), 0.04, lerp(900, 1500, k), w, h, 0.56)
+    if u < T_TURN0:                              # the leap, side on: the whole ravine in frame
+        k = smooth(prog(u, T_JUMP0, T_JUMP1))
+        tgt = np.array([lerp(XR0 + 60, XR1 + 150, k), 250, 60]) + shake(u, T_JUMP1, 0.5, 20.0)
+        return cam_at(tuple(tgt), lerp(-0.12, -0.1, k), 0.08, 1500, w, h, 0.5)
+    if u < T_BRICK0 + 0.6:                       # over the ravine: he faces the horde, in profile, the horde behind him
+        k = smooth(prog(u, T_TURN0, T_BRICK0 + 0.6))
+        tgt = np.array([lerp(XR1 + 150, XR1 + 90, k), lerp(200, 230, k), 60])
+        return cam_at(tuple(tgt), lerp(-0.1, -0.5, k), 0.07, lerp(1500, 1350, k), w, h, 0.54)
+    if u < T_LEAP + 0.9:                         # the bricks fly: wide side view, horde on the left, wall on the right
+        k = smooth(prog(u, T_BRICK0 + 0.6, T_LEAP))
+        tgt = np.array([lerp(XR1 + 20, XR1 - 120, k), lerp(230, 300, k), 60])
+        return cam_at(tuple(tgt), lerp(-0.5, 0.0, k), lerp(0.07, 0.1, k), lerp(1250, 2050, k), w, h, 0.5)
+    if u < T_FORT0:                              # up on the wall with him, still wide
+        k = smooth(prog(u, T_LEAP + 0.9, T_FORT0))
+        tgt = np.array([XR1 - 80 + 80 * k, lerp(300, 450, k), 70])
+        return cam_at(tuple(tgt), lerp(0.0, 0.25, k), lerp(0.1, 0.16, k), lerp(2050, 2300, k), w, h, 0.48)
+    if u < T_CANNON:                             # the reveal from the horde's bank: the fortress across the ravine
+        k = smooth(prog(u, T_FORT0, T_CANNON))
+        tgt = np.array([XW - 140, lerp(450, 520, k), lerp(180, 120, k)])
+        return cam_at(tuple(tgt), lerp(0.25, 0.55, k), 0.22, lerp(2300, 2500, k), w, h, 0.46)
+    if u < T_FIRE - 0.3:                         # side on: the horde, the ravine, the fortress with the cannon aimed at them
         k = smooth(prog(u, T_CANNON, T_FIRE - 0.3))
-        tgt = np.array([lerp(XW - 200, XW - 60, k), lerp(520, 720, k), lerp(120, 180, k)])
-        return cam_at(tuple(tgt), lerp(0.36, -0.3, k), lerp(0.24, 0.42, k), lerp(2100, 1250, k), w, h, 0.56)
+        tgt = np.array([lerp(XW - 140, XW - 330, k), lerp(520, 520, k), 120])
+        return cam_at(tuple(tgt), lerp(0.55, 0.05, k), lerp(0.22, 0.14, k), lerp(2500, 2000, k), w, h, 0.5)
     if u < T_FIRE2 - 1.2:
-        k = smooth(prog(u, T_FIRE + 0.2, T_FIRE + 3.2))
-        tgt = np.array([lerp(XW - 60, XW - 560, k), lerp(720, 220, k), lerp(180, 150, k)]) + shake(u, T_FIRE, 1.2, 26.0)
-        return cam_at(tuple(tgt), lerp(-0.3, 0.45, k), lerp(0.42, 0.3, k), lerp(1250, 2300, k), w, h, 0.56)
+        k = smooth(prog(u, T_FIRE - 0.3, T_FIRE + 3.4))
+        tgt = np.array([lerp(XW - 330, XR0 - 420, k), lerp(520, 240, k), lerp(120, 150, k)]) + shake(u, T_FIRE, 1.2, 26.0)
+        return cam_at(tuple(tgt), lerp(0.05, 0.35, k), lerp(0.14, 0.2, k), lerp(2000, 1750, k), w, h, 0.5)
     if u < T_AERIAL0:
         k = smooth(prog(u, T_FIRE2 - 1.2, T_AERIAL0))
-        tgt = np.array([XW - 480, lerp(220, 120, k), 150.0]) + shake(u, T_FIRE2, 1.0, 22.0)
-        return cam_at(tuple(tgt), lerp(0.45, 0.3, k), lerp(0.3, 0.5, k), lerp(2300, 2100, k), w, h, 0.55)
-    k = smooth(prog(u, T_AERIAL0, T_END))
-    tgt = np.array([lerp(XW - 200, XW + 400, k), lerp(120, 0, k), 100.0])
-    return cam_at(tuple(tgt), lerp(0.3, 0.9, k), lerp(0.5, 0.95, k), lerp(2100, 3300, k), w, h, 0.5)
+        tgt = np.array([lerp(XR0 - 420, XW - 200, k), lerp(240, 300, k), 150.0]) + shake(u, T_FIRE2, 1.0, 22.0)
+        return cam_at(tuple(tgt), lerp(0.35, 0.5, k), lerp(0.2, 0.32, k), lerp(1750, 2400, k), w, h, 0.5)
+    k = smooth(prog(u, T_AERIAL0, T_END))              # rising over the horde's bank: the whole fortress from outside
+    tgt = np.array([XW + 40, lerp(300, 120, k), 100.0])
+    return cam_at(tuple(tgt), lerp(0.5, 0.62, k), lerp(0.32, 0.62, k), lerp(2400, 3300, k), w, h, 0.5)
 
 
 # ================================================================ the frame
@@ -834,30 +987,29 @@ def world(st, w, h, u):
     fog = tuple(int(lerp(c, 24, 0.25)) for c in bot)
     tau_list = (tau_of(u, T_FIRE), tau_of(u, T_FIRE2))
     # who the camera can see: always draw, labels while the horde is alive and close
-    label_on = (u < T_FIRE + 0.2) and (u < 5.6 or 9.5 < u < T_FIRE)
+    label_on = (u < T_FIRE + 0.2)
     labels = LABELS_A if u < 9.5 else LABELS_B
-    # the order: back to front. Fortress behind the horde when the camera is on the horde side
-    hero_front = False
     fortress(st, cam, u)
     xs, ys, zs, dead = draw_crowd(st, cam, u, tau_list, fog, label_t=(u if label_on else None), labels=labels)
-    if u > T_BUILD - 0.2:
-        bricks_burst(st, cam, u)
-    # the hero
-    ghost = (smooth(prog(u, T_JOG - 0.1, T_JOG + 0.2)) * (1 - smooth(prog(u, T_DASH_END, T_DASH_END + 0.6)))) if u < T_BUILD else 0.0
-    if u < T_BUILD:
+    bricks_flying(st, cam, u)
+    # the hero: a speedster in the run and the leap
+    ghost = smooth(prog(u, T_RAV0, T_RAV0 + 0.3)) * (1 - smooth(prog(u, T_JUMP1 + 0.25, T_JUMP1 + 0.8)))
+    if ghost > 0.02:
         afterimages(st, cam, u, ghost, 5, 0.04)
-        streaks(st, cam, u, ghost)
+        streaks(st, cam, u, ghost * (1 if u < T_JUMP0 + 0.1 else 0.4))
         gblob(st, cam, (hero_x(u), 150, HZ), 260, (200, 220, 255), 0.18 + 0.2 * ghost)
-    wind = -1.0 if u < T_JUMP + 1.5 else 1.0
+    aura(st, cam, u, smooth(prog(u, T_JUMP0 - 0.1, T_JUMP0 + 0.1)) * (1 - smooth(prog(u, T_JUMP1 - 0.05, T_JUMP1 + 0.3))))
+    wind = -1.0 if u < T_TURN0 else 1.0
     draw_hero(st, cam, u, wind)
-    if T_JOG - 0.1 < u < T_JOG + 0.9:
-        ring(st, cam, (hero_x(T_JOG), 0, HZ), u - T_JOG, 0.8, 520, (235, 242, 255), 9.0)
-    if T_DASH_END < u < T_DASH_END + 1.0:
-        dust(st, cam, (hero_x(u) - 40, 0, HZ), u - T_DASH_END, 1.0, 22, 5, 360)
-        ring(st, cam, (hero_x(u), 0, HZ), u - T_DASH_END, 0.8, 600, (235, 242, 255), 9.0)
-    # the slams on the roof: a ring, a flash and a burst of bricks, every 0.6 s while the fortress rises
+    if T_JUMP0 - 0.05 < u < T_JUMP0 + 0.7:
+        ring(st, cam, (X_TAKE, 0, HZ), u - (T_JUMP0 - 0.05), 0.7, 620, (235, 242, 255), 9.0)
+        dust(st, cam, (X_TAKE, 0, HZ), u - (T_JUMP0 - 0.05), 0.7, 18, 7, 300)
+    if T_JUMP1 - 0.05 < u < T_JUMP1 + 1.0:
+        ring(st, cam, (X_LAND, 0, HZ), u - (T_JUMP1 - 0.05), 0.9, 760, (235, 242, 255), 11.0)
+        dust(st, cam, (X_LAND, 0, HZ), u - (T_JUMP1 - 0.05), 1.0, 24, 9, 420)
+    # the slams on the roof: a ring, a flash, every 0.6 s while the fortress rises
     for n_ in range(12):
-        t0 = T_JUMP + 1.0 + 0.6 * n_
+        t0 = T_LEAP + 1.0 + 0.6 * n_
         if t0 > T_FORT0 + 3.6:
             break
         if 0 <= u - t0 < 0.5:
@@ -930,29 +1082,29 @@ def audio():
     put(out, track("Eternal Hope.mp3", 20.0, VDUR - T_FIRE + 0.4), T_FIRE + 0.8, 0.85, fin=0.8, fout=1.6)
     # the horde: stomping, a dull rumble
     for k in range(int(T_FIRE / 0.3)):
-        mix_in(out, tone(62 + 4 * (k % 3), 0.2, (1, 0.5), a=0.003, d=0.16), 0.15 + 0.3 * k, 0.5 * (1 - 0.6 * smooth(prog(0.3 * k, 0, 3.0)) * 0), 0.0)
+        mix_in(out, tone(62 + 4 * (k % 3), 0.2, (1, 0.5), a=0.003, d=0.16), 0.15 + 0.3 * k, 0.45, 0.0)
     bed(0.0, T_FIRE, 0.12, 80, 500, 3)
-    # the dash: a whoosh and a boom, the skid
-    burst(T_JOG - 0.1, 0.8, 300, 7000, 0.7, 11)
-    mix_in(out, tone(46, 0.7, (1, 0.5), a=0.003, d=0.5), T_JOG, 0.9, 0.0)
-    burst(T_DASH_END, 0.9, 200, 5000, 0.6, 12)
-    # the slams
+    # the ground splits: rumble, rock cracking
+    bed(T_RAV0, T_RAV1 + 0.8, 0.5, 40, 400, 9)
+    burst(T_RAV0 + 0.2, 0.5, 60, 900, 0.9, 10)
+    # the super leap: a whoosh, a boom at take-off, a bigger one at the landing
+    burst(T_JUMP0 - 0.1, 1.0, 300, 7000, 0.7, 11)
+    mix_in(out, tone(46, 0.8, (1, 0.5), a=0.003, d=0.6), T_JUMP0, 1.0, 0.0)
+    burst(T_JUMP1 - 0.05, 0.9, 40, 800, 1.1, 12)
+    mix_in(out, tone(40, 1.0, (1, 0.5), a=0.003, d=0.8), T_JUMP1, 1.2, 0.0)
+    # the bricks: a throw, a thud on the wall, more and more
+    for i in range(NB):
+        burst(B_T[i], 0.12, 600, 5000, 0.18, 200 + i)
+        burst(B_T[i] + B_FL, 0.12, 60, 700, 0.35, 400 + i)
+    # the slams on the roof
     for n_ in range(10):
-        t0 = T_BUILD + 0.35 + 0.55 * n_
-        if t0 > T_SURGE0:
-            break
-        burst(t0, 0.3, 40, 900, 1.0, 20 + n_)
-        mix_in(out, tone(52, 0.35, (1, 0.5), a=0.003, d=0.26), t0, 0.8, 0.0)
-    for n_ in range(10):
-        t0 = T_JUMP + 1.0 + 0.6 * n_
+        t0 = T_LEAP + 1.0 + 0.6 * n_
         if t0 > T_FORT0 + 3.6:
             break
         burst(t0, 0.3, 40, 900, 0.9, 80 + n_)
         mix_in(out, tone(50, 0.3, (1, 0.5), a=0.003, d=0.22), t0, 0.7, 0.0)
-    # the surge: stone grinding up, a rising tone
-    bed(T_SURGE0, T_FORT1, 0.35, 60, 800, 31)
+    bed(T_SURGE0, T_FORT1, 0.3, 60, 800, 31)
     mix_in(out, tone(80, T_SURGE1 - T_SURGE0, (1, 0.5), a=0.4, d=0.5) * 0.25, T_SURGE0, 0.5, 0.0)
-    # torches
     bed(T_FORT0 + 2.6, T_FIRE, 0.1, 1200, 5000, 32)
     # the cannon: heavy
     for T0, big in ((T_FIRE, 1.0), (T_FIRE2, 0.85)):
