@@ -442,12 +442,14 @@ def s4(s):
 # ---------------------------------------------------------------- 5  THE FALL, THE CLIMB BACK, THE WIN
 S5D = 9.0
 S5_X0 = F - 760
-T_FALL, T_LIE_END, T_UP_END = 0.4, 1.7, 3.4
+T_FALL = 1.4                                 # he crosses the line FIRST and falls just after it (as in the original)
+T_LIE_END, T_UP_END = T_FALL + 1.3, T_FALL + 3.0
 XF = S5_X0 + BV * T_FALL                    # where he comes off
 X_LIE = XF + 120
-PUSH_V = 215.0                              # he limps to the line on foot, no bike (as in the original)
-T_FIN = T_UP_END + (F - X_LIE) / PUSH_V
-HERO_END = F + 280
+PUSH_V = 215.0                              # then a slow, hurt walk toward his parents
+X_END = X_LIE + 90
+T_FIN = T_UP_END + (X_END - X_LIE) / PUSH_V
+HERO_END = X_END + 40
 KB = HK * 1.05
 
 
@@ -469,24 +471,18 @@ def hero_x(u):
         return X_LIE
     if u < T_FIN:
         return X_LIE + PUSH_V * (u - T_UP_END)
-    return F + 280 * (1 - math.exp(-(u - T_FIN) * PUSH_V / 280))
+    return X_END + 40 * (1 - math.exp(-(u - T_FIN) * 1.0))
 
 
 def build_rival():
     """the rival's x(u), sampled: full speed, then he throws his arms up and coasts, then panics when he sees him coming"""
     dt = 0.01
-    xs, x, v, t = [], S5_X0 - 8.0, BV, 0.0
+    xs, x, v, t = [], S5_X0 - 22.0, BV, 0.0
     state = "go"
     for i in range(int(S5D / dt) + 2):
         xs.append((x, state))
-        if state == "go" and x >= COAST_X:
-            state = "coast"
-        if state == "coast":
-            v += (330.0 - v) * 1.6 * dt
-            if x > F + 40:
-                state = "stop"
-        elif state == "stop":
-            v += (0.0 - v) * 6.0 * dt
+        if t >= T_FALL + 0.1:                           # after the elbow he just rides on, out of the picture
+            v += (900.0 - v) * 1.2 * dt
         x += v * dt
         t += dt
     return xs
@@ -494,7 +490,7 @@ def build_rival():
 
 COAST_X = F - 90.0
 RIV = build_rival()
-T_PASS = next(i * 0.01 for i, (x, st_) in enumerate(RIV) if i * 0.01 > 0.3 and x > hero_x(i * 0.01))   # the moment the rival is ahead
+T_PASS = 1e9
 
 
 def rival_at(u):
@@ -502,7 +498,7 @@ def rival_at(u):
     return RIV[i]
 
 
-PAR = PL.Path([(F + 1000, 240), (F + 580, 40)])
+PAR = PL.Path([(F + 1100, 240), (F + 680, 40)])
 PAR_T0, PAR_V = 4.6, 440.0
 PAR_T1 = PAR_T0 + PAR.L / PAR_V
 
@@ -565,45 +561,45 @@ def draw_hero(st, cam, u):
 
 
 def rival_z(u):
-    return LANE_R - 74 * (smooth(prog(u, 0.0, 0.36)) - smooth(prog(u, 0.5, 1.4)))
+    return LANE_R - 74 * (smooth(prog(u, T_FALL - 0.4, T_FALL - 0.04)) - smooth(prog(u, T_FALL + 0.1, T_FALL + 1.0)))
 
 
 def draw_rival(st, cam, u):
     x, state = rival_at(u)
     if state == "go":
-        ride(st, cam, x, rival_z(u), RIVAL_O, "angry" if u < 0.7 else "laugh", RK, rival_bike_cols(), x, theta0=2.0, lean=1.0, mode="elbow" if 0.12 <= u < 0.55 else "ride")
+        ride(st, cam, x, rival_z(u), RIVAL_O, "angry" if u < T_FALL + 0.3 else "laugh", RK, rival_bike_cols(), x, theta0=2.0, lean=1.0, mode="elbow" if T_FALL - 0.28 <= u < T_FALL + 0.15 else "ride")
     elif state == "coast":                                   # arms up, no pedalling: certain he has won
         ride(st, cam, x, LANE_R, RIVAL_O, "laugh", RK, rival_bike_cols(), x, theta0=2.0, mode="up", lean=0.25, freeze=COAST_X)
     elif state == "panic":
         ride(st, cam, x, LANE_R, RIVAL_O, "shocked", RK, rival_bike_cols(), x, theta0=2.0, lean=1.0)
     else:
-        ride(st, cam, x, LANE_R, RIVAL_O, "laugh", RK, rival_bike_cols(), x, theta0=2.0, mode="up", lean=0.25, freeze=x)
+        ride(st, cam, x, rival_z(u), RIVAL_O, "laugh", RK, rival_bike_cols(), x, theta0=2.0, lean=0.7, freeze=x)
     return x
 
 
 def s5_draw(st, w, h, u):
     xh = hero_x(u)
-    k = smooth(prog(u, 0.5, 1.6))
-    k2 = smooth(prog(u, 3.3, 4.6))
-    k3 = smooth(prog(u, 5.4, 8.4))
-    if u < 3.3:
+    k = smooth(prog(u, T_FALL + 0.1, T_FALL + 1.2))
+    k2 = smooth(prog(u, T_UP_END - 0.1, T_UP_END + 1.2))
+    k3 = smooth(prog(u, 5.6, 8.4))
+    if u < T_UP_END - 0.1:
         tgt = (lerp(xh + 60, X_LIE + 130, k), lerp(150, 100, k), -10)
         yaw, pit, dist = lerp(-0.2, 0.10, k), lerp(0.04, 0.02, k), lerp(640, 800, k)
     else:
         tgt = (lerp(X_LIE + 130, xh + 200, k2), lerp(100, 150, k2), -10)
         yaw, pit, dist = lerp(0.10, -0.2, k2), lerp(0.02, 0.05, k2), lerp(800, 700, k2)
-    if u > 5.4:
-        tgt = (lerp(tgt[0], F + 380, k3), lerp(tgt[1], 190, k3), -10)
+    if u > 5.6:
+        tgt = (lerp(tgt[0], F + 470, k3), lerp(tgt[1], 190, k3), -10)
         yaw, pit, dist = lerp(yaw, -0.12, k3), lerp(pit, 0.06, k3), lerp(dist, 1050, k3)
-    if 0.33 < u < 0.75:                                   # the hit shakes the camera
-        sh_ = (0.75 - u) / 0.42
+    if T_FALL - 0.07 < u < T_FALL + 0.35:                                   # the hit shakes the camera
+        sh_ = (T_FALL + 0.35 - u) / 0.42
         tgt = (tgt[0] + 14 * math.sin(u * 90) * sh_, tgt[1] + 10 * math.cos(u * 77) * sh_, tgt[2])
     cam = PCam(tgt, yaw, pit, dist, 1500, w, h, 0.56)
-    hush = smooth(prog(u, 0.9, 1.3)) * (1 - smooth(prog(u, T_UP_END - 0.1, T_UP_END + 0.2)))
+    hush = smooth(prog(u, T_FALL + 0.5, T_FALL + 0.9)) * (1 - smooth(prog(u, T_UP_END - 0.1, T_UP_END + 0.2)))
     stadium(st, cam, u + 11, crowd_on=1.0 - 0.9 * hush, glare=1.0 - 0.6 * hush)
     xr = draw_rival(st, cam, u)
     hsp, _ = draw_hero(st, cam, u)
-    impact(st, cam, (hero_x(0.36) + 28, 105, -5), u - 0.33)
+    impact(st, cam, (hero_x(T_FALL - 0.04) + 28, 105, -5), u - (T_FALL - 0.07))
     # his parents run out of the stands
     if u >= PAR_T0:
         d_ = clamp(PAR_V * (u - PAR_T0), 0, PAR.L)
@@ -614,9 +610,9 @@ def s5_draw(st, w, h, u):
             mom = run_s(d_ + 40, pos[0], pos[1], hd)
         else:
             v = u - PAR_T1
-            dad = loop_s(IDLE, 0.3, 2.5, u, F + 560, 45, math.pi)
-            kneel = P3s(KNEEL_B, 2.4, F + 440, -15, math.pi)
-            mom = blendp_(run_s(PAR.L, F + 580, 40, math.pi), kneel, smooth(clamp(v / 0.5)))
+            dad = loop_s(IDLE, 0.3, 2.5, u, F + 660, 45, math.pi)
+            kneel = P3s(KNEEL_B, 2.4, F + 530, -15, math.pi)
+            mom = blendp_(run_s(PAR.L, F + 680, 40, math.pi), kneel, smooth(clamp(v / 0.5)))
         fhd = math.pi if arrived else hd
         figure_c(st, cam, dad, fhd, DAD_N, "happy" if not arrived else "cry", 1.0, floor_y=0.0)
         figure_c(st, cam, mom, fhd, MOM_N, "cry" if arrived else "happy", 1.0, floor_y=0.0)
@@ -625,13 +621,13 @@ def s5_draw(st, w, h, u):
 
 def s5(s):
     im, ex = C.panel(W, H, s, lambda st, w, h: s5_draw(st, w, h, s), cool=0.5 * (1 - smooth(prog(s, PAR_T0, PAR_T0 + 1))), warm=0.5 * smooth(prog(s, PAR_T0, PAR_T0 + 1)))
-    pos1 = s < T_PASS
+    pos1 = True
     C.counter(im, 190, 120, "LAP", "4 / 4", 1.0, (240, 244, 255))
     pop = max(0.0, 1 - (s - T_PASS) / 0.25) if s >= T_PASS else 0.0
     C.counter(im, W - 190, 120, "POSITION", "1 / 2" if pos1 else "2 / 2", 1.0, GOLD if pos1 else (255, 120, 110), pop)
-    say_overlay(im, s, 2.2, 3.3, "DON'T WORRY, SON.", ex["hsp"], 0, -120, 44)
-    if 2.0 <= s < 2.9:                  # his dad's voice: a warm flicker over the frame
-        a = smooth(prog(s, 2.0, 2.3)) * (1 - smooth(prog(s, 2.6, 2.9)))
+    say_overlay(im, s, T_FALL + 1.2, T_FALL + 2.4, "DON'T WORRY, SON.", ex["hsp"], 0, -120, 44)
+    if T_FALL + 1.0 <= s < T_FALL + 1.9:                  # his dad's voice: a warm flicker over the frame
+        a = smooth(prog(s, T_FALL + 1.0, T_FALL + 1.3)) * (1 - smooth(prog(s, T_FALL + 1.6, T_FALL + 1.9)))
         C.overlay(im, (255, 200, 120, int(80 * a)))
     narr(im, s, 6.4, S5D, "ONE RAN FOR A MEDAL.", "ONE RAN FOR A FAMILY.", 300, 66, 56)
     if s > S5D - 0.5:
@@ -932,7 +928,7 @@ def audio():
         mix_in(out, w, a, g, 0.0)
     T = SEG_T
     T_G, T_K, T_TR, T_L, T_5 = T[1], T[2], T[3], T[4], T[5]
-    t_hush = T_5 + 0.9
+    t_hush = T_5 + T_FALL + 0.5
     t_win = T_5 + PAR_T0
     # music: drums for the race, a soft piano for the memory, drums again, then the warm theme at the win
     put(out, track("Undaunted.mp3", 60.0, T_G + 0.6), 0.0, 0.7, fin=0.3, fout=0.6)
@@ -944,20 +940,20 @@ def audio():
     bed(0.0, T_G, 0.1, 1500, 4000, 1)
     bed(T_G, T_K, 0.1, 100, 700, 4)
     bed(T_K, T_L, 0.08, 100, 700, 3)
-    bed(T_L, T_5 + 0.9, 0.2, 300, 1500, 6)
-    bed(T_L, T_5 + 0.9, 0.1, 1500, 4000, 5)
-    bed(T_5 + 0.9, T_5 + T_UP_END, 0.08, 1500, 4000, 7)
+    bed(T_L, T_5 + T_FALL + 0.5, 0.3, 300, 2500, 6)
+    bed(T_L, T_5 + T_FALL + 0.5, 0.1, 1500, 4000, 5)
+    bed(T_5 + T_FALL + 0.5, T_5 + T_UP_END, 0.08, 1500, 4000, 7)
     bed(T_5 + T_UP_END, VDUR, 0.4, 300, 3000, 8)           # the roar
     bed(0.0, T_G, 0.12, 2500, 7000, 20)                    # tyres, the chain
-    bed(T_L, T_5 + 0.4, 0.12, 2500, 7000, 21)
+    bed(T_L, T_5 + T_FALL, 0.12, 2500, 7000, 21)
     bed(T_TR, T_L, 0.1, 2500, 6000, 22)
     # the elbow in the hook, and the one that puts him down
     burst(T[0] + 2.02, 0.25, 60, 1200, 1.0, 55)
-    burst(T_5 + 0.34, 0.3, 60, 1200, 1.0, 56)
+    burst(T_5 + T_FALL - 0.06, 0.3, 60, 1200, 1.0, 56)
     burst(T_5 + T_FALL + 0.45, 0.35, 40, 900, 1.0, 61)
     for k in range(6):
         for dt, g in ((0.0, 1.0), (0.22, 0.65)):
-            mix_in(out, tone(55, 0.18, (1, 0.5), a=0.003, d=0.15), T_5 + 1.2 + 0.6 * k + dt, g, 0.0)
+            mix_in(out, tone(55, 0.18, (1, 0.5), a=0.003, d=0.15), T_5 + T_FALL + 0.8 + 0.6 * k + dt, g, 0.0)
     for k in range(8):
         burst(T_5 + T_UP_END + 0.05 + 0.15 * k, 0.1, 80, 1200, 0.5, 70 + k)
     for f_, dt in ((523, 0.0), (659, 0.08), (784, 0.16), (1046, 0.26)):
