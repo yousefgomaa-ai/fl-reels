@@ -63,10 +63,10 @@ T_LEAP = 10.6                      # he leaps on top of the half-built wall
 T_SURGE0, T_SURGE1 = 14.2, 17.2
 T_FORT0, T_FORT1 = 15.4, 20.4
 T_CANNON = 20.8
-T_FIRE = 24.0
-T_FIRE2 = 28.8
-T_AERIAL0 = 29.8
-T_END = 34.6
+T_FIRE = 24.0                      # the volleys start: many cannons, one after another
+T_FIRE2 = 27.0                     # the sun starts to come up
+T_AERIAL0 = 31.0
+T_END = 36.0
 VDUR = T_END
 NF = int(round(VDUR / SPEED * FPS))
 
@@ -78,8 +78,19 @@ Z0, Z1 = -820.0, 1020.0          # the wall's extent
 HK = 690.0                       # keep height (the crowd is ~260 tall: the fortress towers over it)
 HW = 480.0                       # curtain wall height
 XB = XW + 1000.0                 # the back wall of the courtyard
-BLAST = np.array([XR0 - 380.0, 30.0, 140.0])
-BLAST2 = np.array([XR0 - 700.0, 30.0, 380.0])
+NC = 6
+CANNONS = [(XW, HK, -70.0), (XW, HK, 290.0), (XW, HW + 260.0, -760.0), (XW, HW + 260.0, 960.0), (XW, HW, -430.0), (XW, HW, 700.0)]
+C_RISE = [T_CANNON + 0.5 * i for i in range(NC)]            # they pop up one after another
+_ORDER = [0, 3, 2, 1, 5, 4, 1, 2, 4, 0, 5, 3, 2, 1, 4, 5]
+_RS2 = np.random.default_rng(13)
+SHOTS = []                                                   # (time, cannon, blast position)
+for _n in range(16):
+    _ci = _ORDER[_n % len(_ORDER)]
+    _t = T_FIRE + 0.4 * _n + (0.0 if _n < 3 else _RS2.uniform(-0.08, 0.08))
+    _x = XR0 - 140.0 - (_n / 15.0) * 1500.0 - _RS2.uniform(0, 160)
+    _z = float(np.clip(CANNONS[_ci][2] + _RS2.uniform(-260, 260), -640, 900))
+    SHOTS.append((_t, _ci, np.array([_x, 30.0, _z])))
+SHOT_R = 580.0
 
 # ================================================================ the white crowd (instanced, vectorised)
 JN = ["head", "neck", "hip", "el", "hl", "er", "hr", "kl", "fl", "kr", "fr"]
@@ -171,12 +182,12 @@ def horde_pos(u):
 def _blast_hits():
     out = []
     taken = np.zeros(NH, bool)
-    for T0, B, R in ((T_FIRE, BLAST, 700.0), (T_FIRE2, BLAST2, 760.0)):
+    for T0, ci, B in SHOTS:
         x0 = np.minimum(H_X0 + H_V * T0, H_STOP)
         z0 = H_Z + 5 * np.sin(T0 * 2.2 + H_SWAY)
         d = np.hypot(x0 - B[0], z0 - B[2])
-        hit = (d < R) & ~taken
-        out.append((T0, B, R, hit, x0, z0, d))
+        hit = (d < SHOT_R) & ~taken
+        out.append((T0, B, SHOT_R, hit, x0, z0, d))
         taken |= hit
     return out
 
@@ -552,16 +563,27 @@ def ravine(st, cam, u):
     xa, xb = XR0, XR0 + rw
     zA, zB = -2600.0, 3400.0
     deep = -900.0
-    # rock walls (only the faces that look into the void from where the camera is)
-    if cam.C[0] < xb:                                    # his bank's face, seen from the horde side or from above
-        poly3(d, cam, [(xb, 0, zA), (xb, 0, zB), (xb, deep, zB), (xb, deep, zA)], (30, 32, 46, 255))
-        for k_ in range(1, 7):
-            seg3(d, cam, np.array([xb, -k_ * 110, zA]), np.array([xb, -k_ * 110, zB]), (18, 20, 30, 255), 2)
-    if cam.C[0] > xa:                                    # the horde bank's face, seen from his side or from above
-        poly3(d, cam, [(xa, 0, zA), (xa, 0, zB), (xa, deep, zB), (xa, deep, zA)], (26, 28, 40, 255))
-        for k_ in range(1, 7):
-            seg3(d, cam, np.array([xa, -k_ * 110, zA]), np.array([xa, -k_ * 110, zB]), (16, 18, 28, 255), 2)
-    poly3(d, cam, [(xa, deep, zA), (xb, deep, zA), (xb, deep, zB), (xa, deep, zB)], (3, 4, 9, 255))
+    # rock walls fading into blackness (only the faces that look into the void from where the camera is)
+    def wall_strips(xx):
+        n = 9
+        for i in range(n):
+            y0, y1 = -i * (-deep) / n, -(i + 1) * (-deep) / n
+            f = (1 - i / n) ** 2.6
+            col = (int(4 + 30 * f), int(5 + 32 * f), int(9 + 44 * f), 255)
+            poly3(d, cam, [(xx, y0, zA), (xx, y0, zB), (xx, y1, zB), (xx, y1, zA)], col)
+    if cam.C[0] < xb:
+        wall_strips(xb)
+    if cam.C[0] > xa:
+        wall_strips(xa)
+    poly3(d, cam, [(xa, deep, zA), (xb, deep, zA), (xb, deep, zB), (xa, deep, zB)], (2, 3, 6, 255))
+    # a cold mist rising from the bottom, so it reads as empty air
+    gblob(st, cam, ((xa + xb) / 2, -350, 400), 900, (70, 84, 140), 0.18, 0.5)
+    rg0 = np.random.default_rng(17)
+    for j in range(40):                                   # jagged rock along both lips
+        for xx, sg in ((xa, -1), (xb, 1)):
+            zz = rg0.uniform(zA + 200, zB - 200)
+            wd, ht = rg0.uniform(14, 40), rg0.uniform(10, 38)
+            poly3(d, cam, [(xx, 0.8, zz - wd), (xx + sg * ht * 0.4, 0.8, zz), (xx, 0.8, zz + wd)], (54, 58, 80, 255))
     # the lips, lit by the moon
     for xx in (xa, xb):
         seg3(d, cam, np.array([xx, 0.6, zA]), np.array([xx, 0.6, zB]), (96, 104, 134, 255), 5)
@@ -835,30 +857,34 @@ def aura(st, cam, u, a):
         line(d, [(c[0] + math.cos(ang) * r0, c[1] + math.sin(ang) * r0), (c[0] + math.cos(ang) * r1, c[1] + math.sin(ang) * r1)], (235, 244, 255, int(rg.uniform(60, 170) * a)), rg.uniform(2, 6))
 
 
-def cannon(st, cam, u, recoil_t):
-    """a cannon rising on the keep: a thick barrel on a wheeled carriage, aimed at the horde"""
-    a = smooth(prog(u, T_CANNON, T_CANNON + 1.4))
-    if a < 0.02:
-        return
+def cannon_at(st, cam, u, ci):
+    """cannon number ci on the roof: a thick barrel on a wheeled carriage, aimed across the ravine; it grows into place"""
+    a = smooth(prog(u, C_RISE[ci], C_RISE[ci] + 0.8))
+    if a < 0.03:
+        return None
+    bx, by, bz = CANNONS[ci]
+    rec_t = 0.0
+    for T0, c_, B in SHOTS:
+        if c_ == ci and 0 <= u - T0 < 0.5:
+            rec_t = max(rec_t, 1 - (u - T0) / 0.5)
+    rec = 36 * rec_t
     d = ImageDraw.Draw(st)
-    kt = HK
-    rise = (1 - a) * 220
-    rec = 36 * recoil_t
-    br = np.array([XW + 60 + rec, kt + 55 - rise, 255.0])
-    mz = np.array([XW - 250 + rec * 0.4, kt + 120 - rise, 255.0])
+    base = np.array([bx, by, bz])
+    br = base + np.array([60 + rec, 55, 0]) * a
+    mz = base + np.array([-250 + rec * 0.4, 120, 0]) * a
     z1 = cam.scale_at(br)
-    blob_shadow(st, cam, XW - 70 + rec * 0.6, kt - rise * 0.0, 255.0, 150, 62, 0.7 * a)
-    PK.capsule(d, cam.pt(br), cam.pt(mz), 24 * z1, (64, 66, 82), (14, 14, 22))
-    PK.capsule(d, cam.pt(br + np.array([-20, 8, 0])), cam.pt(mz + np.array([60, 4, 0])), 28 * z1, (44, 46, 60), (14, 14, 22))
+    blob_shadow(st, cam, bx - 70 + rec * 0.6, by, bz, 150 * a, 62 * a, 0.7 * a)
+    PK.capsule(d, cam.pt(br), cam.pt(mz), 24 * z1 * a, (64, 66, 82), (14, 14, 22))
+    PK.capsule(d, cam.pt(br + np.array([-20, 8, 0]) * a), cam.pt(mz + np.array([60, 4, 0]) * a), 28 * z1 * a, (44, 46, 60), (14, 14, 22))
     for sgn in (-1, 1):                                  # wheels
-        wc = br + np.array([-60 + rec, -30, sgn * 34])
+        wc = br + np.array([-60 + rec, -30, sgn * 34]) * a
         c = cam.pt(wc)
-        r = 44 * cam.scale_at(wc)
+        r = 44 * cam.scale_at(wc) * a
         ell(d, c[0], c[1], r, r, (30, 22, 18, 255))
         ell(d, c[0], c[1], r * 0.82, r * 0.82, (96, 64, 40, 255))
         for sp in range(8):
             ang = sp * math.pi / 4 + 0.2
-            line(d, [(c[0], c[1]), (c[0] + math.cos(ang) * r * 0.8, c[1] + math.sin(ang) * r * 0.8)], (40, 26, 18, 255), 3 * cam.scale_at(wc) * 0.5)
+            line(d, [(c[0], c[1]), (c[0] + math.cos(ang) * r * 0.8, c[1] + math.sin(ang) * r * 0.8)], (40, 26, 18, 255), 3 * cam.scale_at(wc) * 0.5 * a)
         ell(d, c[0], c[1], r * 0.14, r * 0.14, (160, 160, 170, 255))
     return mz
 
@@ -871,20 +897,20 @@ def tau_of(u, T0):
     return 0.34 * s if s < 1.2 else 0.408 + (s - 1.2)
 
 
-def explosion(st, cam, u, T0, B):
+def explosion(st, cam, u, T0, B, big=1.0):
     tau = tau_of(u, T0)
-    if tau <= 0 or tau > 3.4:
+    if tau <= 0 or tau > 2.6:
         return
     k = clamp(tau / 1.6)
-    flash = max(0.0, 1 - tau / 0.35)
-    gblob(st, cam, B + np.array([0, 60, 0]), 380 + 700 * k, (255, 150, 50), 0.85 * (1 - k * 0.7))
-    gblob(st, cam, B + np.array([0, 90, 0]), 240 + 330 * k, (255, 224, 140), 0.9 * (1 - k * 0.8))
-    gblob(st, cam, B + np.array([0, 110, 0]), 150 + 160 * k, (255, 255, 240), 0.95 * flash)
-    ring(st, cam, B, tau, 1.2, 1500, (255, 236, 200), 14.0, 1.0)
-    ring(st, cam, B, tau - 0.12, 1.2, 1050, (255, 190, 120), 9.0, 0.8)
+    flash = max(0.0, 1 - tau / 0.3)
+    gblob(st, cam, B + np.array([0, 60, 0]), (330 + 620 * k) * big, (255, 150, 50), 0.85 * (1 - k * 0.7))
+    gblob(st, cam, B + np.array([0, 90, 0]), (210 + 300 * k) * big, (255, 224, 140), 0.9 * (1 - k * 0.8))
+    gblob(st, cam, B + np.array([0, 110, 0]), 140 + 140 * k, (255, 255, 240), 0.95 * flash)
+    ring(st, cam, B, tau, 1.1, 1300 * big, (255, 236, 200), 13.0, 1.0)
+    ring(st, cam, B, tau - 0.1, 1.1, 900 * big, (255, 190, 120), 8.0, 0.8)
     d = ImageDraw.Draw(st)
-    rg = np.random.default_rng(int(T0 * 10))
-    for j in range(60):                                  # sparks
+    rg = np.random.default_rng(int(T0 * 100))
+    for j in range(38):                                  # sparks
         a = rg.uniform(0, 2 * math.pi)
         e = rg.uniform(0.2, 1.0)
         sp = rg.uniform(300, 1100)
@@ -893,34 +919,72 @@ def explosion(st, cam, u, T0, B):
             continue
         p2 = B + np.array([math.cos(a) * sp * (tau - 0.05), 60 + e * 900 * (tau - 0.05) - 900 * (tau - 0.05) ** 2, math.sin(a) * sp * (tau - 0.05) * 0.8])
         line(d, [cam.pt(p), cam.pt(p2)], (255, int(rg.uniform(170, 240)), 90, int(255 * (1 - k))), 2.6 * cam.scale_at(p))
-    # smoke columns
-    for j in range(14):
+    for j in range(16):                                  # rocks and rubble thrown up
         a = rg.uniform(0, 2 * math.pi)
-        sp = rg.uniform(40, 260)
+        sp = rg.uniform(150, 700)
+        vy = rg.uniform(500, 1100)
+        p = B + np.array([math.cos(a) * sp * tau, 40 + vy * tau - 1100 * tau * tau * 0.5, math.sin(a) * sp * tau * 0.8])
+        if p[1] < 2:
+            continue
+        c = cam.pt(p)
+        z = cam.scale_at(p)
+        r = rg.uniform(7, 15) * z
+        poly(d, [(c[0] - r, c[1]), (c[0], c[1] - r * 0.9), (c[0] + r, c[1] + r * 0.2), (c[0] - r * 0.2, c[1] + r)], (92, 88, 100, int(255 * (1 - k * 0.5))), (30, 28, 38, 255), 1.2)
+    for j in range(7):                                   # smoke column
+        a = rg.uniform(0, 2 * math.pi)
+        sp = rg.uniform(40, 220)
         p = B + np.array([math.cos(a) * sp * (0.4 + k), 80 + (160 + 260 * rg.uniform()) * min(1.0, tau * 0.7), math.sin(a) * sp * (0.4 + k)])
-        gblob(st, cam, p, 140 + 200 * k, (84, 82, 94), 0.2 * (1 - 0.45 * k) * (0.6 + 0.4 * rg.uniform()))
+        gblob(st, cam, p, (120 + 180 * k) * big, (84, 82, 94), 0.2 * (1 - 0.45 * k) * (0.6 + 0.4 * rg.uniform()))
+
+
+def scorch(st, cam, u):
+    """craters and embers left on the horde's bank by every shot"""
+    d = ImageDraw.Draw(st)
+    for T0, ci, B in SHOTS:
+        s_ = u - T0
+        if s_ < 0.25:
+            continue
+        a = smooth(prog(s_, 0.25, 0.5))
+        pts = [cam.pt((B[0] + math.cos(t) * 170, 1.2, B[2] + math.sin(t) * 130)) for t in np.linspace(0, 2 * math.pi, 22)]
+        poly(d, pts, (6, 6, 10, int(170 * a)))
+        pts2 = [cam.pt((B[0] + math.cos(t) * 95, 1.5, B[2] + math.sin(t) * 72)) for t in np.linspace(0, 2 * math.pi, 18)]
+        poly(d, pts2, (3, 3, 6, int(200 * a)))
+        em = 0.28 * (1 - clamp((s_ - 0.4) / 5.0)) * a
+        if em > 0.01:
+            gblob(st, cam, B + np.array([0, 18, 0]), 190, (255, 130, 50), em)
 
 
 def smoke_trail(st, cam, u, T0, B, a=1.0):
     s = u - T0
-    if s < 1.5:
+    if s < 1.0 or s > 6.0:
         return
-    for j in range(10):
-        rg = np.random.default_rng(300 + j)
-        p = B + np.array([rg.uniform(-150, 150), 120 + 40 * (s - 1.5) + 60 * j, rg.uniform(-100, 100)])
-        gblob(st, cam, p, 200 + 14 * j, (76, 74, 84), 0.14 * a)
+    for j in range(4):
+        rg = np.random.default_rng(300 + j + int(T0 * 10))
+        p = B + np.array([rg.uniform(-150, 150), 120 + 50 * (s - 1.0) + 70 * j, rg.uniform(-100, 100)])
+        gblob(st, cam, p, 220 + 20 * j, (76, 74, 84), 0.12 * a * (1 - clamp((s - 3.5) / 2.5)))
 
 
 def muzzle(st, cam, u, mz, T0):
     s = u - T0
-    if not (-0.02 < s < 0.5):
+    if not (-0.02 < s < 1.2):
         return
     k = clamp(s / 0.5)
-    gblob(st, cam, mz, 330 * (1 - 0.5 * k), (255, 200, 110), 0.95 * (1 - k))
-    gblob(st, cam, mz, 150, (255, 250, 220), 1.0 * (1 - k))
+    if s < 0.5:
+        gblob(st, cam, mz, 330 * (1 - 0.5 * k), (255, 200, 110), 0.95 * (1 - k))
+        gblob(st, cam, mz, 150, (255, 250, 220), 1.0 * (1 - k))
+    sm = clamp(s / 1.2)                                  # the cannon's smoke drifts off
+    gblob(st, cam, mz + np.array([-90 * sm, 40 * sm, 0]), 150 + 130 * sm, (96, 94, 104), 0.3 * (1 - sm))
 
 
 # ================================================================ cameras
+def shake_multi(u):
+    """every shot shakes the camera"""
+    v = np.zeros(3)
+    for T0, ci, B in SHOTS:
+        v += shake(u, T0, 0.35, 15.0)
+    return v
+
+
 def shake(u, t0, dur, amp):
     if not (t0 <= u < t0 + dur):
         return np.zeros(3)
@@ -959,18 +1023,18 @@ def camera(u, w, h):
         k = smooth(prog(u, T_FORT0, T_CANNON))
         tgt = np.array([XW - 140, lerp(450, 520, k), lerp(180, 120, k)])
         return cam_at(tuple(tgt), lerp(0.25, 0.55, k), 0.22, lerp(2300, 2500, k), w, h, 0.46)
-    if u < T_FIRE - 0.3:                         # side on: the horde, the ravine, the fortress with the cannon aimed at them
+    if u < T_FIRE - 0.3:                         # the cannons grow along the roof, one after another
         k = smooth(prog(u, T_CANNON, T_FIRE - 0.3))
-        tgt = np.array([lerp(XW - 140, XW - 330, k), lerp(520, 520, k), 120])
-        return cam_at(tuple(tgt), lerp(0.55, 0.05, k), lerp(0.22, 0.14, k), lerp(2500, 2000, k), w, h, 0.5)
-    if u < T_FIRE2 - 1.2:
-        k = smooth(prog(u, T_FIRE - 0.3, T_FIRE + 3.4))
-        tgt = np.array([lerp(XW - 330, XR0 - 420, k), lerp(520, 240, k), lerp(120, 150, k)]) + shake(u, T_FIRE, 1.2, 26.0)
-        return cam_at(tuple(tgt), lerp(0.05, 0.35, k), lerp(0.14, 0.2, k), lerp(2000, 1750, k), w, h, 0.5)
+        tgt = np.array([XW - 330, lerp(560, 540, k), lerp(150, 140, k)])
+        return cam_at(tuple(tgt), lerp(0.55, 0.2, k), lerp(0.22, 0.14, k), lerp(2500, 2350, k), w, h, 0.5)
+    if u < T_AERIAL0 - 1.2:                      # the volleys: wide, side on - the fortress on the right firing, the horde's bank blowing up on the left
+        k = smooth(prog(u, T_FIRE - 0.3, T_FIRE + 6.0))
+        tgt = np.array([lerp(XW - 330, XR0 - 650, k), lerp(540, 260, k), lerp(140, 200, k)]) + shake_multi(u)
+        return cam_at(tuple(tgt), lerp(0.2, 0.42, k), lerp(0.14, 0.22, k), lerp(2350, 2250, k), w, h, 0.5)
     if u < T_AERIAL0:
-        k = smooth(prog(u, T_FIRE2 - 1.2, T_AERIAL0))
-        tgt = np.array([lerp(XR0 - 420, XW - 200, k), lerp(240, 300, k), 150.0]) + shake(u, T_FIRE2, 1.0, 22.0)
-        return cam_at(tuple(tgt), lerp(0.35, 0.5, k), lerp(0.2, 0.32, k), lerp(1750, 2400, k), w, h, 0.5)
+        k = smooth(prog(u, T_AERIAL0 - 1.2, T_AERIAL0))
+        tgt = np.array([lerp(XR0 - 650, XW + 40, k), lerp(260, 300, k), 150.0]) + shake_multi(u)
+        return cam_at(tuple(tgt), lerp(0.42, 0.5, k), lerp(0.22, 0.32, k), lerp(2250, 2400, k), w, h, 0.5)
     k = smooth(prog(u, T_AERIAL0, T_END))              # rising over the horde's bank: the whole fortress from outside
     tgt = np.array([XW + 40, lerp(300, 120, k), 100.0])
     return cam_at(tuple(tgt), lerp(0.5, 0.62, k), lerp(0.32, 0.62, k), lerp(2400, 3300, k), w, h, 0.5)
@@ -985,7 +1049,8 @@ def world(st, w, h, u):
     motes(st, cam, u)
     top, bot = sky_cols(u)
     fog = tuple(int(lerp(c, 24, 0.25)) for c in bot)
-    tau_list = (tau_of(u, T_FIRE), tau_of(u, T_FIRE2))
+    tau_list = [tau_of(u, t_) for t_, c_, b_ in SHOTS]
+    scorch(st, cam, u)
     # who the camera can see: always draw, labels while the horde is alive and close
     label_on = (u < T_FIRE + 0.2)
     labels = LABELS_A if u < 9.5 else LABELS_B
@@ -1016,18 +1081,13 @@ def world(st, w, h, u):
             yk = keep_top(t0)
             ring(st, cam, (XW, yk, 100), u - t0, 0.5, 380, (235, 240, 255), 7.0, 0.9)
             gblob(st, cam, (XW, yk + 40, 100), 300, (210, 225, 255), 0.35 * (1 - (u - t0) / 0.5))
-    # the cannon
-    rec = max(0.0, 1 - (u - T_FIRE) / 0.5) if u >= T_FIRE else 0.0
-    rec2 = max(0.0, 1 - (u - T_FIRE2) / 0.5) if u >= T_FIRE2 else 0.0
-    mz = cannon(st, cam, u, max(rec, rec2))
-    if mz is not None:
-        muzzle(st, cam, u, mz, T_FIRE)
-        muzzle(st, cam, u, mz, T_FIRE2)
-    explosion(st, cam, u, T_FIRE, BLAST)
-    explosion(st, cam, u, T_FIRE2, BLAST2)
-    smoke_trail(st, cam, u, T_FIRE, BLAST)
-    if u > T_FIRE2 + 1.0:
-        smoke_trail(st, cam, u, T_FIRE2, BLAST2, 0.9)
+    # the cannons: six of them along the roof, firing in rolling volleys
+    mzs = [cannon_at(st, cam, u, ci) for ci in range(NC)]
+    for n_, (T0, ci, B) in enumerate(SHOTS):
+        if mzs[ci] is not None:
+            muzzle(st, cam, u, mzs[ci], T0)
+        explosion(st, cam, u, T0, B, 1.0 if n_ < 3 else 0.85)
+        smoke_trail(st, cam, u, T0, B)
     # a warm glow over everything once the sun comes
     gl = smooth(prog(u, T_FIRE2 - 2.5, T_AERIAL0 + 2))
     if gl > 0.02:
@@ -1041,10 +1101,9 @@ def frame_im(u):
     cool = 0.45 * (1 - smooth(prog(u, T_FIRE2 - 2, T_AERIAL0)))
     im, ex = C.panel(W, H, u, draw, cool=cool, warm=0.35 * smooth(prog(u, T_FIRE2 - 2, T_AERIAL0 + 1)))
     # whip/flash on the big beats
-    if T_FIRE - 0.02 < u < T_FIRE + 0.3:
-        C.overlay(im, (255, 238, 210, int(210 * (1 - (u - T_FIRE) / 0.28))))
-    if T_FIRE2 - 0.02 < u < T_FIRE2 + 0.25:
-        C.overlay(im, (255, 238, 210, int(190 * (1 - (u - T_FIRE2) / 0.23))))
+    for n_, (T0, ci, B) in enumerate(SHOTS):
+        if T0 - 0.02 < u < T0 + 0.22:
+            C.overlay(im, (255, 238, 210, int((105 if n_ < 3 else 55) * (1 - (u - T0) / 0.24))))
     if u < 0.35:
         C.overlay(im, (0, 0, 0, int(255 * (1 - u / 0.35))))
     # the ending line, over the dark aerial view
@@ -1107,13 +1166,13 @@ def audio():
     mix_in(out, tone(80, T_SURGE1 - T_SURGE0, (1, 0.5), a=0.4, d=0.5) * 0.25, T_SURGE0, 0.5, 0.0)
     bed(T_FORT0 + 2.6, T_FIRE, 0.1, 1200, 5000, 32)
     # the cannon: heavy
-    for T0, big in ((T_FIRE, 1.0), (T_FIRE2, 0.85)):
-        burst(T0, 0.9, 30, 600, 1.2 * big, int(T0))
-        burst(T0 + 0.02, 0.5, 1000, 8000, 0.7 * big, int(T0) + 1)
-        mix_in(out, tone(38, 1.4, (1, 0.5), a=0.003, d=1.1), T0, 1.2 * big, 0.0)
-        burst(T0 + 0.3, 1.8, 40, 400, 0.9 * big, int(T0) + 2)
-    for t0 in (T_FIRE + 1.2, T_FIRE + 1.6, T_FIRE + 2.0):
-        burst(t0, 0.3, 60, 1500, 0.3, int(t0 * 7))
+    for n_, (T0, ci, B) in enumerate(SHOTS):
+        big = 1.0 if n_ < 3 else 0.8
+        burst(T0, 0.8, 30, 600, 1.1 * big, 500 + n_)
+        burst(T0 + 0.02, 0.4, 1000, 8000, 0.6 * big, 600 + n_)
+        mix_in(out, tone(38 + 2 * (n_ % 3), 1.2, (1, 0.5), a=0.003, d=0.9), T0, 1.0 * big, 0.0)
+        burst(T0 + 0.35, 1.2, 40, 400, 0.7 * big, 700 + n_)
+    bed(T_FIRE + 0.4, T_AERIAL0, 0.22, 50, 600, 41)
     out = out[:int(VDUR * SR)]
     tt = np.arange(len(out)) / SR
     out *= np.clip((VDUR - tt) / 1.2, 0.0, 1)[:, None]
