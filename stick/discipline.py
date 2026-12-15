@@ -50,8 +50,8 @@ BOLD = N.BOLD
 F = N.F
 
 WHITE = (234, 236, 242)
-HERO = dict(body=WHITE, shirt=(22, 170, 172), pants=(112, 130, 164))        # 07: teal shirt, scarf
-RIVAL = dict(body=WHITE, shirt=(208, 54, 62), pants=(178, 112, 124))        # 01: red shirt, red headband
+HERO = dict(body=WHITE, shirt=(244, 190, 52), pants=(46, 54, 92))           # D: gold shirt, navy shorts, white wristbands
+RIVAL = dict(body=WHITE, shirt=(98, 54, 162), pants=(34, 28, 58))            # X: purple shirt (the colour of the distraction)
 DANCER_A = dict(body=WHITE, shirt=(236, 110, 190), pants=(236, 110, 190))
 DANCER_B = dict(body=WHITE, shirt=(150, 120, 236), pants=(110, 90, 190))
 HK = 0.95
@@ -84,6 +84,14 @@ def headband(st, cam, q, u):
     line(d, [(a[0] - r * 0.95, a[1] - r * 0.06), (a[0], a[1] - r * 0.2), (a[0] + r * 0.95, a[1] - r * 0.06)], (236, 54, 66, 255), 6.5 * z)
     tail = [(a[0] - r * 0.92, a[1] - r * 0.08), (a[0] - r * 1.5, a[1] + r * 0.12 + 5 * math.sin(u * 14)), (a[0] - r * 2.1, a[1] - r * 0.1 + 8 * math.sin(u * 14 + 1))]
     line(d, tail, (236, 54, 66, 255), 6 * z)
+
+
+def wristbands(st, cam, q, col=(250, 250, 252)):
+    d = ImageDraw.Draw(st)
+    for s_ in "lr":
+        a = cam.pt(q["h" + s_] * 0.85 + q["e" + s_] * 0.15)
+        z = cam.scale_at(q["h" + s_])
+        ell(d, a[0], a[1], 5.5 * z, 5.5 * z, col + (255,))
 
 
 def number(st, cam, q, txt, col):
@@ -120,12 +128,12 @@ def fig(st, cam, p, hd, who, expr, u, k=HK, fire=0.0, floor_y=0.0, eyes=True):
     o = HERO if who == "hero" else RIVAL
     sp, q = N.figure_c(st, cam, p, hd, o, expr, k, floor_y=floor_y, eyes=eyes)
     if who == "hero":
-        scarf(st, cam, q, u, hd)
-        number(st, cam, q, "07", (20, 100, 106))
+        wristbands(st, cam, q)
+        number(st, cam, q, "D", (150, 100, 10))
         flames(st, cam, q, u, fire)
     else:
-        headband(st, cam, q, u)
-        number(st, cam, q, "01", (170, 30, 40))
+        wristbands(st, cam, q, (200, 160, 255))
+        number(st, cam, q, "X", (96, 52, 160))
     return sp, q
 
 
