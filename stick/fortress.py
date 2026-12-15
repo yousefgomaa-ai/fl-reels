@@ -857,35 +857,114 @@ def aura(st, cam, u, a):
         line(d, [(c[0] + math.cos(ang) * r0, c[1] + math.sin(ang) * r0), (c[0] + math.cos(ang) * r1, c[1] + math.sin(ang) * r1)], (235, 244, 255, int(rg.uniform(60, 170) * a)), rg.uniform(2, 6))
 
 
+def _wheel(d, cam, wc, a, rec):
+    c = cam.pt(wc)
+    zs = cam.scale_at(wc)
+    r = 56 * zs * a
+    ell(d, c[0], c[1], r + 3.5 * zs, r + 3.5 * zs, (16, 14, 20, 255))                # iron tyre
+    ell(d, c[0], c[1], r, r, (58, 60, 74, 255))
+    ell(d, c[0], c[1], r * 0.9, r * 0.9, (118, 80, 48, 255))                        # oak felloe
+    ell(d, c[0], c[1], r * 0.74, r * 0.74, (26, 18, 14, 255))
+    ell(d, c[0], c[1], r * 0.70, r * 0.70, (96, 64, 38, 255))
+    for sp in range(10):                                                           # spokes
+        ang = sp * math.pi / 5 + 0.15 + rec * 0.4
+        line(d, [(c[0], c[1]), (c[0] + math.cos(ang) * r * 0.72, c[1] + math.sin(ang) * r * 0.72)], (30, 20, 14, 255), 6.5 * zs * a)
+        line(d, [(c[0], c[1]), (c[0] + math.cos(ang) * r * 0.72, c[1] + math.sin(ang) * r * 0.72)], (150, 104, 62, 255), 3.6 * zs * a)
+    ell(d, c[0], c[1], r * 0.2, r * 0.2, (120, 92, 40, 255))                         # brass hub
+    ell(d, c[0] - r * 0.04, c[1] - r * 0.05, r * 0.1, r * 0.1, (236, 204, 120, 255))
+
+
+def _barrel(d, cam, br, mz, a):
+    """a tapered iron barrel with brass bands, a flared muzzle and a round cascabel"""
+    n = 14
+
+    def P(t):
+        return br + (mz - br) * t
+
+    def W(t):
+        return (38 - 14 * t + (7 if t > 0.94 else 0)) * a
+
+    cs = [cam.pt(P(i / n)) for i in range(n + 1)]
+    zs = [cam.scale_at(P(i / n)) for i in range(n + 1)]
+    dx, dy = cs[-1][0] - cs[0][0], cs[-1][1] - cs[0][1]
+    L = math.hypot(dx, dy) or 1.0
+    px, py = -dy / L, dx / L
+    if py > 0:                                          # the perpendicular that points up on screen
+        px, py = -px, -py
+
+    def strip(s0, s1, col, ext=0.0):
+        top = [(cs[i][0] + px * W(i / n) * zs[i] * s0, cs[i][1] + py * W(i / n) * zs[i] * s0) for i in range(n + 1)]
+        bot = [(cs[i][0] + px * W(i / n) * zs[i] * s1, cs[i][1] + py * W(i / n) * zs[i] * s1) for i in range(n + 1)]
+        poly(d, top + bot[::-1], col)
+    strip(1.08, -1.08, (12, 12, 18, 255))               # outline
+    strip(1.0, -1.0, (62, 64, 80, 255))                 # iron
+    strip(1.0, 0.45, (138, 144, 168, 255))              # the moon-lit top
+    strip(0.45, -0.05, (96, 100, 124, 255))
+    strip(-0.55, -1.0, (34, 35, 46, 255))               # the shaded belly
+    for tb in (0.14, 0.38, 0.62, 0.9):                  # brass reinforcing bands
+        i0, i1 = int(tb * n), min(n, int(tb * n) + 1)
+        for (ia, w0, col) in ((i0, 1.12, (88, 62, 20, 255)), (i0, 1.04, (200, 160, 74, 255))):
+            c_ = cs[ia]
+            wv = W(ia / n) * zs[ia] * w0
+            bw = 5.5 * zs[ia] * a
+            ex_, ey_ = dx / L * bw, dy / L * bw
+            poly(d, [(c_[0] + px * wv - ex_, c_[1] + py * wv - ey_), (c_[0] + px * wv + ex_, c_[1] + py * wv + ey_), (c_[0] - px * wv + ex_, c_[1] - py * wv + ey_), (c_[0] - px * wv - ex_, c_[1] - py * wv - ey_)], col)
+    # the flared mouth: a dark bore and a lit lip
+    cm = cs[-1]
+    wm = W(1.0) * zs[-1]
+    ell(d, cm[0], cm[1], wm * 0.95, wm * 0.95, (12, 12, 18, 255))
+    ell(d, cm[0], cm[1], wm * 0.62, wm * 0.62, (2, 2, 4, 255))
+    # the cascabel: a round knob on the breech
+    cb = cs[0]
+    kb_ = 17 * zs[0] * a
+    ell(d, cb[0] - dx / L * kb_ * 1.2, cb[1] - dy / L * kb_ * 1.2, kb_ + 2, kb_ + 2, (12, 12, 18, 255))
+    ell(d, cb[0] - dx / L * kb_ * 1.2, cb[1] - dy / L * kb_ * 1.2, kb_, kb_, (96, 100, 122, 255))
+    ell(d, cb[0] - dx / L * kb_ * 1.2 - kb_ * 0.25, cb[1] - dy / L * kb_ * 1.2 - kb_ * 0.3, kb_ * 0.35, kb_ * 0.35, (190, 196, 216, 255))
+
+
 def cannon_at(st, cam, u, ci):
-    """cannon number ci on the roof: a thick barrel on a wheeled carriage, aimed across the ravine; it grows into place"""
+    """cannon number ci on the roof: iron barrel with brass bands on a wooden carriage and spoked wheels; it grows into place, recoils on each shot"""
     a = smooth(prog(u, C_RISE[ci], C_RISE[ci] + 0.8))
     if a < 0.03:
         return None
     bx, by, bz = CANNONS[ci]
     rec_t = 0.0
+    fuse = 0.0
     for T0, c_, B in SHOTS:
         if c_ == ci and 0 <= u - T0 < 0.5:
             rec_t = max(rec_t, 1 - (u - T0) / 0.5)
-    rec = 36 * rec_t
+        if c_ == ci and 0 < T0 - u < 0.4:
+            fuse = max(fuse, 1 - (T0 - u) / 0.4)
+    rec = 40 * rec_t
     d = ImageDraw.Draw(st)
     base = np.array([bx, by, bz])
-    br = base + np.array([60 + rec, 55, 0]) * a
-    mz = base + np.array([-250 + rec * 0.4, 120, 0]) * a
-    z1 = cam.scale_at(br)
-    blob_shadow(st, cam, bx - 70 + rec * 0.6, by, bz, 150 * a, 62 * a, 0.7 * a)
-    PK.capsule(d, cam.pt(br), cam.pt(mz), 24 * z1 * a, (64, 66, 82), (14, 14, 22))
-    PK.capsule(d, cam.pt(br + np.array([-20, 8, 0]) * a), cam.pt(mz + np.array([60, 4, 0]) * a), 28 * z1 * a, (44, 46, 60), (14, 14, 22))
-    for sgn in (-1, 1):                                  # wheels
-        wc = br + np.array([-60 + rec, -30, sgn * 34]) * a
-        c = cam.pt(wc)
-        r = 44 * cam.scale_at(wc) * a
-        ell(d, c[0], c[1], r, r, (30, 22, 18, 255))
-        ell(d, c[0], c[1], r * 0.82, r * 0.82, (96, 64, 40, 255))
-        for sp in range(8):
-            ang = sp * math.pi / 4 + 0.2
-            line(d, [(c[0], c[1]), (c[0] + math.cos(ang) * r * 0.8, c[1] + math.sin(ang) * r * 0.8)], (40, 26, 18, 255), 3 * cam.scale_at(wc) * 0.5 * a)
-        ell(d, c[0], c[1], r * 0.14, r * 0.14, (160, 160, 170, 255))
+    br = base + np.array([70 + rec, 70, 0]) * a
+    mz = base + np.array([-270 + rec * 0.4, 128, 0]) * a
+    blob_shadow(st, cam, bx - 80 + rec * 0.6, by, bz, 170 * a, 76 * a, 0.75 * a)
+    # far wheel, carriage cheeks, barrel, near wheel (back to front from this camera)
+    sides = sorted((-1, 1), key=lambda sg: -cam.depth(base + np.array([0, 40, sg * 40])))
+    carriage = []
+    for sg in sides:
+        wc = base + np.array([-30 + rec, 46, sg * 46]) * a
+        _wheel(d, cam, wc, a, rec_t)
+        # the wooden cheek: a trapezoid from the trail (rear, low) up to the barrel's trunnion
+        pts3 = [base + np.array([110 + rec, 10, sg * 36]) * a, base + np.array([-130 + rec * 0.6, 54, sg * 36]) * a,
+                base + np.array([-120 + rec * 0.6, 104, sg * 36]) * a, base + np.array([40 + rec, 96, sg * 36]) * a]
+        P_ = [cam.pt(p_) for p_ in pts3]
+        poly(d, P_, (104, 70, 42, 255), (24, 16, 12, 255), 2.2)
+        line(d, [P_[0], P_[3]], (136, 96, 58, 255), 3.0 * cam.scale_at(pts3[0]) * a)
+        for tt_ in (0.3, 0.55, 0.8):
+            line(d, [(P_[0][0] * (1 - tt_) + P_[1][0] * tt_, P_[0][1] * (1 - tt_) + P_[1][1] * tt_), (P_[3][0] * (1 - tt_) + P_[2][0] * tt_, P_[3][1] * (1 - tt_) + P_[2][1] * tt_)], (62, 42, 26, 255), 1.6)
+        if sg == sides[0]:
+            _barrel(d, cam, br, mz, a)           # the barrel sits between the cheeks: draw it after the far one
+    # the near wheel again on top (the cheek loop drew it before the near cheek)
+    wc_n = base + np.array([-30 + rec, 46, sides[1] * 46]) * a
+    _wheel(d, cam, wc_n, a, rec_t)
+    if fuse > 0.02:                                    # the lit fuse at the touch-hole
+        fp = br + np.array([-30, 24, 0]) * a
+        gblob(st, cam, fp, 70, (255, 190, 90), 0.9 * fuse)
+        c = cam.pt(fp)
+        ell(d, c[0], c[1], 5 * cam.scale_at(fp), 5 * cam.scale_at(fp), (255, 244, 200, 255))
     return mz
 
 
