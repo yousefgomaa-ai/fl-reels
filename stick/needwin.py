@@ -445,9 +445,9 @@ S5_X0 = F - 760
 T_FALL, T_LIE_END, T_UP_END = 0.4, 1.7, 3.4
 XF = S5_X0 + BV * T_FALL                    # where he comes off
 X_LIE = XF + 120
-PUSH_V = 540.0
+PUSH_V = 215.0                              # he limps to the line on foot, no bike (as in the original)
 T_FIN = T_UP_END + (F - X_LIE) / PUSH_V
-HERO_END = F + 250
+HERO_END = F + 280
 KB = HK * 1.05
 
 
@@ -469,7 +469,7 @@ def hero_x(u):
         return X_LIE
     if u < T_FIN:
         return X_LIE + PUSH_V * (u - T_UP_END)
-    return F + 250 * (1 - math.exp(-(u - T_FIN) * 2.3))
+    return F + 280 * (1 - math.exp(-(u - T_FIN) * PUSH_V / 280))
 
 
 def build_rival():
@@ -482,23 +482,19 @@ def build_rival():
         if state == "go" and x >= COAST_X:
             state = "coast"
         if state == "coast":
-            v += (22.0 - v) * 3.2 * dt
-            if hero_x(t) > x + 40:
-                state = "panic"
-        elif state == "panic":
-            v += (460.0 - v) * 4.0 * dt
-            if x > F + 30:
+            v += (330.0 - v) * 1.6 * dt
+            if x > F + 40:
                 state = "stop"
         elif state == "stop":
-            v += (0.0 - v) * 8.0 * dt
+            v += (0.0 - v) * 6.0 * dt
         x += v * dt
         t += dt
     return xs
 
 
-COAST_X = F - 280.0
+COAST_X = F - 90.0
 RIV = build_rival()
-T_PASS = next(i * 0.01 for i, (x, st_) in enumerate(RIV) if i * 0.01 > T_UP_END and hero_x(i * 0.01) > x)
+T_PASS = next(i * 0.01 for i, (x, st_) in enumerate(RIV) if i * 0.01 > 0.3 and x > hero_x(i * 0.01))   # the moment the rival is ahead
 
 
 def rival_at(u):
@@ -533,23 +529,13 @@ def draw_hero(st, cam, u):
         sp, q, b = ride(st, cam, xh, LANE_H, HERO_O, "determined", HK, hero_bike_cols(), xh, lean=1.05)
         return sp, "determined"
     v = u - T_FALL
-    # the bike goes over on its side and slides on
-    bike_u = BV * v if v < 0.4 else None
-    slide = 280 * (1 - math.exp(-v * 2.0))
-    roll = 1.45 * smooth(clamp(v / 0.35))
-    bx = XF + slide
-    if u >= T_UP_END - 0.9:                           # he picks it up
-        k2 = smooth(clamp((u - (T_UP_END - 0.9)) / 0.9))
-        bx = lerp(XF + 280, hero_x(u) + 50 - 42 * KB, k2) if u < T_UP_END else hero_x(u) + 50 - 42 * KB
-        roll = 1.45 * (1 - k2)
-    b = Bike(KB, bx, LANE_H + (0 if roll > 0.3 else 38), 0.0, 0.0, roll, 0.0)
+    # the front wheel stops dead, the back end flips up, then the bike falls on its side and stays there
+    pit = -1.05 * smooth(clamp(v / 0.28)) * (1 - smooth(clamp((v - 0.5) / 0.35)))
+    roll = 1.45 * smooth(clamp((v - 0.5) / 0.35))
+    y0 = max(0.0, -(52 * math.sin(pit) + 40 * math.cos(pit) - 40) * KB * 1.0 - 2) if pit < 0 else 0.0
+    bx = XF + 60 * (1 - math.exp(-v * 3.0))
+    b = Bike(KB, bx, LANE_H + (0 if roll > 0.3 else 0), 0.0, pit, roll, y0)
     wa = -(bx) / (Bike.R * KB)
-    if roll < 0.3 and u >= T_UP_END:
-        b = Bike(KB, bx, LANE_H + 38, 0.0, 0.0, roll, 0.0)
-    if u >= T_FIN + 0.25:                       # he lets the bike down on the track and stands there, spent
-        k4 = smooth(clamp((u - T_FIN - 0.25) / 0.45))
-        bx = hero_x(u) - 60 - 20 * k4
-        b = Bike(KB, bx, LANE_H + 38 * (1 - k4) + 0 * k4, 0.0, 0.0, 1.45 * k4, 0.0)
     draw_bike(st, cam, b, -bx / (2 * Bike.R * KB), wa, **hero_bike_cols())
     if u < T_LIE_END:
         x = hero_x(u)
@@ -560,21 +546,20 @@ def draw_hero(st, cam, u):
         g = to_floor(P3s(GETUP, lerp(1.7, 4.6, w_), X_LIE, LANE_H, 0.0, 1.0), 1.0)
         p = blendp_(trip_fwd(1.0, X_LIE, LANE_H), g, smooth(clamp(w_ / 0.15)))
         ex = "determined"
-    elif u < T_FIN:
+    elif u < T_FIN:                                   # up on his feet: a slow, hurt walk to the line
         x = hero_x(u)
-        p = run_s(x, x, LANE_H, 0.0, HK)
-        if u < T_UP_END + 0.25:
+        p = walk_s(x, x, LANE_H, 0.0, HK)
+        if u < T_UP_END + 0.3:
             g = shift3(to_floor(P3s(GETUP, 4.6, X_LIE, LANE_H, 0.0, 1.0), 1.0), x - X_LIE, 0, 0)
-            p = blendp_(g, p, smooth(clamp((u - T_UP_END) / 0.25)))
-        p = push_arm(p, b, HK)
+            p = blendp_(g, p, smooth(clamp((u - T_UP_END) / 0.3)))
         ex = "determined"
-    else:
+    else:                                             # over the line, then he slows to meet them
         x = hero_x(u)
         w_ = u - T_FIN
-        p = run_s(x, x, LANE_H, 0.0, HK)
+        p = walk_s(x, x, LANE_H, 0.0, HK)
         j = loop_s(IDLE, 0.3, 2.5, u, x, LANE_H, 0.0, HK)
-        p = blendp_(push_arm(p, b, HK) if w_ < 0.3 else p, j, smooth(clamp((w_ - 0.15) / 0.5)))
-        ex = "happy" if w_ < 1.4 else "cry"
+        p = blendp_(p, j, smooth(clamp((w_ - 0.8) / 1.0)))
+        ex = "sad" if w_ < 1.4 else "cry"
     sp, _ = figure_c(st, cam, p, 0.0, HERO_O, ex, HK, floor_y=0.0)
     return sp, ex
 
@@ -592,7 +577,7 @@ def draw_rival(st, cam, u):
     elif state == "panic":
         ride(st, cam, x, LANE_R, RIVAL_O, "shocked", RK, rival_bike_cols(), x, theta0=2.0, lean=1.0)
     else:
-        ride(st, cam, x, LANE_R, RIVAL_O, "sad", RK, rival_bike_cols(), x, theta0=2.0, lean=0.7, freeze=x)
+        ride(st, cam, x, LANE_R, RIVAL_O, "laugh", RK, rival_bike_cols(), x, theta0=2.0, mode="up", lean=0.25, freeze=x)
     return x
 
 
@@ -635,13 +620,12 @@ def s5_draw(st, w, h, u):
         fhd = math.pi if arrived else hd
         figure_c(st, cam, dad, fhd, DAD_N, "happy" if not arrived else "cry", 1.0, floor_y=0.0)
         figure_c(st, cam, mom, fhd, MOM_N, "cry" if arrived else "happy", 1.0, floor_y=0.0)
-    confetti(st, w, h, u, smooth(prog(u, T_FIN, T_FIN + 0.4)))
     return {"hsp": hsp, "xh": xh, "xr": xr}
 
 
 def s5(s):
-    im, ex = C.panel(W, H, s, lambda st, w, h: s5_draw(st, w, h, s), cool=0.5 * (1 - smooth(prog(s, T_FIN, T_FIN + 1))), warm=0.5 * smooth(prog(s, T_FIN, T_FIN + 1)))
-    pos1 = s < 1.1 or s >= T_PASS or ex["xh"] > ex["xr"]
+    im, ex = C.panel(W, H, s, lambda st, w, h: s5_draw(st, w, h, s), cool=0.5 * (1 - smooth(prog(s, PAR_T0, PAR_T0 + 1))), warm=0.5 * smooth(prog(s, PAR_T0, PAR_T0 + 1)))
+    pos1 = s < T_PASS
     C.counter(im, 190, 120, "LAP", "4 / 4", 1.0, (240, 244, 255))
     pop = max(0.0, 1 - (s - T_PASS) / 0.25) if s >= T_PASS else 0.0
     C.counter(im, W - 190, 120, "POSITION", "1 / 2" if pos1 else "2 / 2", 1.0, GOLD if pos1 else (255, 120, 110), pop)
@@ -949,7 +933,7 @@ def audio():
     T = SEG_T
     T_G, T_K, T_TR, T_L, T_5 = T[1], T[2], T[3], T[4], T[5]
     t_hush = T_5 + 0.9
-    t_win = T_5 + T_FIN
+    t_win = T_5 + PAR_T0
     # music: drums for the race, a soft piano for the memory, drums again, then the warm theme at the win
     put(out, track("Undaunted.mp3", 60.0, T_G + 0.6), 0.0, 0.7, fin=0.3, fout=0.6)
     put(out, track("Touching Moments Four - Melody.mp3", 4.0, T_L - T_G + 0.4), T_G - 0.1, 1.7, fin=0.4, fout=0.6)
