@@ -64,9 +64,9 @@ T_SURGE0, T_SURGE1 = 14.2, 17.2
 T_FORT0, T_FORT1 = 15.4, 20.4
 T_CANNON = 20.8
 T_FIRE = 24.0                      # the volleys start: many cannons, one after another
-T_FIRE2 = 27.0                     # the sun starts to come up
-T_AERIAL0 = 31.0
-T_END = 36.0
+T_FIRE2 = 26.0                     # the sun starts to come up
+T_AERIAL0 = 28.6
+T_END = 31.4
 VDUR = T_END
 NF = int(round(VDUR / SPEED * FPS))
 
@@ -86,7 +86,7 @@ _RS2 = np.random.default_rng(13)
 SHOTS = []                                                   # (time, cannon, blast position)
 for _n in range(16):
     _ci = _ORDER[_n % len(_ORDER)]
-    _t = T_FIRE + 0.4 * _n + (0.0 if _n < 3 else _RS2.uniform(-0.08, 0.08))
+    _t = T_FIRE + 0.26 * _n + (0.0 if _n < 3 else _RS2.uniform(-0.08, 0.08))
     _x = XR0 - 140.0 - (_n / 15.0) * 1500.0 - _RS2.uniform(0, 160)
     _z = float(np.clip(CANNONS[_ci][2] + _RS2.uniform(-260, 260), -640, 900))
     SHOTS.append((_t, _ci, np.array([_x, 30.0, _z])))
@@ -1107,7 +1107,7 @@ def camera(u, w, h):
         tgt = np.array([XW - 330, lerp(560, 540, k), lerp(150, 140, k)])
         return cam_at(tuple(tgt), lerp(0.55, 0.2, k), lerp(0.22, 0.14, k), lerp(2500, 2350, k), w, h, 0.5)
     if u < T_AERIAL0 - 1.2:                      # the volleys: wide, side on - the fortress on the right firing, the horde's bank blowing up on the left
-        k = smooth(prog(u, T_FIRE - 0.3, T_FIRE + 6.0))
+        k = smooth(prog(u, T_FIRE - 0.3, T_FIRE + 3.8))
         tgt = np.array([lerp(XW - 330, XR0 - 650, k), lerp(540, 260, k), lerp(140, 200, k)]) + shake_multi(u)
         return cam_at(tuple(tgt), lerp(0.2, 0.42, k), lerp(0.14, 0.22, k), lerp(2350, 2250, k), w, h, 0.5)
     if u < T_AERIAL0:
