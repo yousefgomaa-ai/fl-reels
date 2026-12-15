@@ -69,11 +69,11 @@ NF = int(round(VDUR / SPEED * FPS))
 
 XW = 3600.0                      # the wall plane (the horde comes from -x)
 Z0, Z1 = -820.0, 1020.0          # the wall's extent
-HK = 470.0                       # keep height
-HW = 300.0                       # curtain wall height
+HK = 690.0                       # keep height (the crowd is ~260 tall: the fortress towers over it)
+HW = 480.0                       # curtain wall height
 XB = XW + 1000.0                 # the back wall of the courtyard
-BLAST = np.array([XW - 430.0, 30.0, 140.0])
-BLAST2 = np.array([XW - 760.0, 30.0, 380.0])
+BLAST = np.array([XW - 520.0, 30.0, 140.0])
+BLAST2 = np.array([XW - 860.0, 30.0, 380.0])
 
 # ================================================================ the white crowd (instanced, vectorised)
 JN = ["head", "neck", "hip", "el", "hl", "er", "hr", "kl", "fl", "kr", "fr"]
@@ -96,12 +96,12 @@ NH = COLS * ROWS
 _i = np.arange(NH)
 _row, _col = _i // COLS, _i % COLS
 _jx = RS.uniform(-8, 8, NH)
-H_X0 = -300.0 - _row * 100.0 + _jx
+H_X0 = -400.0 - _row * 100.0 + _jx
 H_Z = Z0 + 70 + _col * (Z1 - Z0 - 140) / (COLS - 1) + RS.uniform(-8, 8, NH) + (_row % 2) * 24
 H_V = 360.0 + RS.uniform(-3, 3, NH)
 H_PH = RS.uniform(0, 1, NH)
 H_SC = RS.uniform(0.94, 1.04, NH)
-H_STOP = XW - 215.0 - _row * 100.0 + _jx
+H_STOP = XW - 300.0 - _row * 100.0 + _jx
 H_SWAY = RS.uniform(0, 6.28, NH)
 H_HD = RS.normal(0, 0.08, NH)
 
@@ -200,6 +200,8 @@ def draw_crowd(st, cam, u, tau_list, fog_col, label_t=None, labels=LABELS_A, vis
     order = np.argsort(-depth)
     fr = np.clip((depth - 1100) / 3600, 0, 0.82)
     out = (24, 26, 38)
+    gp = np.stack([x, np.zeros(NH), z], -1)
+    gx, gy, gz = project(cam, gp)
     for i in order:
         if not keep[i] or depth[i] < 120 or depth[i] > 7000:
             continue
@@ -207,6 +209,9 @@ def draw_crowd(st, cam, u, tau_list, fog_col, label_t=None, labels=LABELS_A, vis
         if cx < -260 or cx > W + 260:
             continue
         sc = cam.f / depth[i]
+        if y[i] < 4:
+            sr = 26 * S * sc
+            ell(d, gx[i], gy[i], sr, sr * 0.34, (10, 12, 22, 70))
         base = tuple(int(CROWD[c] * (1 - fr[i]) + fog_col[c] * fr[i]) for c in range(3))
         oc = tuple(int(out[c] * (1 - fr[i]) + fog_col[c] * fr[i]) for c in range(3))
         for a, b, r in BONES:
@@ -458,18 +463,26 @@ def moon(st, cam, u, hy):
 def plain(st, cam, u):
     d = ImageDraw.Draw(st)
     cx = cam.C[0]
-    poly3(d, cam, [(cx - 9000, 0, -4500), (cx + 9000, 0, -4500), (cx + 9000, 0, 6500), (cx - 9000, 0, 6500)], (20, 22, 31, 255))
+    gcol = (40, 46, 66)
+    poly3(d, cam, [(cx - 9000, 0, -4500), (cx + 9000, 0, -4500), (cx + 9000, 0, 6500), (cx - 9000, 0, 6500)], gcol + (255,))
+    # a paved parade ground: faint lines give the floor a readable perspective
+    gl = (58, 66, 92, 255)
+    x0 = int((cx - 4200) // 240) * 240
+    for xx in range(x0, int(cx + 5200), 240):
+        seg3(d, cam, np.array([xx, 0.3, -1500]), np.array([xx, 0.3, 2200]), gl, 1.6)
+    for zz in range(-1440, 2200, 240):
+        seg3(d, cam, np.array([x0, 0.3, zz]), np.array([cx + 5200, 0.3, zz]), gl, 1.6)
     rg = np.random.default_rng(3)
-    for i in range(130):                              # scattered stones
-        x, z = rg.uniform(-2000, 6200), rg.uniform(-1200, 1800)
-        if abs(x - cx) > 4000:
+    for i in range(160):                              # scattered stones
+        x, z = rg.uniform(-2400, 6200), rg.uniform(-1300, 1900)
+        if abs(x - cx) > 4200:
             continue
         c = cam.pt((x, 0, z))
         zz = cam.scale_at((x, 0, z))
-        r = rg.uniform(7, 24) * zz
-        ell(d, c[0], c[1], r, r * 0.42, (36, 38, 52, 255))
-        ell(d, c[0], c[1] - r * 0.12, r * 0.82, r * 0.3, (56, 60, 78, 255))
-    gblob(st, cam, (cam.C[0] + 1700 * cam.fw[0], 20, cam.C[2] + 1700 * cam.fw[2]), 2400, (70, 84, 130), 0.16, 0.12)
+        r = rg.uniform(8, 26) * zz
+        ell(d, c[0], c[1], r, r * 0.42, (30, 34, 50, 255))
+        ell(d, c[0], c[1] - r * 0.12, r * 0.82, r * 0.3, (64, 70, 96, 255))
+    gblob(st, cam, (cam.C[0] + 1700 * cam.fw[0], 20, cam.C[2] + 1700 * cam.fw[2]), 2600, (96, 112, 170), 0.2, 0.14)
 
 
 def motes(st, cam, u, a=1.0):
@@ -580,7 +593,7 @@ def fortress(st, cam, u):
     towers = []
     if f_k > 0.02:
         for zc in (Z0 - 40, Z1 - 160):
-            ht = HW + 230 * smooth(prog(u, T_FORT0, T_FORT0 + 2.2))
+            ht = HW + 260 * smooth(prog(u, T_FORT0, T_FORT0 + 2.2))
             B.append((XW - 160, XW + 160, 0, ht, zc - 40, zc + 240, TOWER, True))
             towers.append((zc, ht))
             if smooth(prog(u, T_FORT0 + 2.0, T_FORT0 + 3.0)) > 0.05:
@@ -596,7 +609,7 @@ def fortress(st, cam, u):
         B.append((xb, XB, 0, he, Z1 - 120, Z1, STONE, True))
         B.append((XB - 120, XB, 0, he, Z0 + 120, Z1 - 120, STONE, True))
         for zc in (Z0 - 40, Z1 - 160):
-            ht = (HW + 230) * enc
+            ht = (HW + 260) * enc
             B.append((XB - 160, XB + 160, 0, ht, zc - 40, zc + 240, TOWER, True))
             if enc > 0.95:
                 merlons(B, XB - 160, XB + 160, ht, zc - 40, zc + 240, ends=True)
@@ -617,16 +630,18 @@ def fortress(st, cam, u):
     for t in B:
         x0, x1, y0, y1, z0, z1, col, seams = t
         if seams:
-            brick_box(d, cam, x0, x1, y0, y1, z0, z1, col, bh=44.0 if y1 > 260 else 38.0, bw=105.0)
+            brick_box(d, cam, x0, x1, y0, y1, z0, z1, col, bh=50.0 if y1 > 260 else 38.0, bw=110.0)
         else:
             box(d, cam, x0, x1, y0, y1, z0, z1, col)
     if f_k > 0.02:
         fa = smooth(prog(u, T_FORT0 + 2.8, T_FORT0 + 3.8))
         if fa > 0.05:                                    # a gate in the keep and red banners on the towers and the keep
-            poly3(d, cam, [(xa - 61, 0, 110), (xa - 61, 0, 210), (xa - 61, 150, 210), (xa - 61, 150, 110)], (26, 28, 40, 255))
-            c = cam.pt((xa - 61, 150, 160))
-            zz_ = cam.scale_at((xa - 61, 150, 160))
-            ell(d, c[0], c[1], 50 * zz_, 30 * zz_, (26, 28, 40, 255))
+            fxg = xa - 62
+            arch = [(fxg, 0, 100), (fxg, 150, 100)] + [(fxg, 150 + 62 * math.sin(a_), 160 - 60 * math.cos(a_)) for a_ in np.linspace(0, math.pi, 14)] + [(fxg, 150, 220), (fxg, 0, 220)]
+            poly(d, [cam.pt(p_) for p_ in arch], (58, 40, 30, 255))
+            for zz_ in (130, 160, 190):
+                seg3(d, cam, np.array([fxg - 0.5, 0, zz_]), np.array([fxg - 0.5, 190 if zz_ == 160 else 170, zz_]), (36, 24, 18, 255), 2.2)
+            poly(d, [cam.pt(p_) for p_ in arch] + [cam.pt(arch[0])], (36, 24, 18, 0), (190, 194, 212, 255), 3)
             for (fx, fy, fz) in [(xa - 20, kt + 44, 100)] + [(XW, ht0 + 44, zc0 + 100) for zc0, ht0 in towers]:
                 seg3(d, cam, np.array([fx, fy, fz]), np.array([fx, fy + 150, fz]), (70, 60, 56, 255), 5)
                 P = [cam.pt((fx - 6 - 11 * i, fy + 150 - 8 - 3.5 * i + 6 * math.sin(u * 5 - i * 0.8), fz)) for i in range(0, 8)]
@@ -779,29 +794,29 @@ def camera(u, w, h):
         k = smooth(prog(u, T_BUILD, T_JUMP + 1.0))
         tgt = np.array([lerp(X_STOP + 160, XW - 260, k), lerp(130, 190, k), lerp(60, 120, k)]) + shake(u, T_BUILD + 0.35, 6.0, 16.0)
         return cam_at(tuple(tgt), lerp(-0.5, -0.62, k), lerp(0.05, 0.12, k), lerp(820, 1100, k), w, h, 0.56)
-    if u < T_FORT0 + 1.5:                                       # the wall surges: climb with him, then pull out to the horde's side
+    if u < T_FORT0 + 1.5:                                       # the wall surges: climb with him, then pull out over the horde
         k = smooth(prog(u, T_JUMP + 1.2, T_FORT0 + 1.5))
-        tgt = np.array([XW - 200 - 20 * k, lerp(190, 330, k), lerp(120, 180, k)])
-        return cam_at(tuple(tgt), lerp(-0.62, 0.5, k), lerp(0.12, 0.2, k), lerp(1100, 2100, k), w, h, 0.46)
-    if u < T_CANNON:                                            # the reveal: the fortress over the horde
+        tgt = np.array([XW - 200 - 20 * k, lerp(190, 470, k), lerp(120, 180, k)])
+        return cam_at(tuple(tgt), lerp(-0.62, 0.5, k), lerp(0.12, 0.24, k), lerp(1100, 2500, k), w, h, 0.46)
+    if u < T_CANNON:                                            # the reveal: the whole fortress over the horde
         k = smooth(prog(u, T_FORT0 + 1.5, T_CANNON))
-        tgt = np.array([XW - 200, lerp(330, 400, k), lerp(180, 120, k)])
-        return cam_at(tuple(tgt), lerp(0.5, 0.34, k), 0.2, lerp(2100, 1750, k), w, h, 0.46)
-    if u < T_FIRE - 0.3:                                        # orbit round to the hero and the cannon
+        tgt = np.array([XW - 200, lerp(470, 520, k), lerp(180, 120, k)])
+        return cam_at(tuple(tgt), lerp(0.5, 0.36, k), 0.24, lerp(2500, 2100, k), w, h, 0.46)
+    if u < T_FIRE - 0.3:                                        # up and over the keep, to the hero and the cannon (high: nothing to cut through)
         k = smooth(prog(u, T_CANNON, T_FIRE - 0.3))
-        tgt = np.array([lerp(XW - 200, XW - 90, k), lerp(400, 440, k), lerp(120, 160, k)])
-        return cam_at(tuple(tgt), lerp(0.34, -0.5, k), lerp(0.2, 0.3, k), lerp(1750, 1050, k), w, h, 0.56)
+        tgt = np.array([lerp(XW - 200, XW - 60, k), lerp(520, 720, k), lerp(120, 180, k)])
+        return cam_at(tuple(tgt), lerp(0.36, -0.3, k), lerp(0.24, 0.42, k), lerp(2100, 1250, k), w, h, 0.56)
     if u < T_FIRE2 - 1.2:
         k = smooth(prog(u, T_FIRE + 0.2, T_FIRE + 3.2))
-        tgt = np.array([lerp(XW - 90, XW - 520, k), lerp(440, 190, k), lerp(160, 150, k)]) + shake(u, T_FIRE, 1.2, 26.0)
-        return cam_at(tuple(tgt), lerp(-0.5, 0.5, k), lerp(0.3, 0.16, k), lerp(1050, 2100, k), w, h, 0.56)
+        tgt = np.array([lerp(XW - 60, XW - 560, k), lerp(720, 220, k), lerp(180, 150, k)]) + shake(u, T_FIRE, 1.2, 26.0)
+        return cam_at(tuple(tgt), lerp(-0.3, 0.45, k), lerp(0.42, 0.3, k), lerp(1250, 2300, k), w, h, 0.56)
     if u < T_AERIAL0:
         k = smooth(prog(u, T_FIRE2 - 1.2, T_AERIAL0))
-        tgt = np.array([XW - 480, lerp(190, 120, k), 150.0]) + shake(u, T_FIRE2, 1.0, 22.0)
-        return cam_at(tuple(tgt), lerp(0.5, 0.3, k), lerp(0.16, 0.45, k), lerp(2100, 1900, k), w, h, 0.55)
+        tgt = np.array([XW - 480, lerp(220, 120, k), 150.0]) + shake(u, T_FIRE2, 1.0, 22.0)
+        return cam_at(tuple(tgt), lerp(0.45, 0.3, k), lerp(0.3, 0.5, k), lerp(2300, 2100, k), w, h, 0.55)
     k = smooth(prog(u, T_AERIAL0, T_END))
     tgt = np.array([lerp(XW - 200, XW + 400, k), lerp(120, 0, k), 100.0])
-    return cam_at(tuple(tgt), lerp(0.3, 0.9, k), lerp(0.45, 0.95, k), lerp(1900, 3100, k), w, h, 0.5)
+    return cam_at(tuple(tgt), lerp(0.3, 0.9, k), lerp(0.5, 0.95, k), lerp(2100, 3300, k), w, h, 0.5)
 
 
 # ================================================================ the frame
