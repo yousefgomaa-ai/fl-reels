@@ -152,6 +152,9 @@ def draw(st, cam, p, hd, spec, style, expr="neutral", k=1.0, extras=()):
         else:                                       # head
             hp = np.array(cam.pt(q["head"]))
             R = 30 * S * cam.scale_at(q["head"]) * head_s * k
+            if style in ('cartoon', 'hose', 'line'):                  # a neck: the head must not float above the shoulders
+                nk = np.array(cam.pt(q['neck']))
+                tube(d, nk, hp, R * 0.46, R * 0.4, SKIN, ol, 2.2, round_end=False)
             if ol:
                 ell(d, hp[0], hp[1], R + 2.4, R + 2.4, ol + (255,))
             ell(d, hp[0], hp[1], R, R, SKIN + (255,))

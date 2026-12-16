@@ -25,6 +25,8 @@ from PIL import Image, ImageDraw, ImageFilter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import needwin as N  # noqa
+import stylefig as SF  # noqa
+import biz as BZ  # noqa
 import closer as C  # noqa
 import porchlight as PL  # noqa
 import perfect_wave as PW  # noqa
@@ -48,9 +50,11 @@ HW, HH = W, H // 2
 
 SADC, IDLE, SIT, UPSET, KNEEL, TYPE = "079/79_71", "079/79_73", "013/13_04", "079/79_74", "023/23_03", "079/79_85"
 WHITE = (234, 236, 242)
-DADS = [dict(body=WHITE, shirt=(160, 62, 70), pants=(54, 56, 70)), dict(body=WHITE, shirt=(58, 128, 176), pants=(70, 78, 98))]
-SONS = [dict(body=WHITE, shirt=(176, 98, 104), pants=(60, 62, 78)), dict(body=WHITE, shirt=(104, 168, 208), pants=(70, 78, 98))]
-KIDS = [dict(body=WHITE, shirt=c, pants=(90, 92, 110)) for c in ((170, 150, 80), (120, 160, 110), (150, 120, 170))]
+DADS = [dict(body=WHITE, shirt=(122, 52, 60), pants=(38, 42, 58), acc=("glasses",)),          # dad #1: stern, glasses
+        dict(body=WHITE, shirt=(46, 104, 152), pants=(42, 48, 66), acc=("mustache",))]       # dad #2: warm, moustache
+SONS = [dict(body=WHITE, shirt=(146, 84, 90), pants=(44, 48, 64), acc=("cap",)), dict(body=WHITE, shirt=(84, 142, 188), pants=(44, 50, 70), acc=("cap",))]
+MEN = [dict(SONS[0], acc=()), dict(SONS[1], acc=())]                                        # the sons, ten years later
+KIDS = [dict(body=WHITE, shirt=c, pants=(60, 62, 80), acc=()) for c in ((150, 130, 70), (100, 140, 96), (130, 100, 150))]
 KS = 0.68                           # a boy
 LBL = ["DAD #1", "DAD #2"]
 
@@ -62,8 +66,28 @@ NF = int(round(VDUR / SPEED * FPS))
 T_END_TXT = VDUR - 3.4
 
 
+def cap_fn(col):
+    def fn(d, cam, q, hd, hp, R, ps):
+        d.chord(((hp[0] - R * 1.05) * K, (hp[1] - R * 1.0) * K, (hp[0] + R * 1.05) * K, (hp[1] + R * 0.6) * K), 180, 360, fill=tint(col, 0.75) + (255,))
+        d.chord(((hp[0] - R * 1.05) * K, (hp[1] - R * 1.0) * K, (hp[0] + R * 1.05) * K, (hp[1] + R * 0.6) * K), 180, 360, outline=(18, 18, 24, 255), width=int(2.2 * K))
+    return fn
+
+
 def fig(st, cam, p, hd, spec, expr, k, floor_y=0.0):
-    return N.figure_c(st, cam, p, hd, spec, expr, k, floor_y=floor_y)
+    """look B: a clothed cartoon, drawn from the same mocap pose; a soft contact shadow under the feet"""
+    q = BZ.full(p, hd)
+    if floor_y is not None:
+        d = ImageDraw.Draw(st)
+        fx = (q["fl"][0] + q["fr"][0]) / 2
+        fz = (q["fl"][2] + q["fr"][2]) / 2
+        for kk, al in ((1.0, 60), (0.7, 70), (0.42, 80)):
+            pts = [cam.pt((fx + math.cos(t) * 70 * k * kk, floor_y + 0.8, fz + math.sin(t) * 34 * k * kk)) for t in np.linspace(0, 2 * math.pi, 22)]
+            poly(d, pts, (4, 5, 10, al))
+    acc = []
+    for a_ in spec.get("acc", ()):
+        acc.append(cap_fn(spec["shirt"]) if a_ == "cap" else (SF.glasses if a_ == "glasses" else SF.mustache))
+    SF.draw(st, cam, p, hd, spec, "cartoon", expr, k, extras=tuple(acc))
+    return {"head": cam.pt(q["head"])}, q
 
 
 def quad(cam, c3, w, h, rot=0.0):
@@ -98,79 +122,92 @@ def paper(st, cam, c3, w=70, h=92, rot=0.0, label="0", col=(214, 40, 48), a=1.0,
 
 # ================================================================ backgrounds: cold and grey above, warm and sunny below
 def bg_track(st, cam, w, h, ph, u):
-    top, bot = ((120, 132, 158), (196, 202, 216)) if ph == 0 else ((96, 168, 236), (252, 230, 178))
-    sky(st, top, bot, stars=False)
+    top, bot = ((8, 12, 28), (44, 58, 98)) if ph == 0 else ((18, 14, 34), (136, 74, 66))
+    sky(st, top, bot, stars=(ph == 0))
     d = ImageDraw.Draw(st)
-    grass = (92, 112, 100) if ph == 0 else (100, 176, 92)
-    trk = (150, 96, 92) if ph == 0 else (204, 106, 74)
+    grass = (22, 44, 40) if ph == 0 else (30, 62, 42)
+    trk = (104, 62, 62) if ph == 0 else (150, 78, 56)
     cx = cam.C[0]
     poly3(d, cam, [(cx - 6000, 0, -3000), (cx + 6000, 0, -3000), (cx + 6000, 0, 3000), (cx - 6000, 0, 3000)], grass + (255,))
     poly3(d, cam, [(cx - 6000, 0.3, -160), (cx + 6000, 0.3, -160), (cx + 6000, 0.3, 190), (cx - 6000, 0.3, 190)], trk + (255,))
     for zz in (-90, 15, 120):
-        poly3(d, cam, [(cx - 6000, 0.6, zz - 2), (cx + 6000, 0.6, zz - 2), (cx + 6000, 0.6, zz + 2), (cx - 6000, 0.6, zz + 2)], (240, 240, 244, 255))
-    # a fence and trees along the far side
+        poly3(d, cam, [(cx - 6000, 0.6, zz - 2), (cx + 6000, 0.6, zz - 2), (cx + 6000, 0.6, zz + 2), (cx - 6000, 0.6, zz + 2)], (186, 188, 200, 255))
+    # a fence, dark trees, floodlights
     for xx in np.arange(int((cx - 2500) // 120) * 120, cx + 3000, 120):
-        seg3(d, cam, np.array([xx, 0, 330]), np.array([xx, 80, 330]), (220, 220, 226, 255), 4)
-    seg3(d, cam, np.array([cx - 3000, 70, 330]), np.array([cx + 3000, 70, 330]), (220, 220, 226, 255), 4)
+        seg3(d, cam, np.array([xx, 0, 330]), np.array([xx, 80, 330]), (110, 114, 130, 255), 4)
+    seg3(d, cam, np.array([cx - 3000, 70, 330]), np.array([cx + 3000, 70, 330]), (110, 114, 130, 255), 4)
     rg = np.random.default_rng(4)
     for xx in np.arange(int((cx - 2500) // 330) * 330, cx + 3000, 330):
         zz = 700 + rg.uniform(-60, 60)
-        seg3(d, cam, np.array([xx, 0, zz]), np.array([xx, 190, zz]), (80, 62, 44, 255), 9)
+        seg3(d, cam, np.array([xx, 0, zz]), np.array([xx, 190, zz]), (30, 24, 20, 255), 9)
         c = cam.pt((xx, 260, zz))
         r = 120 * cam.scale_at((xx, 0, zz))
-        tc = (62, 82, 72) if ph == 0 else (60, 140, 70)
-        ell(d, c[0], c[1], r * 0.85, r, tc + (255,))
-    if ph == 1:
-        gblob(st, cam, (cx + 900, 900, 2400), 1100, (255, 230, 170), 0.35)
+        ell(d, c[0], c[1], r * 0.85, r, ((14, 26, 30) if ph == 0 else (18, 38, 30)) + (255,))
+    for xx in np.arange(int((cx - 2500) // 900) * 900, cx + 3000, 900):
+        seg3(d, cam, np.array([xx, 0, 420]), np.array([xx, 520, 420]), (60, 64, 84, 255), 8)
+        gblob(st, cam, (xx, 540, 420), 420, (200, 214, 255) if ph == 0 else (255, 210, 150), 0.55)
+        gblob(st, cam, (xx, 5, 120), 700, (200, 214, 255) if ph == 0 else (255, 210, 150), 0.16, 0.2)
+    if ph == 0:
+        rg2 = np.random.default_rng(int(u * 18))
+        for _ in range(40):                              # drizzle
+            x, y, z = cx + rg2.uniform(-900, 900), rg2.uniform(30, 520), rg2.uniform(-300, 300)
+            a_, b_ = cam.pt((x, y, z)), cam.pt((x - 12, y - 40, z))
+            line(ImageDraw.Draw(st), [a_, b_], (170, 190, 230, 110), 1.4)
     # the finish line and tape
     FL = FINISH
     for k_ in range(10):
         for j in range(2):
             poly3(d, cam, [(FL + j * 16, 0.9, -160 + k_ * 35), (FL + j * 16 + 16, 0.9, -160 + k_ * 35), (FL + j * 16 + 16, 0.9, -160 + (k_ + 1) * 35), (FL + j * 16, 0.9, -160 + (k_ + 1) * 35)],
-                  ((250, 250, 250) if (k_ + j) % 2 else (40, 40, 48)) + (255,))
+                  ((230, 230, 236) if (k_ + j) % 2 else (24, 24, 30)) + (255,))
     for zz in (-175, 205):
-        seg3(d, cam, np.array([FL + 8, 0, zz]), np.array([FL + 8, 230, zz]), (200, 200, 210, 255), 8)
-    poly3(d, cam, [(FL - 4, 205, -190), (FL + 20, 205, -190), (FL + 20, 245, 220), (FL - 4, 245, 220)], (40, 44, 64, 255))
+        seg3(d, cam, np.array([FL + 8, 0, zz]), np.array([FL + 8, 230, zz]), (150, 154, 170, 255), 8)
+    poly3(d, cam, [(FL - 4, 205, -190), (FL + 20, 205, -190), (FL + 20, 245, 220), (FL - 4, 245, 220)], (20, 24, 40, 255))
     c = cam.pt((FL + 10, 225, 15))
     z = cam.scale_at((FL + 10, 225, 15))
     if cam.depth((FL + 10, 225, 15)) > 60:
-        PW.spaced(d, c[0] * K, (c[1] - 16 * z) * K, "FINISH", font(BOLD, int(clamp(34 * z * K, 8, 220))), (240, 244, 255, 255), 5)
+        PW.spaced(d, c[0] * K, (c[1] - 16 * z) * K, "FINISH", font(BOLD, int(clamp(34 * z * K, 8, 220))), (230, 236, 250, 255), 5)
 
 
 FINISH = 1500.0
 
 
 def bg_room(st, cam, w, h, ph, u, kind="school"):
-    wall, floor = ((112, 118, 134), (88, 82, 92)) if ph == 0 else ((240, 214, 168), (178, 128, 82))
-    sky(st, wall, tint(wall, 0.92), stars=False)
+    wall, floor = ((36, 42, 60), (30, 30, 40)) if ph == 0 else ((86, 62, 46), (84, 56, 36))
+    sky(st, wall, tint(wall, 0.85), stars=False)
     d = ImageDraw.Draw(st)
-    cx = 80.0
     poly3(d, cam, [(-1200, 0, 380), (1200, 0, 380), (1200, 700, 380), (-1200, 700, 380)], wall + (255,))
     poly3(d, cam, [(-1200, 0, -900), (1200, 0, -900), (1200, 0, 380), (-1200, 0, 380)], floor + (255,))
     for zz in np.arange(-880, 380, 90):
-        seg3(d, cam, np.array([-1200, 0.4, zz]), np.array([1200, 0.4, zz]), tint(floor, 0.8) + (255,), 2)
-    # a window: grey rain above, sunshine below
+        seg3(d, cam, np.array([-1200, 0.4, zz]), np.array([1200, 0.4, zz]), tint(floor, 0.7) + (255,), 2)
+    # a window onto the night: rain and the odd flash of lightning above, a warm dusk below
     wx0, wx1, wy0, wy1 = 360, 640, 190, 470
-    sc = (150, 160, 178) if ph == 0 else (170, 214, 250)
+    flash = 0.0
+    if ph == 0:
+        ft = u % 4.6
+        flash = max(0.0, 1 - abs(ft - 1.0) / 0.12) * 0.6
+    sc = (int(24 + 120 * flash), int(30 + 120 * flash), int(50 + 120 * flash)) if ph == 0 else (60, 44, 70)
     poly3(d, cam, [(wx0, wy0, 378), (wx1, wy0, 378), (wx1, wy1, 378), (wx0, wy1, 378)], sc + (255,))
     for xx in (wx0, (wx0 + wx1) / 2, wx1):
-        seg3(d, cam, np.array([xx, wy0, 377]), np.array([xx, wy1, 377]), tint(wall, 0.6) + (255,), 6)
-    seg3(d, cam, np.array([wx0, (wy0 + wy1) / 2, 377]), np.array([wx1, (wy0 + wy1) / 2, 377]), tint(wall, 0.6) + (255,), 6)
+        seg3(d, cam, np.array([xx, wy0, 377]), np.array([xx, wy1, 377]), tint(wall, 0.5) + (255,), 6)
+    seg3(d, cam, np.array([wx0, (wy0 + wy1) / 2, 377]), np.array([wx1, (wy0 + wy1) / 2, 377]), tint(wall, 0.5) + (255,), 6)
     if ph == 0:
         rg = np.random.default_rng(int(u * 14))
         for _ in range(26):                              # rain on the glass
             x, y = rg.uniform(wx0, wx1), rg.uniform(wy0, wy1)
-            seg3(d, cam, np.array([x, y, 376]), np.array([x - 4, y - 24, 376]), (210, 220, 236, 200), 1.6)
+            seg3(d, cam, np.array([x, y, 376]), np.array([x - 4, y - 24, 376]), (150, 170, 210, 180), 1.6)
+        gblob(st, cam, (60, 470, 100), 520, (120, 140, 210), 0.12 + 0.3 * flash)
     else:
-        gblob(st, cam, (500, 330, 360), 420, (255, 236, 180), 0.5)
-    # a shelf with books, a clock
-    box(d, cam, -520, -200, 250, 258, 320, 372, tint(wall, 0.7))
-    for j, cc in enumerate(((180, 80, 80), (80, 120, 180), (220, 190, 90), (90, 160, 110), (150, 100, 170))):
-        box(d, cam, -500 + j * 52, -470 + j * 52, 258, 258 + 56 + 10 * (j % 3), 330, 362, tint(cc, 0.8 if ph == 0 else 1.0))
+        gblob(st, cam, (500, 300, 360), 360, (255, 170, 100), 0.18)
+    # a shelf with books
+    box(d, cam, -520, -200, 250, 258, 320, 372, tint(wall, 0.6))
+    for j, cc in enumerate(((120, 60, 60), (60, 90, 140), (150, 130, 70), (70, 120, 90), (110, 80, 130))):
+        box(d, cam, -500 + j * 52, -470 + j * 52, 258, 258 + 56 + 10 * (j % 3), 330, 362, tint(cc, 0.8))
+    # the lamp: cold and thin above, a warm pool of light below
     if ph == 1:
-        gblob(st, cam, (60, 420, 100), 560, (255, 214, 150), 0.35)
+        gblob(st, cam, (170, 260, 60), 620, (255, 190, 110), 0.55)
+        gblob(st, cam, (170, 110, 60), 420, (255, 200, 130), 0.3, 0.6)
     else:
-        gblob(st, cam, (60, 470, 100), 420, (170, 180, 210), 0.2)
+        gblob(st, cam, (170, 260, 60), 420, (160, 176, 230), 0.22)
 
 
 # ================================================================ 1  HOOK
@@ -419,53 +456,67 @@ def letter(st, cam, c3, big=True):
 
 
 def s4_draw(st, w, h, u, ph):
-    cam = cam_at((90, 140, 0), 0.38, 0.1, 880, w, h, 0.55)
-    bg_room(st, cam, w, h, ph, u)
-    d = ImageDraw.Draw(st)
     ex = {}
     sx, sz = 0.0, 0.0
     if ph == 0:
-        # he stands with the rejection letter, then hides it behind his back
+        cam = cam_at((40, 150, 0), 0.38, 0.1, 800, w, h, 0.55)
+        bg_room(st, cam, w, h, ph, u)
+        hd = -math.pi / 2 + 0.55                     # three-quarters toward the camera
+        fwd = np.array([math.cos(hd), 0.0, math.sin(hd)])
         hide = smooth(prog(u, 2.4, 3.4))
-        p = loop_s(IDLE, 0.3, 2.5, u, sx, sz, 0.0, 1.0)
-        if hide > 0.01:
+        p = loop_s(IDLE, 0.3, 2.5, u, sx, sz, hd, 1.0)
+        if hide > 0.01:                              # his hands go behind his back with the letter
             p = dict(p)
-            back = p["hip"] + np.array([-24, -4, 0])
-            for s_, zo in (("l", -16), ("r", 16)):
-                hn = back + np.array([0, 0, zo])
-                el = (p["neck"] * 0.35 + hn * 0.65) + np.array([-10, 0, zo * 0.5])
+            lat = np.array([-math.sin(hd), 0.0, math.cos(hd)])
+            back = p["hip"] - fwd * 26 + np.array([0, -4, 0])
+            for s_, sg in (("l", -1), ("r", 1)):
+                hn = back + lat * sg * 14
+                el = (p["neck"] * 0.35 + hn * 0.65) - fwd * 8 + lat * sg * 8
                 p["h" + s_] = p["h" + s_] * (1 - hide) + hn * hide
                 p["e" + s_] = p["e" + s_] * (1 - hide) + el * hide
-        front = np.array([sx + 40, 120.0, sz + 4])
-        behind = np.array([sx - 46, 88.0, sz + 4])
+        front = np.array([sx, 118.0, sz]) + fwd * 40
+        behind = np.array([sx, 92.0, sz]) - fwd * 46
         c3 = front * (1 - hide) + behind * hide
         if hide < 0.55:
-            fig(st, cam, p, 0.0, SONS[0], "sad", 1.0)
+            fig(st, cam, p, hd, MEN[0], "sad", 1.0)
             letter(st, cam, c3)
         else:
-            letter(st, cam, c3)
-            fig(st, cam, p, 0.0, SONS[0], "sad", 1.0)
+            letter(st, cam, c3)                       # behind him: the body covers it
+            fig(st, cam, p, hd, MEN[0], "sad", 1.0)
         ex["sp"] = {"head": cam.pt(p["head"])}
     else:
-        # he reads it, puts it down, sits and writes a new application
+        cam = cam_at((90, 150, 0), -0.95, 0.12, 900, w, h, 0.55)       # across the laptop, so we see his face lit by the screen
+        bg_room(st, cam, w, h, ph, u)
+        d = ImageDraw.Draw(st)
         sit_k = smooth(prog(u, 2.6, 3.5))
-        wood = (150, 108, 70)
+        wood = (110, 78, 52)
+        # he reads it, puts it down, sits and writes a new application
+        sit_hd = 0.0
+        stand_hd = -math.pi / 2 + 0.55 * 0 + 0.0
         desk(d, cam, 90, 300, -70, 90, DESK4, wood)
-        chair(d, cam, 20, sz, (120, 80, 60), 46.0)
-        # laptop: base on the desk and a screen facing him, filling with the new application
-        box(d, cam, 120, 200, DESK4, DESK4 + 4, -42, 42, (170, 174, 186))
+        chair(d, cam, 20, sz, (90, 62, 44), 46.0)
+        box(d, cam, 120, 200, DESK4, DESK4 + 4, -42, 42, (150, 154, 168))
         scr = [cam.pt((200, DESK4 + 4, -42)), cam.pt((200, DESK4 + 4, 42)), cam.pt((214, DESK4 + 84, 42)), cam.pt((214, DESK4 + 84, -42))]
-        poly(d, scr, (16, 20, 32, 255), (150, 154, 170, 255), 2)
-        gblob(st, cam, (210, DESK4 + 44, 0), 150, (170, 220, 255), 0.45 * sit_k)
-        if sit_k > 0.3:
-            nl = int(prog(u, 3.6, 9.0) * 8)
-            for j in range(nl):
-                yy = DESK4 + 76 - j * 8.5
-                line(d, [cam.pt((200.8 + 0.15 * j, yy, -34)), cam.pt((200.8 + 0.15 * j, yy, -34 + 30 + (j * 23) % 40))], (170, 220, 255, 255), 1.8)
+        poly(d, scr, (14, 18, 28, 255), (130, 134, 150, 255), 2)
         stand = loop_s(IDLE, 0.3, 2.5, u, sx, sz, 0.0, 1.0)
         sitp = seated_typing(u, 20, sz)
         p = N.blendp_(stand, sitp, sit_k)
-        fig(st, cam, p, 0.0, SONS[1], "sad" if u < 3.4 else "determined", 1.0)
+        gblob(st, cam, (190, DESK4 + 40, 0), 320, (170, 220, 255), 0.55 * sit_k)         # the screen lights his face
+        fig(st, cam, p, 0.0, MEN[1], "sad" if u < 3.4 else "determined", 1.0)
+        # the application, floating above the laptop: a card whose lines fill in
+        if sit_k > 0.3:
+            card = np.array([175.0, DESK4 + 150.0, 0.0])
+            P_ = quad(cam, card, 120, 86, 0.0)
+            poly(d, P_, (232, 240, 252, int(255 * sit_k)), (110, 130, 170, 255), 1.6)
+            cc = cam.pt(card)
+            zc = cam.scale_at(card)
+            f_ = font(BOLD, int(clamp(11 * zc * K, 6, 90)))
+            tw = f_.getlength("NEW APPLICATION")
+            ImageDraw.Draw(st).text((cc[0] * K - tw / 2, (cc[1] - 34 * zc) * K), "NEW APPLICATION", font=f_, fill=(30, 50, 90, 255))
+            nl = int(prog(u, 3.6, 9.0) * 8)
+            for j in range(nl):
+                yy = -18 + j * 7
+                line(d, [(cc[0] - 46 * zc, cc[1] + yy * zc), (cc[0] - 46 * zc + (60 + (j * 23) % 30) * zc, cc[1] + yy * zc)], (90, 110, 160, 255), 1.8)
         if u < 2.6:
             letter(st, cam, np.array([sx + 40, 120.0, sz + 4]))
         else:
