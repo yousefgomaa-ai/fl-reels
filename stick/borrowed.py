@@ -85,7 +85,15 @@ def hat_fn(d, cam, q, hd, hp, R, ps):
 
 def fig(st, cam, p, hd, spec, expr, k, floor_y=None):
     """the channel's usual figure: white (or grey for the crowd), shaded, with eyes"""
-    sp, q = T.BZ.figure3(st, cam, p, hd, spec["body"], None, expr, None, floor_y is not None, True)
+    if floor_y is not None:
+        q0 = T.BZ.full(p, hd)
+        d = ImageDraw.Draw(st)
+        fx = (q0["fl"][0] + q0["fr"][0]) / 2
+        fz = (q0["fl"][2] + q0["fr"][2]) / 2
+        for kk, al in ((1.0, 50), (0.7, 60), (0.42, 70)):
+            pts = [cam.pt((fx + math.cos(t_) * 52 * k * kk, floor_y + 0.8, fz + math.sin(t_) * 24 * k * kk)) for t_ in np.linspace(0, 2 * math.pi, 22)]
+            poly(d, pts, (4, 5, 10, al))
+    sp, q = T.BZ.figure3(st, cam, p, hd, spec["body"], None, expr, None, False, True)
     return {"head": cam.pt(q["head"])}, q
 
 
@@ -275,6 +283,11 @@ def bg(st, cam, w, h, ph, u):
         seg3(d, cam, np.array([xx, yy, zz]), np.array([xx + rg2.uniform(-60, 60), yy, zz + rg2.uniform(-18, 18)]), (26, 32, 52, 255), 3)
     for xx in np.arange(X_BANK + 40, X_TOP, 70):  # terraces on the slope face
         seg3(d, cam, np.array([xx, gy(xx) + 0.8, -296]), np.array([xx + 36, gy(xx + 36) + 0.8, -296]), (70, 80, 110, 255), 3)
+    if ph == 1:                                   # the stones he trips over on the slope
+        for rx in (1708.0, 2004.0):
+            ry = gy(rx)
+            box(d, cam, rx - 26, rx + 26, ry, ry + 30, -22, 22, (128, 134, 156))
+            box(d, cam, rx - 14, rx + 30, ry + 30, ry + 46, -14, 14, (150, 156, 178))
     # the cliff
     bx0, bx1 = X_WALL - 520, X_WALL + 700
     wall = (50, 60, 90) if sun < 0.2 else (120, 100, 96)
