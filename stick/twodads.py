@@ -59,9 +59,10 @@ KS = 0.68                           # a boy
 LBL = ["DAD #1", "DAD #2"]
 
 # ------------------------------------------------------------------ timeline
-S1D, S2D, S3D, S4D = 3.0, 7.0, 7.0, 10.0
-SCENES_T = [0.0, S1D, S1D + S2D, S1D + S2D + S3D]
-VDUR = S1D + S2D + S3D + S4D
+DT = 0.8                                  # the film opens already in the race: the boys are mid-run at second 0
+S2D, S3D, S4D = 6.2, 7.0, 10.0
+SCENES_T = [0.0, S2D, S2D + S3D]
+VDUR = S2D + S3D + S4D
 NF = int(round(VDUR / SPEED * FPS))
 T_END_TXT = VDUR - 3.4
 
@@ -625,12 +626,19 @@ def s2_draw(st, w, h, u, ph):
 
 
 def s2(s):
-    im, exs = panel_pair(s2_draw, s)
-    tags(im, s)
-    say_pair(im, exs, s, 0, 4.6, 6.2, "YOU'RE A LOSER.", "dsp", 0, -150, 44)
-    say_pair(im, exs, s, 1, 5.7, 7.0, "TOMORROW WE TRAIN. TOGETHER.", "dsp", -40, -150, 36)
-    if s < 0.25:
-        C.overlay(im, (255, 255, 255, int(255 * (1 - s / 0.25))))
+    im, exs = panel_pair(lambda st, w, h, s_, ph: s2_draw(st, w, h, s_ + DT, ph), s)
+    tags(im, s, smooth(prog(s, 0.0, 0.3)))
+    # the hook: straight into the situation, the words ride over the race
+    a1 = smooth(prog(s, 0.15, 0.45)) * (1 - smooth(prog(s, 3.0, 3.4)))
+    a2 = smooth(prog(s, 0.9, 1.2)) * (1 - smooth(prog(s, 3.0, 3.4)))
+
+    def fn(d):
+        d.rounded_rectangle((50, HH - 112, W - 50, HH + 112), 34, fill=(8, 8, 14, 190))
+        PW.spaced(d, W / 2, HH - 84, "SAME KIDS. SAME FAILURES.", font(BOLD, 52), (246, 240, 226, 255), 4)
+    C.faded(im, a1, fn)
+    C.faded(im, a2, lambda d: PW.spaced(d, W / 2, HH + 4, "WATCH WHAT EACH DAD DOES.", font(BOLD, 56), GOLD + (255,), 4))
+    say_pair(im, exs, s, 0, 4.6 - DT, 6.2 - DT, "YOU'RE A LOSER.", "dsp", 0, -150, 44)
+    say_pair(im, exs, s, 1, 5.7 - DT, 7.0 - DT, "TOMORROW WE TRAIN. TOGETHER.", "dsp", -40, -150, 36)
     return im
 
 
@@ -843,7 +851,7 @@ def s4(s):
 
 
 # ================================================================ timeline, sound, render
-SCENES = [(s1, S1D), (s2, S2D), (s3, S3D), (s4, S4D)]
+SCENES = [(s2, S2D), (s3, S3D), (s4, S4D)]
 
 
 def frame_im(t):
@@ -879,18 +887,18 @@ def audio():
     def burst(at, dur, lo, hi, g, seed):
         mix_in(out, noise(dur, seed, lo=lo, hi=hi)[:int(dur * SR)] * env(int(dur * SR), 0.002, dur * 0.6), at, g, 0.0)
     T = SCENES_T
-    put(out, track("Sad Trio.mp3", 0.0, T[3] + 0.5), 0.0, 0.8, fin=0.4, fout=0.8)
-    put(out, track("Eternal Hope.mp3", 20.0, VDUR - T[3] + 0.4), T[3] - 0.2, 0.9, fin=0.8, fout=1.6)
+    put(out, track("Sad Trio.mp3", 0.0, T[2] + 0.5), 0.0, 0.8, fin=0.4, fout=0.8)
+    put(out, track("Eternal Hope.mp3", 20.0, VDUR - T[2] + 0.4), T[2] - 0.2, 0.9, fin=0.8, fout=1.6)
     # the race: running feet, a finish
     for k in range(10):
-        burst(T[1] + 0.3 + 0.33 * k, 0.07, 200, 1500, 0.22, 20 + k)
-    burst(T[1] + 3.5, 0.4, 300, 6000, 0.35, 41)
+        burst(T[0] + 0.1 + 0.33 * k, 0.07, 200, 1500, 0.22, 20 + k)
+    burst(T[0] + 3.5 - DT, 0.4, 300, 6000, 0.35, 41)
     # the paper tearing (top dad), the page turning (bottom dad)
-    burst(T[2] + 2.6, 0.35, 1500, 9000, 0.9, 52)
-    burst(T[2] + 3.0, 0.3, 2000, 8000, 0.3, 53)
+    burst(T[1] + 2.6, 0.35, 1500, 9000, 0.9, 52)
+    burst(T[1] + 3.0, 0.3, 2000, 8000, 0.3, 53)
     # typing
     for k in range(40):
-        burst(T[3] + 3.4 + 0.11 * k, 0.03, 1800, 7000, 0.18, 70 + k % 11)
+        burst(T[2] + 3.4 + 0.11 * k, 0.03, 1800, 7000, 0.18, 70 + k % 11)
     for t0 in T[1:]:
         w2 = noise(0.25, int(t0 * 10), lo=400, hi=5000)[:int(0.25 * SR)] * np.linspace(0, 1, int(0.25 * SR)) ** 2
         mix_in(out, w2, t0 - 0.2, 0.1, 0.0)
