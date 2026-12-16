@@ -117,6 +117,82 @@ def fall_pose(v, x, z, k, y=0.0):
 KC = 0.5                           # scale of everybody on the cliff
 
 
+def limb_ik(p, k, arms, legs):
+    """re-aim the four limbs of a mocap pose: arms/legs are dicts side -> (dx, dy, dz) offsets of hand/foot from where the clip put them"""
+    S_ = T.S * k
+    q = dict(p)
+    lat = np.array([0.0, 0.0, 1.0])
+    for sg, nm in ((-1, "l"), (1, "r")):
+        sh = p["neck"] + lat * sg * PK.HALF_SH * k + np.array([0, -4 * k, 0])
+        A1, A2 = float(np.linalg.norm(p["e" + nm] - sh)), float(np.linalg.norm(p["h" + nm] - p["e" + nm]))
+        if nm in arms:
+            tgt = p["h" + nm] + np.array(arms[nm]) * k
+            el, hd_ = N.ik3(sh, tgt, A1, A2, np.array([-0.3, 0.2, 0.7 * sg]))
+            q["e" + nm], q["h" + nm] = el, hd_
+        hp = p["hip"] + lat * sg * 5 * k
+        L1, L2 = float(np.linalg.norm(p["k" + nm] - hp)), float(np.linalg.norm(p["f" + nm] - p["k" + nm]))
+        if nm in legs:
+            tgt = p["f" + nm] + np.array(legs[nm]) * k
+            kn, ft = N.ik3(hp, tgt, L1, L2, np.array([1.0, 0.2, 0.0]))
+            q["k" + nm], q["f" + nm] = kn, ft
+    return q
+
+
+def crawl_pose(t, x, z, k):
+    """hands and knees (the four-point stance inside the real get-up clip) with the limbs moving in turn"""
+    base = N.to_floor(P3s(GETUP, 2.95, x, z, math.pi, k), 1.0)
+    ph = t * 1.5
+    c = lambda o: math.sin(2 * math.pi * (ph + o))          # noqa
+    up = lambda o: max(0.0, math.cos(2 * math.pi * (ph + o))) * 14      # noqa
+    arms = {"l": (20 * c(0.0), up(0.0), 0), "r": (20 * c(0.5), up(0.5), 0)}
+    legs = {"l": (-18 * c(0.5), up(0.5) * 0.7, 0), "r": (-18 * c(0.0), up(0.0) * 0.7, 0)}
+    q = limb_ik(base, k, arms, legs)
+    return shift3(q, 0.0, 3 * abs(math.sin(2 * math.pi * ph)), 0.0)
+
+
+def swim_pose(t, x, k):
+    """a front crawl: the prone pose of the dive clip with the arms taking turns over the water and the feet kicking"""
+    base = N.to_floor(P3s(N.DIVE, 3.95, x, 0.0, math.pi, k), 1.0)
+    base["head"] = base["head"] + np.array([6 * k, 12 * k, 0])
+    ph = t * 1.1
+    arms, legs = {}, {}
+    for nm, off in (("l", 0.0), ("r", 0.5)):
+        a = 2 * math.pi * (ph + off)
+        arms[nm] = (45 * math.cos(a) + 25, 38 * math.sin(a), 0)
+        legs[nm] = (0, 9 * math.sin(2 * math.pi * 3.2 * t + (0 if nm == "l" else math.pi)), 0)
+    return limb_ik(base, k, arms, legs)
+
+
+def tread_pose(t, x, k):
+    """struggling upright in deep water: arms thrash overhead"""
+    base = P3s(IDLE, 1.0 + 0.2 * t, x, 0.0, math.pi, k)
+    arms = {"l": (10, 80 + 40 * math.sin(t * 9), 0), "r": (10, 80 + 40 * math.sin(t * 9 + 2.4), 0)}
+    return limb_ik(base, k, arms, {})
+
+
+def splash(st, cam, x, z, u, n=10, scale=1.0, rate=1.0):
+    d = ImageDraw.Draw(st)
+    for j in range(n):
+        ph_ = (u * 1.3 * rate + j / n) % 1.0
+        rg = np.random.default_rng(j + int(u * 1.3 * rate + j / n) * 17)
+        vx, vy = rg.uniform(-60, 80) * scale, rg.uniform(70, 140) * scale
+        pos = (x + vx * ph_, 2 + vy * ph_ - 0.5 * 260 * scale * ph_ * ph_ * 2, z + rg.uniform(-20, 20))
+        if pos[1] > 0:
+            c = cam.pt(pos)
+            zz = cam.scale_at(pos)
+            ell(d, c[0], c[1], 3.0 * zz * scale, 3.0 * zz * scale, (220, 236, 255, int(220 * (1 - ph_))))
+
+
+def rock_ball(st, cam, x, g, u, r=26.0):
+    d = ImageDraw.Draw(st)
+    c = cam.pt((x, g + r, 0))
+    zz = cam.scale_at((x, g + r, 0))
+    ell(d, c[0], c[1], r * zz, r * zz, (118, 124, 146, 255), (36, 40, 58, 255), 2.4)
+    a = -x * 0.04
+    line(d, [c, (c[0] + math.cos(a) * r * zz * 0.8, c[1] + math.sin(a) * r * zz * 0.8)], (70, 76, 96, 255), 2.4)
+    ell(d, c[0] - r * zz * 0.3, c[1] - r * zz * 0.3, r * zz * 0.22, r * zz * 0.16, (170, 176, 196, 200))
+
+
 def climb_pose(tt, x, hip_y, z=CLIMB_Z, f=KC):
     """the real ladder-climb clip, scaled about the hip and pinned so the hip is at (x, hip_y, z)"""
     p = C._raw_climb(tt, 0.0)
@@ -144,16 +220,16 @@ def work_x(u):
         return 100.0 + 260.0 * u, "swim", u
     if u < T3:
         t = u - T2
-        seg = [(0, 1.3, 1450, 1680, "walk"), (1.3, 1.8, 1680, 1710, "fall"), (1.8, 2.1, 1710, 1710, "lie"), (2.1, 3.3, 1710, 1750, "getup"),
-               (3.3, 4.7, 1750, 1980, "walk"), (4.7, 5.2, 1980, 2010, "fall"), (5.2, 5.6, 2010, 2010, "lie")]
+        seg = [(0, 2.0, 1450, 1580, "crawl"), (2.0, 2.5, 1580, 1530, "slide"), (2.5, 2.8, 1530, 1530, "lie"), (2.8, 4.0, 1530, 1550, "getup"),
+               (4.0, 5.6, 1550, 2010, "run")]
     elif u < T4:
         t = u - T3
-        seg = [(0, 1.2, 2010, 2050, "getup"), (1.2, 2.8, 2050, 2300, "walk"), (2.8, 3.65, 2300, 2270, "hit"), (3.65, 4.2, 2270, 2270, "lie"),
-               (4.2, 5.4, 2270, 2290, "getup")]
+        seg = [(0, 1.3, 2010, 2300, "run"), (1.3, 2.15, 2300, 2270, "hit"), (2.15, 2.7, 2270, 2270, "lie"), (2.7, 3.9, 2270, 2290, "getup"),
+               (3.9, 5.4, 2290, 2370, "walk")]
     else:
         t = u - T4
         if t < 1.0:
-            return lerp(2290, X_WALL, smooth(t / 1.0)), "walk2", t
+            return lerp(2370, X_WALL, smooth(t / 1.0)), "walk2", t
         return X_WALL, "climb", t - 1.0
     for a, b, x0, x1, m in seg:
         if t < b or (a, b) == seg[-1][:2]:
@@ -163,7 +239,7 @@ def work_x(u):
 
 def money_xy(u):
     if u < T2:
-        return 100.0 + 260.0 * u
+        return 100.0 + 250.0 * u
     x = 1450.0 + 100.0 * (u - T2)
     return min(x, X_WALL - 30.0) if u < T4 - 0.6 else lerp(X_WALL - 30.0, X_WALL, smooth(prog(u, T4 - 0.6, T4)))
 
@@ -188,7 +264,7 @@ def work_hip(t):
 def focus(ph, u):
     if ph == 0:
         if u < T2:
-            return 100.0 + 260.0 * u, 105.0
+            return 100.0 + 250.0 * u, 105.0
         if u < T4:
             x = money_xy(u)
             return x, gy(x) + (150.0 if u < T4 - 0.6 else 105.0)
@@ -203,6 +279,9 @@ def focus(ph, u):
     return x, gy(x) + 105.0
 
 
+SHAKES = [(T2 + 2.0, 16.0), (T3 + 1.3, 18.0), (TC, 22.0), (TC + 0.9, 12.0)]
+
+
 def make_cam(ph, u, w, h):
     fx, fy = focus(ph, u)
     k4 = smooth(prog(u, T4 - 0.6, T4 + 1.0))
@@ -210,7 +289,16 @@ def make_cam(ph, u, w, h):
         k4 = 1.0
     yaw = lerp(-0.30, -0.5, k4)
     dist = lerp(1200.0, 780.0, k4)
-    return cam_at((fx + lerp(210.0, 20.0, k4), fy, 30.0), yaw, lerp(0.08, 0.05, k4), dist, w, h, 0.64)
+    pitch = lerp(0.08, 0.05, k4)
+    if ph == 1:                                    # a high camera over the water so the swimming reads
+        pitch = lerp(0.34, pitch, smooth(prog(u, T2 - 0.2, T2 + 0.8)))
+        dist = lerp(1050.0, dist, smooth(prog(u, T2 - 0.2, T2 + 0.8)))
+    sx = sy = 0.0
+    for te, amp in SHAKES:
+        a = amp * math.exp(-(u - te) * 7.0) if u >= te else 0.0
+        sx += a * math.sin(u * 61.0)
+        sy += a * math.cos(u * 53.0)
+    return cam_at((fx + lerp(210.0, 20.0, k4) + sx, fy + sy, 30.0), yaw, pitch, dist, w, h, 0.64)
 
 
 # ------------------------------------------------------------------ the world
@@ -283,11 +371,6 @@ def bg(st, cam, w, h, ph, u):
         seg3(d, cam, np.array([xx, yy, zz]), np.array([xx + rg2.uniform(-60, 60), yy, zz + rg2.uniform(-18, 18)]), (26, 32, 52, 255), 3)
     for xx in np.arange(X_BANK + 40, X_TOP, 70):  # terraces on the slope face
         seg3(d, cam, np.array([xx, gy(xx) + 0.8, -296]), np.array([xx + 36, gy(xx + 36) + 0.8, -296]), (70, 80, 110, 255), 3)
-    if ph == 1:                                   # the stones he trips over on the slope
-        for rx in (1708.0, 2004.0):
-            ry = gy(rx)
-            box(d, cam, rx - 26, rx + 26, ry, ry + 30, -22, 22, (128, 134, 156))
-            box(d, cam, rx - 14, rx + 30, ry + 30, ry + 46, -14, 14, (150, 156, 178))
     # the cliff
     bx0, bx1 = X_WALL - 520, X_WALL + 700
     wall = (50, 60, 90) if sun < 0.2 else (120, 100, 96)
@@ -378,24 +461,54 @@ def draw_panel(st, w, h, s, ph):
 
 
 # ---- MONEY
+BR_X = [300.0 + 96.0 * i for i in range(12)]          # where the bridge people lie
+
+
+def bridge_person(i, u):
+    """(pose, state): person i runs ahead of money from the path, throws himself face down, and stays as a stepping stone"""
+    xi = BR_X[i]
+    td = (xi - 360.0) / 250.0
+    k = 0.9
+    if u < td - 0.8:
+        return None, "wait"
+    if u < td:
+        tau = smooth((u - (td - 0.8)) / 0.8)
+        x = lerp(xi - 460.0, xi - 60.0, tau)
+        z = lerp(-130.0, 0.0, tau)
+        return run_s(x * 1.0, x, z, 0.0, k), "run"
+    if u < td + 0.9:
+        v = (u - td) / 0.9
+        x = lerp(xi - 60.0, xi, smooth(v))
+        return fall_pose(clamp(v), x, 0.0, k, y=2.0), "dive"
+    return lying(xi, 2.0, 0.0, k, wob=1.5 * math.sin(u * 3 + i)), "lie"
+
+
 def draw_money(st, cam, u, ex):
     d = ImageDraw.Draw(st)
     xm = money_xy(u)
     if u < T2:
-        # the bridge: people lying in the water, face down
-        xs = [x for x in np.arange(60, X_BANK - 20, 66) if abs(x - xm) < 760]
-        for i, x in sorted([(int(x // 66), x) for x in xs], key=lambda a: -a[0] % 3):
-            r = np.random.default_rng(i)
-            z = float(r.uniform(-14, 14))
-            fig(st, cam, lying(x, 2.0, z, 0.9, wob=1.5 * math.sin(u * 3 + i)), 0.0, CROWD[i % 6], "sad", 0.9)
-            ripple(st, cam, x, z, u + i * 0.13, 36, 2)
+        runners = []
+        for i in range(len(BR_X)):
+            if abs(BR_X[i] - xm) > 900:
+                continue
+            p, state = bridge_person(i, u)
+            if p is None:
+                continue
+            if state == "run":
+                runners.append((i, p))
+                continue
+            fig(st, cam, p, 0.0, CROWD[i % 6], "shocked" if state == "dive" else "sad", 0.9)
+            if state == "dive" and u - (BR_X[i] - 360.0) / 250.0 > 0.5:
+                splash(st, cam, BR_X[i], 0.0, u, 6, 0.9, 1.5)
+            if state == "lie":
+                ripple(st, cam, BR_X[i], 0.0, u + i * 0.13, 36, 2)
         p = run_s(xm, xm, 0.0, 0.0, KM)
         p = shift3(p, 0.0, 22.0, 0.0)
-        cash(st, cam, lambda t: 100.0 + 260.0 * t, u, 0.2, T2, 1.0, 150.0)
+        cash(st, cam, lambda t: 100.0 + 250.0 * t, u, 0.1, T2, 1.0, 150.0)
         sp, q = fig(st, cam, p, -0.45, MONEY, "smug", KM)
-        # the briefcase
-        hnd = q["hr"]
-        box(d, cam, hnd[0] - 16, hnd[0] + 16, hnd[1] - 24, hnd[1] - 2, hnd[2] - 9, hnd[2] + 9, (112, 70, 36))
+        draw_case(st, cam, q["hr"] + np.array([0.0, -4.0, -8.0]), KM, 9)
+        for i, pr in runners:                                   # the ones still running ahead are nearer the camera
+            fig(st, cam, pr, -0.3, CROWD[i % 6], "determined", 0.9, floor_y=0.0)
         ex["m"] = sp
         return
     if u < T4:
@@ -550,12 +663,16 @@ def draw_work(st, cam, u, ex):
     x, m, t = work_x(u)
     k = KW
     if m == "swim":
-        ripple(st, cam, x, 0.0, u, 60, 3)
-        p = P3s(SWIM, 6.0 + 0.9 * u, x, 0.0, 0.0, k)
-        low = min(v[1] for v in p.values())
-        p = shift3(p, 0.0, -34.0 - low, 0.0)
-        sp, q = fig(st, cam, p, -0.5, WORK, "tired", k)
+        # deep water: he is thrashing at first, then settles into a front crawl and drives toward the bank
+        ripple(st, cam, x, 0.0, u, 70, 4)
+        sw = smooth(prog(u, 0.9, 1.6))
+        pp = N.blendp_(tread_pose(u, x, k), swim_pose(u, x, k), sw)
+        low = min(v[1] for v in pp.values())
+        pp = shift3(pp, 0.0, lerp(-95.0, -22.0, sw) - low * 0 + (0 if sw > 0.5 else 0), 0.0)
+        sp, q = fig(st, cam, pp, -0.5, WORK, "shocked" if u < 1.3 else "determined", k)
         water_sheet(st, cam, x - 800, min(x + 900, X_BANK))
+        splash(st, cam, x + 70, 0.0, u, 10, 1.0, 1.6)
+        splash(st, cam, x - 60, 0.0, u + 0.3, 6, 0.7, 2.0)
         ex["w"] = sp
         return
     if u < T4:
@@ -564,21 +681,30 @@ def draw_work(st, cam, u, ex):
         if u >= T3:
             u3 = u - T3
             if u3 < 6.0:
-                log_x = 2750.0 - 330.0 * u3 + (0 if u3 < 2.8 else 0)
-        if m == "walk":
+                log_x = 2300.0 + 330.0 * (1.3 - u3)
+        rock_x = None
+        if T2 <= u < T3 and t < 3.0 and (u - T2) < 3.0:
+            ut = u - T2
+            rock_x = 1580.0 + 170.0 * (2.0 - ut)
+        if m == "crawl":
+            p = crawl_pose(t, x, 0.0, k)
+            ex_ = "tired"
+        elif m == "slide":
+            p = lying(x, 0.0, 0.0, k)
+            ex_ = "shocked"
+        elif m == "run":
+            p = run_s(x, x, 0.0, 0.0, k)
+            ex_ = "determined"
+        elif m == "walk":
             p = walk_s(x * 1.0, x, 0.0, 0.0, k)
             ex_ = "tired"
-        elif m == "fall":
-            v = clamp(t / 0.5)
-            p = fall_pose(v, x, 0.0, k)
-            ex_ = "shocked"
         elif m == "lie":
-            p = fall_pose(1.0, x, 0.0, k)
+            p = lying(x, 0.0, 0.0, k)
             ex_ = "cry"
         elif m == "getup":
             w_ = clamp(t / 1.2)
             gp = N.to_floor(P3s(GETUP, lerp(1.7, 4.6, w_), x, 0.0, math.pi, k), 1.0)
-            p = N.blendp_(fall_pose(1.0, x, 0.0, k), gp, smooth(clamp(t / 0.25)))
+            p = N.blendp_(lying(x, 0.0, 0.0, k), gp, smooth(clamp(t / 0.25)))
             ex_ = "determined"
         elif m == "hit":
             w_ = clamp(t / 0.85)
@@ -590,7 +716,12 @@ def draw_work(st, cam, u, ex):
         p = shift3(p, 0.0, g, 0.0)
         if log_x is not None and log_x > -200:
             log(st, cam, log_x, g, u)
+        if rock_x is not None:
+            ry = max(gy(rock_x), 0.0)
+            rock_ball(st, cam, rock_x, ry if rock_x > X_BANK else max(-30.0, ry - (X_BANK - rock_x) * 0.4), u)
         sp, q = fig(st, cam, p, -0.5, WORK, ex_, k, floor_y=g)
+        if m == "slide" or (m == "run" and t < 0.3):
+            splash(st, cam, x, 0.0, u, 5, 0.6, 2.0)
         ex["w"] = sp
         return
     if m == "walk2":
