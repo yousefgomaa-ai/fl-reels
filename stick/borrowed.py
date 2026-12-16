@@ -58,17 +58,16 @@ T_END_TXT = VDUR - 3.4
 X_BANK, X_TOP, X_WALL = 1450.0, 2010.0, 2400.0
 Y_PL = 140.0                      # the plateau
 WZ = 95.0                         # the cliff face
-WALL_H = 420.0
+WALL_H = 280.0
 Y_TOP = Y_PL + WALL_H
 CLIMB_Z = -8.0
 TC = T4 + 5.4                     # the tower collapses
 KM, KW = 0.85, 0.85               # figure scales
 
 WHITE = T.WHITE
-MONEY = dict(body=WHITE, shirt=(30, 34, 50), pants=(26, 28, 40), acc=("hat",))
-WORK = dict(body=WHITE, shirt=(206, 128, 52), pants=(44, 48, 62), acc=("cap",))
-CROWD = [dict(body=WHITE, shirt=c, pants=(40, 44, 58), acc=()) for c in
-         ((70, 92, 120), (110, 76, 80), (80, 112, 92), (120, 104, 70), (92, 84, 124), (66, 100, 110))]
+MONEY = dict(body=WHITE, shirt=None, pants=None, acc=())
+WORK = dict(body=WHITE, shirt=None, pants=None, acc=())
+CROWD = [dict(body=(104 + 6 * i, 110 + 4 * i, 128 + 2 * i), shirt=None, pants=None, acc=()) for i in range(6)]
 
 
 def gy(x):
@@ -85,18 +84,8 @@ def hat_fn(d, cam, q, hd, hp, R, ps):
 
 
 def fig(st, cam, p, hd, spec, expr, k, floor_y=None):
-    acc = []
-    for a_ in spec.get("acc", ()):
-        acc.append(hat_fn if a_ == "hat" else T.cap_fn(spec["shirt"]))
-    q = T.BZ.full(p, hd)
-    if floor_y is not None:
-        d = ImageDraw.Draw(st)
-        fx = (q["fl"][0] + q["fr"][0]) / 2
-        fz = (q["fl"][2] + q["fr"][2]) / 2
-        for kk, al in ((1.0, 60), (0.7, 70), (0.42, 80)):
-            pts = [cam.pt((fx + math.cos(t) * 60 * k * kk, floor_y + 0.8, fz + math.sin(t) * 28 * k * kk)) for t in np.linspace(0, 2 * math.pi, 22)]
-            poly(d, pts, (4, 5, 10, al))
-    T.SF.draw(st, cam, p, hd, spec, "cartoon", expr, k, extras=tuple(acc))
+    """the channel's usual figure: white (or grey for the crowd), shaded, with eyes"""
+    sp, q = T.BZ.figure3(st, cam, p, hd, spec["body"], None, expr, None, floor_y is not None, True)
     return {"head": cam.pt(q["head"])}, q
 
 
@@ -117,9 +106,15 @@ def fall_pose(v, x, z, k, y=0.0):
     return shift3(q, 0.0, y, 0.0)
 
 
-def climb_pose(tt, x, y0, z=CLIMB_Z):
+KC = 0.5                           # scale of everybody on the cliff
+
+
+def climb_pose(tt, x, hip_y, z=CLIMB_Z, f=KC):
+    """the real ladder-climb clip, scaled about the hip and pinned so the hip is at (x, hip_y, z)"""
     p = C._raw_climb(tt, 0.0)
-    return shift3(p, x - p["hip"][0], y0, z - p["hip"][2])
+    h0 = p["hip"].copy()
+    p = {j: h0 + (v - h0) * f for j, v in p.items()}
+    return shift3(p, x - h0[0], hip_y - h0[1], z - h0[2])
 
 
 def raise_arms(p, k, tgt):
@@ -170,12 +165,16 @@ def climb_t(u):
 
 
 def money_y(u):
-    """hip-level reference height of money in the cliff stage (and fall)"""
+    """hip height of money in the cliff stage (and in his fall)"""
     t = climb_t(u)
     if u < TC:
-        return Y_PL + 115.0 + 165.0 * smooth(clamp(t / (TC - T4 - 0.7)))
+        return Y_PL + 30.0 + 205.0 * smooth(clamp(t / (TC - T4 - 0.7)))
     tf = u - TC
-    return max(Y_PL + 115.0, Y_PL + 280.0 - 0.5 * 1500.0 * tf * tf)
+    return max(Y_PL + 30.0, Y_PL + 235.0 - 0.5 * 1500.0 * tf * tf)
+
+
+def work_hip(t):
+    return Y_PL + 30.0 + 40.0 * min(t, 5.5)
 
 
 def focus(ph, u):
@@ -186,12 +185,11 @@ def focus(ph, u):
             x = money_xy(u)
             return x, gy(x) + (150.0 if u < T4 - 0.6 else 105.0)
         if u < TC:
-            return X_WALL, money_y(u) + 40.0 if u > T4 + 1 else lerp(Y_PL + 105.0, money_y(u) + 40.0, smooth(prog(u, T4, T4 + 1.0)))
-        return X_WALL, lerp(money_y(TC) + 40.0, Y_PL + 100.0, smooth(prog(u, TC, TC + 1.6)))
+            return X_WALL, money_y(u) + 30.0 if u > T4 + 1 else lerp(Y_PL + 100.0, money_y(u) + 30.0, smooth(prog(u, T4, T4 + 1.0)))
+        return X_WALL, lerp(money_y(TC) + 30.0, Y_PL - 45.0, smooth(prog(u, TC, TC + 1.2)))
     x, m, t = work_x(u)
     if m == "climb":
-        y = Y_PL + 115.0 + 74.5 * min(t, 5.64)
-        return x, y + 20.0
+        return x, work_hip(t) + 30.0
     if m == "swim":
         return x, 40.0
     return x, gy(x) + 105.0
@@ -203,7 +201,7 @@ def make_cam(ph, u, w, h):
     if ph == 1 and u > T4 + 6.2:
         k4 = 1.0
     yaw = lerp(-0.30, -0.5, k4)
-    dist = lerp(1200.0, 980.0, k4)
+    dist = lerp(1200.0, 780.0, k4)
     return cam_at((fx + lerp(210.0, 20.0, k4), fy, 30.0), yaw, lerp(0.08, 0.05, k4), dist, w, h, 0.64)
 
 
@@ -291,10 +289,10 @@ def bg(st, cam, w, h, ph, u):
     if cam.C[0] < bx0:
         poly3(d, cam, [(bx0, Y_TOP, WZ), (bx0, Y_PL, WZ), (bx0, Y_PL, 900), (bx0, Y_TOP, 900)], tint(wall, 0.6) + (255,))
     if ph == 1:                                                                                                   # pegs driven into the rock
-        for j in range(int((WALL_H - 50) / 38.5)):
-            yy = Y_PL + 38 + j * 38.5
-            seg3(d, cam, np.array([X_WALL - 22, yy, WZ - 1]), np.array([X_WALL - 22, yy, WZ - 22]), (150, 156, 176, 255), 5)
-            seg3(d, cam, np.array([X_WALL + 26, yy + 18, WZ - 1]), np.array([X_WALL + 26, yy + 18, WZ - 22]), (150, 156, 176, 255), 5)
+        for j in range(int((WALL_H - 30) / 20)):
+            yy = Y_PL + 20 + j * 20
+            seg3(d, cam, np.array([X_WALL - 12, yy, WZ - 1]), np.array([X_WALL - 12, yy, WZ - 14]), (170, 176, 196, 255), 4)
+            seg3(d, cam, np.array([X_WALL + 14, yy + 10, WZ - 1]), np.array([X_WALL + 14, yy + 10, WZ - 14]), (170, 176, 196, 255), 4)
     # a mist band at the water and at the foot of the cliff
     gblob(st, cam, (X_BANK - 100, 10, 100), 500, (130, 160, 220), 0.16 * (1 - sun), 0.25)
     gblob(st, cam, (X_WALL, Y_PL + 20, 60), 520, (130, 150, 200), 0.14 * (1 - sun), 0.25)
@@ -372,15 +370,14 @@ def draw_money(st, cam, u, ex):
     xm = money_xy(u)
     if u < T2:
         # the bridge: people lying in the water, face down
-        xs = [x for x in np.arange(60, X_BANK - 20, 62) if abs(x - xm) < 760]
-        for i, x in sorted([(int(x // 62), x) for x in xs], key=lambda a: -a[0] % 3):
+        xs = [x for x in np.arange(60, X_BANK - 20, 66) if abs(x - xm) < 760]
+        for i, x in sorted([(int(x // 66), x) for x in xs], key=lambda a: -a[0] % 3):
             r = np.random.default_rng(i)
             z = float(r.uniform(-14, 14))
-            fig(st, cam, lying(x, -4.0, z, 0.78, wob=2.0 * math.sin(u * 3 + i)), 0.0, CROWD[i % 6], "sad", 0.78)
+            fig(st, cam, lying(x, 2.0, z, 0.9, wob=1.5 * math.sin(u * 3 + i)), 0.0, CROWD[i % 6], "sad", 0.9)
             ripple(st, cam, x, z, u + i * 0.13, 36, 2)
-        water_sheet(st, cam, xm - 800, min(xm + 900, X_BANK))
         p = run_s(xm, xm, 0.0, 0.0, KM)
-        p = shift3(p, 0.0, 12.0, 0.0)
+        p = shift3(p, 0.0, 22.0, 0.0)
         cash(st, cam, lambda t: 100.0 + 260.0 * t, u, 0.2, T2, 1.0, 150.0)
         sp, q = fig(st, cam, p, -0.45, MONEY, "smug", KM)
         # the briefcase
@@ -456,55 +453,48 @@ def litter(st, cam, u, ex):
 
 
 def tower_hips():
-    return [Y_PL + 115.0 + 75.0 * i for i in range(3)]
+    return [Y_PL + 24.0 + 32.0 * i for i in range(7)]
 
 
 def cliff_money(st, cam, u, ex):
-    d = ImageDraw.Draw(st)
     t = u - T4
     hips = tower_hips()
     ym = money_y(u)
     if u < TC:
-        for i in range(3):
-            tb = 0.15 + 0.35 * i
-            pop = smooth(clamp((t - tb) / 0.3))
+        for i in range(7):
+            pop = smooth(clamp((t - (0.1 + 0.14 * i)) / 0.25))
             if pop <= 0.02:
                 continue
-            x = X_WALL + (7 if i % 2 else -7)
-            p = climb_pose(2.4 * t + 0.7 * i, x, hips[i] - 115.0, CLIMB_Z + 6 * (i % 2))
-            sw = 5 * math.sin(t * 9) * smooth(prog(u, TC - 1.2, TC))
+            x = X_WALL + (6 if i % 2 else -6)
+            p = climb_pose(3.2 * t + 0.9 * i, x, hips[i], CLIMB_Z + 5 * (i % 2))
+            sw = 3 * math.sin(t * 9) * smooth(prog(u, TC - 1.2, TC))
             p = shift3(p, sw, 0, 0)
-            fig(st, cam, p, math.pi / 2 - 0.6, CROWD[i % 6], "tired", 1.0)
-        p = climb_pose(2.4 * t, X_WALL, ym - 115.0, CLIMB_Z - 40.0)
-        sp, q = fig(st, cam, p, math.pi / 2 - 0.6, MONEY, "nervous" if u > TC - 1.4 else "smug", 1.0)
+            fig(st, cam, p, math.pi / 2 - 0.6, CROWD[i % 6], "tired", KC)
+        p = climb_pose(3.2 * t, X_WALL, ym, CLIMB_Z - 22.0)
+        sp, q = fig(st, cam, p, math.pi / 2 - 0.6, MONEY, "nervous" if u > TC - 1.4 else "smug", KC)
         ex["m"] = sp
         return
     tf = u - TC
-    # the tower comes apart: everyone drops toward the camera
-    hips = tower_hips()
-    for i in range(3):
+    # the chain comes apart: everybody drops toward the camera
+    for i in range(7):
         r = np.random.default_rng(40 + i)
-        vz, vx = -(70 + 30 * i), r.uniform(-90, 90)
-        y0 = hips[i] - 115.0
-        y = max(Y_PL, y0 - 0.5 * 1500 * tf * tf)
+        vz, vx = -(14 + 5 * i), r.uniform(-60, 60)
+        y = max(Y_PL, hips[i] - 57 * KC * 2 - 0.5 * 1500 * tf * tf + Y_PL * 0)
         x = X_WALL + vx * min(tf, 0.9)
         z = CLIMB_Z + vz * min(tf, 0.9)
-        v = clamp(tf / 0.8)
-        fig(st, cam, fall_pose(v, x, z, 1.0, y - Y_PL * 0), 0.0, CROWD[i % 6], "shocked", 1.0, floor_y=Y_PL)
-    # money falls the longest way and lies in the pile
-    y = max(Y_PL, money_y(u) - 115.0)
-    vm = clamp(tf / 1.0)
-    p = fall_pose(vm, X_WALL + 40 * min(tf, 1), CLIMB_Z - 60 * min(tf, 1), 1.0, y - Y_PL)
-    sp, q = fig(st, cam, p, 0.0, MONEY, "shocked" if tf < 1.5 else "cry", 1.0, floor_y=Y_PL)
+        fig(st, cam, fall_pose(clamp(tf / 0.8), x, z, KC, y - Y_PL), 0.0, CROWD[i % 6], "shocked", KC, floor_y=Y_PL)
+    y = max(Y_PL, ym - 57 * KC * 2)
+    p = fall_pose(clamp(tf / 1.0), X_WALL + 30 * min(tf, 1), CLIMB_Z - 34 * min(tf, 1), KC, y - Y_PL)
+    sp, q = fig(st, cam, p, 0.0, MONEY, "shocked" if tf < 1.5 else "cry", KC, floor_y=Y_PL)
     ex["m"] = sp
     for j in range(26):
         age = tf - 0.05 * j
         if 0 <= age < 2.6:
             r = np.random.default_rng(j + 9)
-            pos = np.array([X_WALL + r.uniform(-90, 120) * min(age * 2, 1.0), Y_PL + 280 - 150 * age + r.uniform(0, 50) * age, CLIMB_Z + r.uniform(-120, 20)])
+            pos = np.array([X_WALL + r.uniform(-90, 120) * min(age * 2, 1.0), Y_PL + 220 - 120 * age + r.uniform(0, 40) * age, CLIMB_Z + r.uniform(-120, 20)])
             pos[1] = max(Y_PL + 2, pos[1] - 0.5 * 400 * age * age)
             bill(st, cam, pos, age * 6 + j)
-    gblob(st, cam, (X_WALL, Y_PL + 20, -40), 260, (150, 150, 170), 0.35 * smooth(prog(tf, 0.4, 0.9)) * (1 - smooth(prog(tf, 1.4, 3.0))), 0.35)   # dust
+    gblob(st, cam, (X_WALL, Y_PL + 20, -40), 260, (150, 150, 170), 0.35 * smooth(prog(tf, 0.4, 0.9)) * (1 - smooth(prog(tf, 1.4, 3.0))), 0.35)
 
 
 # ---- HARD WORK
@@ -540,7 +530,7 @@ def draw_work(st, cam, u, ex):
             ex_ = "cry"
         elif m == "getup":
             w_ = clamp(t / 1.2)
-            gp = N.to_floor(P3s(GETUP, lerp(1.7, 4.6, w_), x, 0.0, 0.0, k), 1.0)
+            gp = N.to_floor(P3s(GETUP, lerp(1.7, 4.6, w_), x, 0.0, math.pi, k), 1.0)
             p = N.blendp_(fall_pose(1.0, x, 0.0, k), gp, smooth(clamp(t / 0.25)))
             ex_ = "determined"
         elif m == "hit":
@@ -562,20 +552,18 @@ def draw_work(st, cam, u, ex):
         sp, q = fig(st, cam, p, -0.5, WORK, "determined", k, floor_y=Y_PL)
         ex["w"] = sp
         return
-    tt = min(t, 5.64)
-    y_h = Y_PL
-    if t < 5.64:
-        p = climb_pose(3.0 * t, X_WALL, y_h)
-        sp, q = fig(st, cam, p, math.pi / 2 - 0.6, WORK, "determined", 1.0)
+    if t < 5.5:
+        p = climb_pose(3.2 * t, X_WALL, work_hip(t), CLIMB_Z)
+        sp, q = fig(st, cam, p, math.pi / 2 - 0.6, WORK, "determined", KC)
         ex["w"] = sp
         return
     # over the edge and standing on the summit
-    w_ = smooth(clamp((t - 5.64) / 0.5))
-    stand = P3s(JOY, 0.9 + (t - 5.64) * 1.2, X_WALL + 20, WZ + 110.0, -math.pi / 2, 1.0)
+    w_ = smooth(clamp((t - 5.5) / 0.5))
+    stand = P3s(JOY, 0.9 + (t - 5.5) * 1.2, X_WALL + 20, WZ + 110.0, -math.pi / 2, KC)
     stand = shift3(stand, 0.0, Y_TOP, 0.0)
-    pc = climb_pose(3.0 * 5.64, X_WALL, y_h)
+    pc = climb_pose(3.2 * 5.5, X_WALL, work_hip(5.5), CLIMB_Z)
     p = N.blendp_(pc, stand, w_)
-    sp, q = fig(st, cam, p, -0.2 * w_ + (math.pi / 2 - 0.6) * (1 - w_), WORK, "happy" if w_ > 0.5 else "determined", 1.0)
+    sp, q = fig(st, cam, p, -0.2 * w_ + (math.pi / 2 - 0.6) * (1 - w_), WORK, "happy" if w_ > 0.5 else "determined", KC)
     ex["w"] = sp
 
 
@@ -612,7 +600,17 @@ def stage_of(u):
 
 def frame_im(t):
     im, exs = T.panel_pair(lambda st, w, h, s_, ph: draw_panel(st, w, h, s_, ph), t)
-    T.tags(im, t, smooth(prog(t, 0.0, 0.3)))
+    C.faded(im, 1.0, lambda d: d.rectangle((0, HH - 3, W, HH + 3), fill=GOLD + (255,)))
+    for ph, key, nm in ((0, "m", "MONEY"), (1, "w", "HARD WORK")):
+        sp = exs[ph].get(key)
+        if sp is not None:
+            def lab(d, sp=sp, nm=nm, ph=ph):
+                f = font(BOLD, 30)
+                tw = f.getlength(nm)
+                x, y = sp["head"][0], sp["head"][1] - 78 + ph * HH
+                d.text((x - tw / 2 + 2, y + 2), nm, font=f, fill=(0, 0, 0, 200))
+                d.text((x - tw / 2, y), nm, font=f, fill=(246, 246, 250, 255))
+            C.faded(im, smooth(prog(t, 0.0, 0.3)), lab)
     n = stage_of(t)
     for ph in (0, 1):
         C.counter(im, W - 170, 40 + ph * HH, "STAGE", f"{n}/4", smooth(prog(t, 0.0, 0.3)), (214, 222, 240) if ph == 0 else GOLD)
