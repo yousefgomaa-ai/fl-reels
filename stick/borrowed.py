@@ -456,10 +456,37 @@ def tower_hips():
     return [Y_PL + 24.0 + 32.0 * i for i in range(7)]
 
 
+def draw_case(st, cam, hand, k, n_bills):
+    """the briefcase of cash in his hand; it is open, and the bills inside run out"""
+    d = ImageDraw.Draw(st)
+    w, h_, dz = 30 * k * 2, 20 * k * 2, 10 * k * 2
+    box(d, cam, hand[0] - w / 2, hand[0] + w / 2, hand[1] - h_, hand[1], hand[2] - dz, hand[2] + dz, (112, 70, 36))
+    d2 = ImageDraw.Draw(st)
+    for j in range(int(n_bills)):
+        c = cam.pt((hand[0] - w / 2 + 4 + (j * 5) % (w - 8), hand[1] + 2 + (j % 3) * 1.5, hand[2]))
+        poly(d2, T.quad(cam, (hand[0] - w / 2 + 4 + (j * 5) % (w - 8), hand[1] + 2 + (j % 3) * 1.5, hand[2]), 9 * k * 2, 5 * k * 2, 0.2 * j), (96, 190, 110, 255), (30, 90, 50, 255), 1.0)
+    seg3(d2, cam, np.array([hand[0] - w / 2, hand[1], hand[2]]), np.array([hand[0] - w / 2 - 6 * k * 2, hand[1] + 12 * k * 2, hand[2]]), (150, 100, 52, 255), 5)
+
+
+T_EMPTY = TC - 1.5                 # the briefcase runs dry
+
+
 def cliff_money(st, cam, u, ex):
     t = u - T4
     hips = tower_hips()
     ym = money_y(u)
+    full = 1.0 - smooth(prog(u, T4 + 0.8, T_EMPTY))
+    # bills slip out of the case while he climbs
+    for j in range(30):
+        tb = T4 + 0.9 + 0.2 * j
+        if tb > T_EMPTY:
+            break
+        age = u - tb
+        if 0 <= age < 1.3 and u < TC + 1.5:
+            r = np.random.default_rng(j + 5)
+            pos = np.array([X_WALL + 14 + r.uniform(-12, 30) * age, money_y(tb) + 40 - 120 * age * age, CLIMB_Z - 30 + r.uniform(-20, 20) * age])
+            if pos[1] > Y_PL + 2:
+                bill(st, cam, pos, age * 6 + j)
     if u < TC:
         for i in range(7):
             pop = smooth(clamp((t - (0.1 + 0.14 * i)) / 0.25))
@@ -467,34 +494,41 @@ def cliff_money(st, cam, u, ex):
                 continue
             x = X_WALL + (6 if i % 2 else -6)
             p = climb_pose(3.2 * t + 0.9 * i, x, hips[i], CLIMB_Z + 5 * (i % 2))
-            sw = 3 * math.sin(t * 9) * smooth(prog(u, TC - 1.2, TC))
-            p = shift3(p, sw, 0, 0)
-            fig(st, cam, p, math.pi / 2 - 0.6, CROWD[i % 6], "tired", KC)
+            sp, _ = fig(st, cam, p, math.pi / 2 - 0.6, CROWD[i % 6], "neutral" if u < T_EMPTY else "smug", KC)
+            if i == 4:
+                ex["c"] = sp
         p = climb_pose(3.2 * t, X_WALL, ym, CLIMB_Z - 22.0)
-        sp, q = fig(st, cam, p, math.pi / 2 - 0.6, MONEY, "nervous" if u > TC - 1.4 else "smug", KC)
+        sp, q = fig(st, cam, p, math.pi / 2 - 0.6, MONEY, "nervous" if u > T_EMPTY else "smug", KC)
+        draw_case(st, cam, q["hr"] + np.array([0.0, -4.0, -8.0]), KC, 7 * full)
         ex["m"] = sp
         return
     tf = u - TC
-    # the chain comes apart: everybody drops toward the camera
+    # they let go, step off the wall, and walk away without looking back
     for i in range(7):
-        r = np.random.default_rng(40 + i)
-        vz, vx = -(14 + 5 * i), r.uniform(-60, 60)
-        y = max(Y_PL, hips[i] - 57 * KC * 2 - 0.5 * 1500 * tf * tf + Y_PL * 0)
-        x = X_WALL + vx * min(tf, 0.9)
-        z = CLIMB_Z + vz * min(tf, 0.9)
-        fig(st, cam, fall_pose(clamp(tf / 0.8), x, z, KC, y - Y_PL), 0.0, CROWD[i % 6], "shocked", KC, floor_y=Y_PL)
-    y = max(Y_PL, ym - 57 * KC * 2)
-    p = fall_pose(clamp(tf / 1.0), X_WALL + 30 * min(tf, 1), CLIMB_Z - 34 * min(tf, 1), KC, y - Y_PL)
-    sp, q = fig(st, cam, p, 0.0, MONEY, "shocked" if tf < 1.5 else "cry", KC, floor_y=Y_PL)
+        y0 = hips[i] - 57.0
+        tl = math.sqrt(2 * max(1.0, y0 - Y_PL) / 1500.0) + 0.05 * (6 - i)
+        x0, z0 = X_WALL + (6 if i % 2 else -6), CLIMB_Z + 5 * (i % 2)
+        if tf < tl:
+            y = max(Y_PL, y0 - 0.5 * 1500 * max(0.0, tf - 0.05 * (6 - i)) ** 2)
+            p = climb_pose(3.2 * (TC - T4) + 0.9 * i, x0, y + 57.0, z0)
+            sp, _ = fig(st, cam, p, math.pi / 2 - 0.6, CROWD[i % 6], "neutral", KC)
+        else:
+            dist = (90.0 + 18.0 * i) * (tf - tl)
+            p = shift3(walk_s(dist, x0 - dist, z0 - 14 * (i % 3), math.pi, KC), 0.0, Y_PL, 0.0)
+            sp, _ = fig(st, cam, p, math.pi + 0.15, CROWD[i % 6], "neutral", KC, floor_y=Y_PL)
+        if i == 4:
+            ex["c"] = sp
+    tm = max(0.0, tf - 0.25)
+    y = max(Y_PL, ym - 57.0) if tf < 0.25 else max(Y_PL, money_y(TC) - 57.0 - 0.5 * 1500 * tm * tm)
+    if tf < 0.25:
+        p = climb_pose(3.2 * (TC - T4), X_WALL, ym, CLIMB_Z - 22.0)
+        sp, q = fig(st, cam, p, math.pi / 2 - 0.6, MONEY, "shocked", KC)
+    else:
+        p = fall_pose(clamp(tm / 1.0), X_WALL + 30 * min(tm, 1), CLIMB_Z - 34 * min(tm, 1), KC, y - Y_PL)
+        sp, q = fig(st, cam, p, 0.0, MONEY, "shocked" if tm < 1.4 else "cry", KC, floor_y=Y_PL)
+    draw_case(st, cam, q["hr"] + np.array([0.0, -4.0, -8.0]), KC, 0)
     ex["m"] = sp
-    for j in range(26):
-        age = tf - 0.05 * j
-        if 0 <= age < 2.6:
-            r = np.random.default_rng(j + 9)
-            pos = np.array([X_WALL + r.uniform(-90, 120) * min(age * 2, 1.0), Y_PL + 220 - 120 * age + r.uniform(0, 40) * age, CLIMB_Z + r.uniform(-120, 20)])
-            pos[1] = max(Y_PL + 2, pos[1] - 0.5 * 400 * age * age)
-            bill(st, cam, pos, age * 6 + j)
-    gblob(st, cam, (X_WALL, Y_PL + 20, -40), 260, (150, 150, 170), 0.35 * smooth(prog(tf, 0.4, 0.9)) * (1 - smooth(prog(tf, 1.4, 3.0))), 0.35)
+    gblob(st, cam, (X_WALL, Y_PL + 20, -40), 260, (150, 150, 170), 0.35 * smooth(prog(tm, 0.4, 0.9)) * (1 - smooth(prog(tm, 1.4, 3.0))), 0.35)
 
 
 # ---- HARD WORK
@@ -616,7 +650,8 @@ def frame_im(t):
         C.counter(im, W - 170, 40 + ph * HH, "STAGE", f"{n}/4", smooth(prog(t, 0.0, 0.3)), (214, 222, 240) if ph == 0 else GOLD)
     say_ph(im, exs, t, 0, 1.0, 2.9, "I'LL PAY EXTRA!", "m", 0, -140, 40)
     say_ph(im, exs, t, 0, T2 + 1.0, T2 + 2.6, "FASTER!", "m", 0, -170, 44)
-    say_ph(im, exs, t, 0, TC + 0.5, TC + 2.2, "CATCH ME!", "m", 0, -130, 44)
+    say_ph(im, exs, t, 0, T_EMPTY + 0.3, T_EMPTY + 1.5, "NO CASH. NO LADDER.", "c", 0, -90, 40)
+    say_ph(im, exs, t, 0, TC + 0.9, TC + 2.4, "WAIT! COME BACK!", "m", 0, -100, 40)
     if t > T_END_TXT:
         a = smooth(prog(t, T_END_TXT, T_END_TXT + 0.5))
         C.overlay(im, (6, 6, 12, int(100 * a)))
