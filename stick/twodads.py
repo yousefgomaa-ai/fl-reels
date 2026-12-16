@@ -25,6 +25,7 @@ from PIL import Image, ImageDraw, ImageFilter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import needwin as N  # noqa
+import plank as PK  # noqa
 import stylefig as SF  # noqa
 import biz as BZ  # noqa
 import closer as C  # noqa
@@ -59,8 +60,8 @@ KS = 0.68                           # a boy
 LBL = ["DAD #1", "DAD #2"]
 
 # ------------------------------------------------------------------ timeline
-DT = 0.8                                  # the film opens already in the race: the boys are mid-run at second 0
-S2D, S3D, S4D = 6.2, 7.0, 10.0
+DT = 0.0                                  # the film opens straight in the situation: the boys are already wobbling along at second 0
+S2D, S3D, S4D = 6.4, 7.0, 10.0
 SCENES_T = [0.0, S2D, S2D + S3D]
 VDUR = S2D + S3D + S4D
 NF = int(round(VDUR / SPEED * FPS))
@@ -564,62 +565,195 @@ def s1(s):
     return im
 
 
-# ================================================================ 2  THE RACE: both sons finish last
-def s2_draw(st, w, h, u, ph):
-    # the boy: 430 u/s, over the line at 3.5 s, then a slowing stagger and a stop
-    xs = 430.0 * u if u < 3.5 else FINISH + 80.0 * (1 - math.exp(-(u - 3.5) * 2.4))
-    k = smooth(prog(u, 3.3, 4.8))
-    cam = cam_at((lerp(xs + 200, FINISH + 60, k), 115, 50), -0.34, 0.06, lerp(760, 780, k), w, h, 0.55)
-    bg_track(st, cam, w, h, ph, u)
-    ex = {}
-    # the other kids are long gone: they cross the line first and keep running out of the picture
-    for j, spec in enumerate(KIDS):
-        xk = 600.0 * u + 220 + 120 * j
-        if abs(xk - cam.C[0]) < 3000:
-            p = run_s(xk, xk, -105 + 95 * j, 0.0, KS * 1.02)
-            fig(st, cam, p, 0.0, spec, "happy" if xk > FINISH else "determined", KS * 1.02)
-    # the boy
-    if u < 3.5:
-        pb = run_s(xs, xs, 15, 0.0, KS)
-        exb = "tired" if u > 2.4 else "determined"
-    else:
-        pb = loop_s(SADC, 1.0, 3.2, u, xs, 15, 0.0, KS)
-        exb = "sad"
-    bsp, _ = fig(st, cam, pb, 0.0, SONS[ph], exb, KS)
-    ex["bsp"] = bsp
-    # the dad, at the side of the track
-    dx, dz = FINISH + 90, 250.0
-    face = -math.pi / 2
+# ================================================================ 2  THE BIKE: both boys fall off
+def bg_park(st, cam, w, h, ph, u):
+    """a street by a park: lamps, houses with lit windows, a bench, trees, a hydrant, a mailbox, a swing set"""
+    top, bot = ((8, 12, 28), (44, 58, 98)) if ph == 0 else ((18, 14, 34), (136, 74, 66))
+    sky(st, top, bot, stars=(ph == 0))
+    d = ImageDraw.Draw(st)
+    cx = cam.C[0]
+    grass = (22, 44, 40) if ph == 0 else (34, 64, 44)
+    road = (58, 60, 72) if ph == 0 else (84, 74, 78)
+    poly3(d, cam, [(cx - 6000, 0, -3000), (cx + 6000, 0, -3000), (cx + 6000, 0, 3000), (cx - 6000, 0, 3000)], grass + (255,))
+    poly3(d, cam, [(cx - 6000, 0.3, -180), (cx + 6000, 0.3, -180), (cx + 6000, 0.3, 200), (cx - 6000, 0.3, 200)], road + (255,))
+    poly3(d, cam, [(cx - 6000, 0.5, 200), (cx + 6000, 0.5, 200), (cx + 6000, 0.5, 260), (cx - 6000, 0.5, 260)], tint(road, 1.5) + (255,))   # the sidewalk
+    for xx in np.arange(int((cx - 3000) // 140) * 140, cx + 3600, 140):               # dashed line
+        poly3(d, cam, [(xx, 0.7, 8), (xx + 70, 0.7, 8), (xx + 70, 0.7, 16), (xx, 0.7, 16)], (200, 190, 120, 255))
+    for xx in np.arange(int((cx - 3000) // 90) * 90, cx + 3600, 90):                  # kerb stones
+        seg3(d, cam, np.array([xx, 1.2, 200]), np.array([xx + 86, 1.2, 200]), (128, 130, 146, 255), 3)
+    rg = np.random.default_rng(6)
+    # houses across the street with lit windows
+    for j, xx in enumerate(np.arange(int((cx - 2600) // 420) * 420, cx + 3400, 420)):
+        wd, ht = 340, 220 + (j * 53) % 90
+        col = [(70, 66, 84), (84, 70, 70), (60, 74, 84)][j % 3] if ph == 0 else [(150, 100, 84), (160, 120, 90), (120, 100, 120)][j % 3]
+        box(d, cam, xx, xx + wd, 0, ht, 560, 700, col)
+        box(d, cam, xx - 14, xx + wd + 14, ht, ht + 18, 556, 704, tint(col, 0.55))
+        poly3(d, cam, [(xx - 14, ht + 18, 556), (xx + wd / 2, ht + 110, 556), (xx + wd + 14, ht + 18, 556)], tint(col, 0.5) + (255,))
+        for wx in (xx + 50, xx + 200):
+            lit = rg.uniform() < (0.6 if ph == 1 else 0.45)
+            wrect(d, cam, wx, wx + 70, 100, 180, (255, 206, 120) if lit else (24, 28, 44), 556)
+            if lit:
+                gblob(st, cam, (wx + 35, 140, 556), 120, (255, 200, 120), 0.3)
+        wrect(d, cam, xx + 150, xx + 190, 0, 96, tint(col, 0.4), 556)
+    # a hedge and a picket fence on the near side of the sidewalk
+    for xx in np.arange(int((cx - 3000) // 100) * 100, cx + 3600, 100):
+        box(d, cam, xx, xx + 90, 0, 40, 300, 340, (24, 60, 44) if ph == 0 else (40, 92, 56))
+        seg3(d, cam, np.array([xx + 20, 0, 290]), np.array([xx + 20, 70, 290]), (180, 182, 196, 255), 5)
+    # trees, a bench, a hydrant, a mailbox, a swing set, street lamps
+    for xx in np.arange(int((cx - 2600) // 700) * 700 + 330, cx + 3400, 700):
+        seg3(d, cam, np.array([xx, 0, 430]), np.array([xx, 200, 430]), (36, 28, 24, 255), 14)
+        for _ in range(5):
+            c = cam.pt((xx + rg.uniform(-60, 60), 260 + rg.uniform(0, 90), 430))
+            r = 90 * cam.scale_at((xx, 220, 430))
+            ell(d, c[0], c[1], r * rg.uniform(0.7, 1.0), r * rg.uniform(0.8, 1.1), (tint((18, 36, 34), 1.0) if ph == 0 else (30, 74, 44)) + (255,))
+    for xx in np.arange(int((cx - 2600) // 900) * 900 + 120, cx + 3400, 900):
+        box(d, cam, xx, xx + 120, 30, 38, 262, 290, (110, 80, 56))
+        box(d, cam, xx, xx + 120, 38, 70, 286, 292, (110, 80, 56))
+    for xx in np.arange(int((cx - 2600) // 1300) * 1300 + 700, cx + 3400, 1300):
+        c = cam.pt((xx, 18, 232))
+        zz = cam.scale_at((xx, 0, 232))
+        ell(d, c[0], c[1], 9 * zz, 20 * zz, (200, 60, 56, 255), (40, 20, 20, 255), 1.5)
+        ell(d, c[0], c[1] - 22 * zz, 12 * zz, 8 * zz, (200, 60, 56, 255))
+    for xx in np.arange(int((cx - 2600) // 1500) * 1500 + 1100, cx + 3400, 1500):
+        box(d, cam, xx, xx + 40, 0, 60, 236, 250, (40, 66, 120))
+        box(d, cam, xx - 6, xx + 46, 60, 86, 232, 254, (60, 90, 150))
+    for xx in np.arange(int((cx - 2600) // 1600) * 1600 + 400, cx + 3400, 1600):        # swings
+        seg3(d, cam, np.array([xx, 0, 380]), np.array([xx + 70, 170, 380]), (150, 150, 170, 255), 5)
+        seg3(d, cam, np.array([xx + 140, 0, 380]), np.array([xx + 70, 170, 380]), (150, 150, 170, 255), 5)
+        for k_ in (30, 110):
+            sw = 6 * math.sin(u * 1.4 + k_)
+            seg3(d, cam, np.array([xx + k_, 170, 380]), np.array([xx + k_ + sw, 60, 380]), (110, 110, 130, 255), 2)
+            box(d, cam, xx + k_ - 14 + sw, xx + k_ + 14 + sw, 54, 60, 372, 388, (110, 70, 50))
+    for xx in np.arange(int((cx - 2600) // 640) * 640 + 60, cx + 3400, 640):
+        seg3(d, cam, np.array([xx, 0, 222]), np.array([xx, 340, 222]), (60, 64, 84, 255), 7)
+        seg3(d, cam, np.array([xx, 340, 222]), np.array([xx + 50, 340, 222]), (60, 64, 84, 255), 6)
+        gblob(st, cam, (xx + 50, 330, 222), 300, (200, 214, 255) if ph == 0 else (255, 206, 140), 0.55)
+        gblob(st, cam, (xx + 50, 6, 100), 600, (200, 214, 255) if ph == 0 else (255, 206, 140), 0.16, 0.18)
     if ph == 0:
-        if u < 4.4:
+        rg2 = np.random.default_rng(int(u * 18))
+        for _ in range(46):                                   # drizzle, puddles
+            x, y, z = cx + rg2.uniform(-900, 900), rg2.uniform(30, 520), rg2.uniform(-300, 300)
+            line(d, [cam.pt((x, y, z)), cam.pt((x - 12, y - 40, z))], (170, 190, 230, 110), 1.4)
+        for xx in (cx - 300, cx + 200, cx + 700):
+            c = cam.pt((xx, 1, -60))
+            zz = cam.scale_at((xx, 0, -60))
+            ell(d, c[0], c[1], 60 * zz, 12 * zz, (86, 100, 150, 140))
+    else:
+        for j in range(18):                                    # fireflies
+            x, y, z = cx + (j * 191) % 1400 - 500, 40 + (j * 67) % 200 + 20 * math.sin(u * 2 + j), 330 + (j * 41) % 160
+            gblob(st, cam, (x, y, z), 50, (255, 240, 150), 0.5)
+
+
+def kid_fall(v, x, z, k):
+    """a boy comes off: the real trip clip, then the dive onto the road"""
+    q = P3s(N.TRIP, lerp(0.62, 1.18, clamp(v / 0.55)), x, z, 0.0, k)
+    if v >= 0.42:
+        dv = P3s(N.DIVE, lerp(3.3, 3.95, clamp((v - 0.5) / 0.45)), x, z, 0.0, k)
+        q = N.blend3(q, dv, smooth(clamp((v - 0.42) / 0.16)))
+    if v > 0.3:
+        q = N.to_floor(q, smooth(clamp((v - 0.3) / 0.3)))
+    return q
+
+
+def hold_seat(p, bike, k, lat_sign=1.0):
+    """the dad running behind the bike with both hands on the saddle (arms solved onto the seat, legs and body from the run clip)"""
+    S_ = S * k
+    A1, A2 = N.SEG["el"] * S_, N.SEG["hl"] * S_
+    seat = bike.pt(N.BK["ST"])
+    q = dict(p)
+    lat = np.array([0.0, 0.0, 1.0])
+    for sg, nm in ((-1, "l"), (1, "r")):
+        sh = p["neck"] + lat * sg * PK.HALF_SH * k + np.array([0, -4 * k, 0])
+        el, hnd = N.ik3(sh, seat + lat * sg * 5 * k, A1, A2, np.array([0.0, -1.0, 0.3 * sg]))
+        q["e" + nm], q["h" + nm] = el, hnd
+    return q
+
+
+BIKE_V = 270.0
+
+
+def s2_draw(st, w, h, u, ph):
+    kb = KS * 1.05
+    # the boy: wobbles along, comes off at 2.1 s, lies there, gets up, and rides again (dad #2 running behind him)
+    T_FALL = 2.1
+    if u < T_FALL:
+        bx = 300.0 + BIKE_V * u
+    elif u < 4.4:
+        bx = 300.0 + BIKE_V * T_FALL + 60.0 * (1 - math.exp(-(u - T_FALL) * 3))
+    else:
+        bx = 300.0 + BIKE_V * T_FALL + 60.0 + 300.0 * (u - 4.4)
+    k = smooth(prog(u, 2.0, 3.4))
+    cam = cam_at((bx + lerp(150, 120, k), 105, 40), -0.28, 0.05, lerp(700, 760, k), w, h, 0.55)
+    bg_park(st, cam, w, h, ph, u)
+    ex = {}
+    face = -math.pi / 2
+    ride_roll = 0.0
+    wob = 0.13 * math.sin(u * 7.0) * (1 + 0.8 * smooth(prog(u, 0.6, T_FALL)))
+    # --- bike and boy
+    if u < T_FALL or u >= 4.2:
+        v = BIKE_V if u < T_FALL else 300.0
+        dist = bx - 300.0
+        bike = N.Bike(kb, bx, 15.0 + 4 * math.sin(u * 3.2), 0.12 * math.sin(u * 3.5) * (1 if u < T_FALL else 0.0), 0.0, wob if u < T_FALL else 0.03 * math.sin(u * 5), 0.0)
+        N.draw_bike(st, cam, bike, -dist / (2 * N.Bike.R * kb), -dist / (N.Bike.R * kb), frame_col=(170, 70, 62), rim_col=(176, 170, 160))
+        pb = N.rider_pose(bike, KS, -dist / (2 * N.Bike.R * kb), "ride", 0.95)
+        bsp, _ = fig(st, cam, pb, bike.hd, SONS[ph], "nervous" if u < T_FALL else "happy", KS, floor_y=None)
+        ex["bsp"] = bsp
+    else:
+        t = u - T_FALL
+        roll = 1.45 * smooth(clamp(t / 0.32))
+        right = smooth(prog(u, 3.6, 4.2))
+        bikex = bx + 30 * smooth(clamp(t / 0.5))
+        bike = N.Bike(kb, bikex, 15.0, 0.0, 0.0, roll * (1 - right), 0.0)
+        N.draw_bike(st, cam, bike, 0.5, -bikex / (N.Bike.R * kb), frame_col=(170, 70, 62), rim_col=(176, 170, 160))
+        if u < 3.0:
+            pb = kid_fall(t, bx, 15.0, KS)
+            exb = "shocked" if t < 0.9 else "cry"
+        else:
+            wgt = smooth(prog(u, 3.0, 4.2))
+            g = N.to_floor(P3s(N.GETUP, lerp(1.7, 4.6, wgt), bx, 15.0, 0.0, KS), 1.0)
+            pb = N.blendp_(kid_fall(0.95, bx, 15.0, KS), g, smooth(clamp((u - 3.0) / 0.2)))
+            exb = "sad" if u < 3.8 else "determined"
+        bsp, _ = fig(st, cam, pb, 0.0, SONS[ph], exb if u >= 3.0 else exb, KS, floor_y=0.0)
+        ex["bsp"] = bsp
+    # --- the dad
+    dx, dz = 300.0 + BIKE_V * T_FALL + 150.0, 250.0
+    if ph == 0:
+        if u < 2.5:
             pd = loop_s(IDLE, 0.3, 2.5, u, dx, dz, face, 1.0)
             hd, exd = face, "neutral"
-        elif u < 5.7:
+        elif u < 4.4:
             pd = loop_s(UPSET, 0.3, 2.5, u, dx, dz, face, 1.0)
             hd, exd = face, "angry"
         else:                                           # he turns his back and walks away
-            t = u - 5.7
+            t = u - 4.4
             hd = face + math.pi * smooth(prog(t, 0, 0.5))
             dz = 250.0 + 190.0 * max(0.0, t - 0.4)
             pd = walk_s(dz, dx, dz, hd, 1.0) if t > 0.4 else loop_s(UPSET, 0.3, 2.5, u, dx, dz, hd, 1.0)
             exd = "angry"
     else:
-        if u < 4.3:
+        if u < 2.5:
             pd = loop_s(IDLE, 0.3, 2.5, u, dx, dz, face, 1.0)
             hd, exd = face, "neutral"
-        elif u < 5.3:                                   # he walks to his son
-            t = smooth((u - 4.3) / 1.0)
-            dz = lerp(250.0, 90.0, t)
-            dx = lerp(FINISH + 90, FINISH + 70, t)
+        elif u < 3.4:                                   # he runs to his son
+            tt = smooth((u - 2.5) / 0.9)
+            dz = lerp(250.0, 60.0, tt)
+            dx = lerp(dx, bx - 110, tt)
             hd = face
-            pd = walk_s(250.0 - dz + 4.0 * u, dx, dz, hd, 1.0)
+            pd = run_s(dz * 3.0 + 0.0 * u + (u - 2.5) * 220, dx, dz, hd, 1.0)
             exd = "neutral"
-        else:                                           # and kneels beside him
-            kn = smooth(prog(u, 5.3, 5.8))
-            dz, dx = 90.0, FINISH + 70
+        elif u < 4.2:                                   # he waits beside him while he gets up
+            dz, dx = 60.0, bx - 110
             hd = face
-            pd = N.blendp_(loop_s(IDLE, 0.3, 2.5, u, dx, dz, hd, 1.0), P3s(KNEEL, 2.4, dx, dz, hd, 1.0), kn)
-            exd = "happy" if u > 5.8 else "neutral"
+            pd = N.blendp_(loop_s(IDLE, 0.3, 2.5, u, dx, dz, hd, 1.0), P3s(KNEEL, 2.4, dx, dz, hd, 1.0), smooth(prog(u, 3.4, 3.8)) * (1 - smooth(prog(u, 3.9, 4.2))))
+            exd = "happy"
+        else:                                           # then runs behind the bike, hands on the saddle
+            dx = bx - 120
+            dz = 15.0
+            hd = 0.0
+            dist_d = (u - 4.2) * 300.0
+            pd = run_s(dist_d, dx, dz, 0.0, 1.0)
+            pd = hold_seat(pd, bike, 1.0)
+            exd = "happy"
     dsp, _ = fig(st, cam, pd, hd, DADS[ph], exd, 1.0)
     ex["dsp"] = dsp
     return ex
@@ -628,17 +762,16 @@ def s2_draw(st, w, h, u, ph):
 def s2(s):
     im, exs = panel_pair(lambda st, w, h, s_, ph: s2_draw(st, w, h, s_ + DT, ph), s)
     tags(im, s, smooth(prog(s, 0.0, 0.3)))
-    # the hook: straight into the situation, the words ride over the race
-    a1 = smooth(prog(s, 0.15, 0.45)) * (1 - smooth(prog(s, 3.0, 3.4)))
-    a2 = smooth(prog(s, 0.9, 1.2)) * (1 - smooth(prog(s, 3.0, 3.4)))
+    a1 = smooth(prog(s, 0.15, 0.45)) * (1 - smooth(prog(s, 2.9, 3.3)))
+    a2 = smooth(prog(s, 0.9, 1.2)) * (1 - smooth(prog(s, 2.9, 3.3)))
 
     def fn(d):
         d.rounded_rectangle((50, HH - 112, W - 50, HH + 112), 34, fill=(8, 8, 14, 190))
         PW.spaced(d, W / 2, HH - 84, "SAME KIDS. SAME FAILURES.", font(BOLD, 52), (246, 240, 226, 255), 4)
     C.faded(im, a1, fn)
     C.faded(im, a2, lambda d: PW.spaced(d, W / 2, HH + 4, "WATCH WHAT EACH DAD DOES.", font(BOLD, 56), GOLD + (255,), 4))
-    say_pair(im, exs, s, 0, 4.6 - DT, 6.2 - DT, "YOU'RE A LOSER.", "dsp", 0, -150, 44)
-    say_pair(im, exs, s, 1, 5.7 - DT, 7.0 - DT, "TOMORROW WE TRAIN. TOGETHER.", "dsp", -40, -150, 36)
+    say_pair(im, exs, s, 0, 3.3, 5.2, "STOP CRYING. IT'S JUST A BIKE.", "dsp", 0, -150, 36)
+    say_pair(im, exs, s, 1, 4.5, 6.2, "I'VE GOT YOU.", "dsp", -40, -150, 44)
     return im
 
 
@@ -892,7 +1025,7 @@ def audio():
     # the race: running feet, a finish
     for k in range(10):
         burst(T[0] + 0.1 + 0.33 * k, 0.07, 200, 1500, 0.22, 20 + k)
-    burst(T[0] + 3.5 - DT, 0.4, 300, 6000, 0.35, 41)
+    burst(T[0] + 2.1, 0.4, 40, 900, 0.9, 41)
     # the paper tearing (top dad), the page turning (bottom dad)
     burst(T[1] + 2.6, 0.35, 1500, 9000, 0.9, 52)
     burst(T[1] + 3.0, 0.3, 2000, 8000, 0.3, 53)
