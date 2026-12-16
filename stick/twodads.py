@@ -153,6 +153,7 @@ def bg_track(st, cam, w, h, ph, u):
             x, y, z = cx + rg2.uniform(-900, 900), rg2.uniform(30, 520), rg2.uniform(-300, 300)
             a_, b_ = cam.pt((x, y, z)), cam.pt((x - 12, y - 40, z))
             line(ImageDraw.Draw(st), [a_, b_], (170, 190, 230, 110), 1.4)
+    decor_track(st, cam, ph, u)
     # the finish line and tape
     FL = FINISH
     for k_ in range(10):
@@ -198,16 +199,315 @@ def bg_room(st, cam, w, h, ph, u, kind="school"):
         gblob(st, cam, (60, 470, 100), 520, (120, 140, 210), 0.12 + 0.3 * flash)
     else:
         gblob(st, cam, (500, 300, 360), 360, (255, 170, 100), 0.18)
-    # a shelf with books
-    box(d, cam, -520, -200, 250, 258, 320, 372, tint(wall, 0.6))
-    for j, cc in enumerate(((120, 60, 60), (60, 90, 140), (150, 130, 70), (70, 120, 90), (110, 80, 130))):
-        box(d, cam, -500 + j * 52, -470 + j * 52, 258, 258 + 56 + 10 * (j % 3), 330, 362, tint(cc, 0.8))
+    if kind == 'flat':
+        decor_flat(st, cam, ph, u)
+    else:
+        decor_study(st, cam, ph, u)
     # the lamp: cold and thin above, a warm pool of light below
     if ph == 1:
         gblob(st, cam, (170, 260, 60), 620, (255, 190, 110), 0.55)
         gblob(st, cam, (170, 110, 60), 420, (255, 200, 130), 0.3, 0.6)
     else:
         gblob(st, cam, (170, 260, 60), 420, (160, 176, 230), 0.22)
+
+
+
+# ================================================================ set dressing: every place has features, not just a colour
+def wrect(d, cam, x0, x1, y0, y1, col, z=376.0, a=255):
+    poly3(d, cam, [(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)], col + (a,))
+
+
+def wframe(d, cam, x0, x1, y0, y1, inner, frame=(60, 44, 32), t=6.0, z=376.0):
+    wrect(d, cam, x0 - t, x1 + t, y0 - t, y1 + t, frame, z + 0.4)
+    wrect(d, cam, x0, x1, y0, y1, inner, z)
+
+
+def wtext(st, cam, x, y, txt, size, col, z=375.0):
+    c = cam.pt((x, y, z))
+    zz = cam.scale_at((x, y, z))
+    f = font(BOLD, int(clamp(size * zz * K, 6, 200)))
+    tw = f.getlength(txt)
+    ImageDraw.Draw(st).text((c[0] * K - tw / 2, (c[1] - size * 0.5 * zz) * K), txt, font=f, fill=col + (255,))
+
+
+def plant(d, cam, x, z, y0=0.0, s_=1.0, col=(46, 120, 66)):
+    box(d, cam, x - 22 * s_, x + 22 * s_, y0, y0 + 36 * s_, z - 22 * s_, z + 22 * s_, (120, 74, 52))
+    rg = np.random.default_rng(abs(int(x * 7 + z)))
+    for j in range(7):
+        a = rg.uniform(-1.1, 1.1)
+        c = cam.pt((x + math.sin(a) * 36 * s_, y0 + 36 * s_ + 40 * s_ + rg.uniform(0, 36) * s_, z + rg.uniform(-10, 10)))
+        r = 20 * s_ * cam.scale_at((x, y0 + 60, z))
+        ell(d, c[0], c[1], r * 0.7, r * 1.2, tint(col, rg.uniform(0.7, 1.15)) + (255,))
+
+
+def clock_wall(d, cam, x, y, r, u, col=(236, 232, 220)):
+    c = cam.pt((x, y, 375.0))
+    zz = cam.scale_at((x, y, 375.0))
+    ell(d, c[0], c[1], (r + 4) * zz, (r + 4) * zz, (40, 32, 28, 255))
+    ell(d, c[0], c[1], r * zz, r * zz, col + (255,))
+    for j in range(12):
+        a = j * math.pi / 6
+        line(d, [(c[0] + math.cos(a) * r * 0.82 * zz, c[1] + math.sin(a) * r * 0.82 * zz), (c[0] + math.cos(a) * r * 0.94 * zz, c[1] + math.sin(a) * r * 0.94 * zz)], (50, 44, 40, 255), 1.6)
+    am, ah = u * 0.5, u * 0.04
+    line(d, [(c[0], c[1]), (c[0] + math.sin(am) * r * 0.78 * zz, c[1] - math.cos(am) * r * 0.78 * zz)], (30, 26, 24, 255), 2.0)
+    line(d, [(c[0], c[1]), (c[0] + math.sin(ah) * r * 0.5 * zz, c[1] - math.cos(ah) * r * 0.5 * zz)], (30, 26, 24, 255), 3.0)
+
+
+def bookshelf(d, cam, x0, x1, z0, z1, ph, rows=4, seed=1):
+    wood = (64, 46, 34) if ph == 0 else (112, 76, 48)
+    h = 60 * rows + 20
+    box(d, cam, x0, x1, 0, h, z0, z1, tint(wood, 0.7))
+    rg = np.random.default_rng(seed)
+    pal = [(120, 60, 60), (60, 90, 140), (150, 130, 70), (70, 120, 90), (110, 80, 130), (170, 100, 60), (80, 110, 120)]
+    for r in range(rows):
+        y = 12 + r * 60
+        box(d, cam, x0 + 4, x1 - 4, y + 44, y + 49, z0 - 1, z1 - 2, wood)
+        xx = x0 + 10
+        while xx < x1 - 24:
+            bw = rg.uniform(9, 17)
+            bh = rg.uniform(30, 44)
+            col = pal[int(rg.uniform(0, len(pal)))]
+            if rg.uniform() < 0.1:
+                xx += bw
+                continue
+            box(d, cam, xx, xx + bw, y + 49 * 0 + 5, y + 5 + bh, z0 - 2, z1 - 6, tint(col, 0.78 if ph == 0 else 1.0))
+            xx += bw + 1.5
+
+
+def trophy(d, cam, x, y, z, ph):
+    col = (150, 130, 70) if ph == 0 else (240, 196, 74)
+    c = cam.pt((x, y + 14, z))
+    zz = cam.scale_at((x, y, z))
+    ell(d, c[0], c[1], 9 * zz, 11 * zz, col + (255,))
+    box(d, cam, x - 3, x + 3, y, y + 8, z - 3, z + 3, tint(col, 0.8))
+    box(d, cam, x - 9, x + 9, y - 6, y, z - 6, z + 6, tint(col, 0.6))
+
+
+def globe(d, cam, x, y, z):
+    c = cam.pt((x, y + 18, z))
+    zz = cam.scale_at((x, y, z))
+    ell(d, c[0], c[1], 18 * zz, 18 * zz, (60, 110, 170, 255), (30, 30, 40, 255), 2)
+    ell(d, c[0] - 5 * zz, c[1] - 3 * zz, 7 * zz, 5 * zz, (80, 150, 90, 255))
+    ell(d, c[0] + 6 * zz, c[1] + 5 * zz, 6 * zz, 4 * zz, (80, 150, 90, 255))
+    line(d, [(c[0] - 18 * zz, c[1] + 18 * zz), (c[0] + 18 * zz, c[1] + 18 * zz)], (50, 50, 60, 255), 2)
+
+
+def rug(d, cam, x0, x1, z0, z1, col):
+    poly3(d, cam, [(x0, 0.7, z0), (x1, 0.7, z0), (x1, 0.7, z1), (x0, 0.7, z1)], tint(col, 0.55) + (255,))
+    poly3(d, cam, [(x0 + 14, 0.9, z0 + 14), (x1 - 14, 0.9, z0 + 14), (x1 - 14, 0.9, z1 - 14), (x0 + 14, 0.9, z1 - 14)], col + (255,))
+    for j in range(1, 6):
+        zz = z0 + 14 + j * (z1 - z0 - 28) / 6
+        seg3(d, cam, np.array([x0 + 18, 1.0, zz]), np.array([x1 - 18, 1.0, zz]), tint(col, 1.25) + (255,), 2)
+
+
+def bulb_lamp(st, cam, x, y, z, ph):
+    d = ImageDraw.Draw(st)
+    seg3(d, cam, np.array([x, 700, z]), np.array([x, y + 30, z]), (20, 20, 26, 255), 3)
+    c = cam.pt((x, y + 16, z))
+    zz = cam.scale_at((x, y, z))
+    poly(d, [(c[0] - 6 * zz, c[1] - 14 * zz), (c[0] + 6 * zz, c[1] - 14 * zz), (c[0] + 26 * zz, c[1] + 10 * zz), (c[0] - 26 * zz, c[1] + 10 * zz)], (40, 34, 40, 255) if ph == 0 else (200, 120, 60, 255))
+    gblob(st, cam, (x, y - 4, z), 340 if ph else 220, (255, 196, 120) if ph else (170, 186, 236), 0.5 if ph else 0.22)
+
+
+def decor_study(st, cam, ph, u):
+    """the boy's study: shelves, map, clock, curtains, rug, a backpack, a ball. Cold and bare above, warm and lived-in below."""
+    d = ImageDraw.Draw(st)
+    wall = (36, 42, 60) if ph == 0 else (86, 62, 46)
+    # wainscot, a rail and the baseboard
+    wrect(d, cam, -1200, 1200, 0, 130, tint(wall, 0.72), 377)
+    wrect(d, cam, -1200, 1200, 126, 134, tint(wall, 1.35), 376.5)
+    wrect(d, cam, -1200, 1200, 0, 14, tint(wall, 0.5), 376)
+    for xx in np.arange(-1200, 1200, 90):                                   # wallpaper stripes
+        wrect(d, cam, xx, xx + 28, 134, 700, tint(wall, 1.08), 377.5, 120)
+    # curtains round the window
+    cur = (60, 40, 74) if ph == 0 else (150, 70, 56)
+    for (a_, b_) in ((300, 352), (648, 700)):
+        wrect(d, cam, a_, b_, 100, 520, cur, 374)
+        for k_ in range(4):
+            seg3(d, cam, np.array([a_ + (k_ + 1) * (b_ - a_) / 5, 100, 373]), np.array([a_ + (k_ + 1) * (b_ - a_) / 5, 520, 373]), tint(cur, 0.7) + (255,), 2)
+    seg3(d, cam, np.array([280, 520, 372]), np.array([720, 520, 372]), (40, 34, 30, 255), 5)
+    # a sill with a plant
+    box(d, cam, 350, 650, 176, 190, 350, 380, tint(wall, 0.6))
+    plant(d, cam, 580, 352, 190, 0.8)
+    # the bookshelf with a globe, a trophy and a framed photo
+    bookshelf(d, cam, -560, -330, 300, 372, ph, 4, 3)
+    globe(d, cam, -400, 268, 330)
+    trophy(d, cam, -500, 268, 330, ph)
+    wframe(d, cam, -300, -230, 200, 270, (130, 150, 170) if ph == 0 else (240, 214, 160), (40, 34, 30) if ph == 0 else (150, 100, 52), 5)
+    # a world map
+    wframe(d, cam, 40, 220, 250, 380, (70, 96, 120) if ph == 0 else (96, 140, 170), (50, 40, 34))
+    rg = np.random.default_rng(8)
+    for j in range(7):
+        x = rg.uniform(55, 205)
+        y = rg.uniform(262, 366)
+        c = cam.pt((x, y, 375.5))
+        zz = cam.scale_at((x, y, 375))
+        ell(d, c[0], c[1], rg.uniform(10, 24) * zz, rg.uniform(7, 14) * zz, ((86, 118, 84) if ph == 0 else (110, 170, 100)) + (255,))
+    clock_wall(d, cam, 120, 460, 26, u)
+    if ph == 0:
+        # crumpled paper, a crooked frame, an unlit lamp: nobody cheers here
+        wframe(d, cam, 740, 800, 300, 380, (90, 96, 112), (40, 34, 30))
+        for j in range(5):
+            c = cam.pt((200 + j * 47, 8, -190 + (j % 3) * 70))
+            zz = cam.scale_at((200, 8, -100))
+            ell(d, c[0], c[1], 9 * zz, 7 * zz, (190, 190, 200, 255), (110, 110, 120, 255), 1.4)
+        wtext(st, cam, 770, 410, "F", 34, (170, 70, 76), 375)
+    else:
+        # the boy's drawings on a string, star stickers, fairy lights, a model rocket
+        seg3(d, cam, np.array([380, 470, 376]), np.array([1000, 440, 376]), (60, 44, 32, 255), 2)
+        for j in range(5):
+            x0 = 410 + j * 110
+            wframe(d, cam, x0, x0 + 70, 370 - j * 4, 430 - j * 4, [(250, 244, 220), (250, 220, 200), (220, 236, 250), (240, 250, 220), (250, 236, 210)][j], (240, 240, 240), 2, 376)
+            c = cam.pt((x0 + 35, 400 - j * 4, 375.5))
+            zz = cam.scale_at((x0, 400, 375))
+            ell(d, c[0], c[1], 12 * zz, 12 * zz, [(230, 90, 80), (80, 140, 210), (240, 190, 70), (90, 170, 110), (180, 100, 190)][j] + (255,))
+        for j in range(14):
+            c = cam.pt((-200 + j * 95, 560 - 24 * math.sin(j * 0.9), 376))
+            zz = cam.scale_at((0, 560, 376))
+            ell(d, c[0], c[1], 5 * zz, 5 * zz, [(255, 200, 110), (255, 150, 120), (255, 230, 150)][j % 3] + (255,))
+            gblob(st, cam, (-200 + j * 95, 560 - 24 * math.sin(j * 0.9), 376), 70, (255, 200, 120), 0.25)
+        box(d, cam, -250, -228, 258, 300, 330, 350, (230, 230, 236))
+        poly3(d, cam, [(-250, 300, 340), (-228, 300, 340), (-239, 330, 340)], (220, 60, 60, 255))
+    # floor: a rug under the desk, a backpack, a ball
+    rug(d, cam, 60, 330, -150, 120, (96, 70, 96) if ph == 0 else (170, 90, 60))
+    bag = (50, 56, 80) if ph == 0 else (210, 110, 60)
+    box(d, cam, -160, -110, 0, 74, -210, -150, bag)
+    box(d, cam, -156, -114, 12, 40, -216, -208, tint(bag, 1.3))
+    c = cam.pt((-60, 16, -240))
+    zz = cam.scale_at((-60, 0, -240))
+    ell(d, c[0], c[1], 17 * zz, 17 * zz, (236, 236, 240, 255), (30, 30, 36, 255), 2)
+    bulb_lamp(st, cam, 150, 520, 20, ph)
+
+
+def decor_flat(st, cam, ph, u):
+    """a flat ten years later: a city view, a sofa, shelves, frames. Bare and dim above, lived in and warm below."""
+    d = ImageDraw.Draw(st)
+    wall = (36, 42, 60) if ph == 0 else (86, 62, 46)
+    wrect(d, cam, -1200, 1200, 0, 16, tint(wall, 0.5), 376)
+    # a big window onto the city
+    wx0, wx1, wy0, wy1 = 300, 760, 120, 520
+    ft = u % 4.6
+    flash = max(0.0, 1 - abs(ft - 1.0) / 0.12) * 0.6 if ph == 0 else 0.0
+    sk = (int(14 + 110 * flash), int(18 + 110 * flash), int(36 + 120 * flash)) if ph == 0 else (90, 56, 80)
+    wrect(d, cam, wx0 - 8, wx1 + 8, wy0 - 8, wy1 + 8, (30, 26, 28), 376.6)
+    wrect(d, cam, wx0, wx1, wy0, wy1, sk, 376.2)
+    if ph == 1:
+        wrect(d, cam, wx0, wx1, wy0, wy0 + 120, (216, 120, 80), 376.1)
+    rg = np.random.default_rng(12)
+    xx = wx0
+    while xx < wx1 - 10:
+        bw, bh = rg.uniform(30, 64), rg.uniform(70, 250)
+        wrect(d, cam, xx, min(wx1, xx + bw), wy0, wy0 + bh, (16, 18, 34) if ph == 0 else (40, 26, 44), 375.9)
+        for _ in range(int(bh / 24)):
+            wx_, wy_ = xx + rg.uniform(6, bw - 12), wy0 + rg.uniform(8, bh - 14)
+            if rg.uniform() < 0.5 and wx_ < wx1 - 6:
+                wrect(d, cam, wx_, wx_ + 7, wy_, wy_ + 9, (255, 214, 120), 375.8)
+        xx += bw + rg.uniform(2, 8)
+    seg3(d, cam, np.array([(wx0 + wx1) / 2, wy0, 375.7]), np.array([(wx0 + wx1) / 2, wy1, 375.7]), (30, 26, 28, 255), 6)
+    if ph == 0:
+        for _ in range(30):
+            x, y = rg.uniform(wx0, wx1), rg.uniform(wy0, wy1)
+            seg3(d, cam, np.array([x, y, 375.6]), np.array([x - 4, y - 22, 375.6]), (150, 170, 210, 170), 1.6)
+        gblob(st, cam, (530, 320, 330), 520, (120, 140, 210), 0.1 + 0.3 * flash)
+    else:
+        gblob(st, cam, (530, 320, 340), 520, (255, 150, 90), 0.3)
+    # shelves with books and a plant, a floor lamp, a sofa on the far side
+    bookshelf(d, cam, -560, -340, 300, 372, ph, 3, 5)
+    plant(d, cam, -230, 330, 0, 1.2)
+    box(d, cam, -190, -184, 0, 250, 340, 346, (40, 40, 48))
+    c = cam.pt((-187, 270, 343))
+    zz = cam.scale_at((-187, 270, 343))
+    poly(d, [(c[0] - 10 * zz, c[1] - 14 * zz), (c[0] + 10 * zz, c[1] - 14 * zz), (c[0] + 30 * zz, c[1] + 16 * zz), (c[0] - 30 * zz, c[1] + 16 * zz)], ((70, 66, 84) if ph == 0 else (230, 160, 90)) + (255,))
+    gblob(st, cam, (-187, 250, 343), 380, (170, 186, 236) if ph == 0 else (255, 196, 120), 0.18 if ph == 0 else 0.5)
+    sofa = (50, 56, 76) if ph == 0 else (150, 82, 66)
+    box(d, cam, -120, 150, 0, 50, 230, 340, tint(sofa, 0.8))
+    box(d, cam, -120, 150, 50, 104, 318, 340, sofa)
+    for xx in (-100, 40):
+        box(d, cam, xx, xx + 90, 50, 70, 236, 316, tint(sofa, 1.15))
+    if ph == 0:
+        # frames gone, only pale rectangles; unopened mail and cups; a clock stopped late
+        for (a_, b_) in ((-120, -50), (-20, 40)):
+            wrect(d, cam, a_, b_, 250, 320, tint(wall, 1.12), 376.8, 160)
+        clock_wall(d, cam, 90, 400, 22, 0.0)
+        for j in range(4):
+            wrect(d, cam, 0 + j * 12, 36 + j * 12, 10, 12, (200, 200, 206), 0, 0)
+        box(d, cam, 130, 160, 0, 6, -150, -110, (210, 210, 216))
+        box(d, cam, 175, 190, 0, 14, -140, -126, (240, 240, 244))
+    else:
+        # certificates, a photo of dad and son at the finish line, a calendar, a stack of applications, a mug
+        for (a_, b_, c_) in ((-120, -50, (236, 226, 196)), (-20, 40, (236, 226, 196))):
+            wframe(d, cam, a_, b_, 250, 320, c_, (120, 80, 44), 5, 376)
+        wframe(d, cam, 80, 150, 250, 320, (70, 110, 150), (240, 214, 150), 5, 376)
+        wtext(st, cam, 115, 285, "TRY", 22, (250, 250, 255), 375.5)
+        clock_wall(d, cam, 190, 420, 22, u * 1.0)
+        box(d, cam, 120, 146, 0, 10, -160, -120, (230, 230, 236))
+        trophy(d, cam, -300, 262, 330, 1)
+    rug(d, cam, -40, 300, -150, 120, (90, 64, 92) if ph == 0 else (176, 98, 62))
+    bulb_lamp(st, cam, 150, 540, 20, ph)
+
+
+def decor_track(st, cam, ph, u):
+    """a stadium: stands with a crowd (thin and quiet above, full and cheering below), banners, a scoreboard, lane numbers, cones, hurdles"""
+    d = ImageDraw.Draw(st)
+    cx = cam.C[0]
+    # the grandstand behind the fence
+    x0 = int((cx - 2200) // 100) * 100
+    rows = 6
+    for r in range(rows):
+        zr = 480 + r * 60
+        yr = 30 + r * 46
+        box(d, cam, cx - 2400, cx + 2800, yr - 6, yr, zr, zr + 56, (46, 50, 66) if ph == 0 else (84, 58, 56))
+        rg = np.random.default_rng(100 + r)
+        dens = 0.28 if ph == 0 else 0.9
+        for xx in np.arange(x0, cx + 2800, 44):
+            if rg.uniform() > dens:
+                continue
+            c = cam.pt((xx + rg.uniform(-8, 8), yr + 24, zr + 30))
+            zz = cam.scale_at((xx, yr, zr))
+            col = [(70, 70, 92), (92, 70, 80), (60, 84, 100), (96, 90, 70)][int(rg.uniform(0, 4))]
+            col = tint(col, 0.8 if ph == 0 else 1.25)
+            ell(d, c[0], c[1] + 14 * zz, 11 * zz, 15 * zz, col + (255,))
+            ell(d, c[0], c[1], 9 * zz, 9 * zz, tint(col, 1.3) + (255,))
+            if ph == 1 and rg.uniform() < 0.35:                         # arms up, cheering
+                line(d, [(c[0] + 8 * zz, c[1] + 10 * zz), (c[0] + 16 * zz, c[1] - 12 * zz + 4 * math.sin(u * 8 + xx))], col + (255,), 4 * zz)
+    # banners along the fence
+    banners = [("CITY CUP", (150, 60, 60)), ("RUN", (60, 100, 160)), ("FINISH FAST", (60, 120, 90)), ("GO!", (170, 130, 50))]
+    for j, xx in enumerate(np.arange(int((cx - 2000) // 560) * 560, cx + 2800, 560)):
+        nm, col = banners[j % 4]
+        wrect(d, cam, xx, xx + 300, 92, 150, tint(col, 0.7 if ph == 0 else 1.0), 332)
+        wtext(st, cam, xx + 150, 122, nm, 30, (240, 240, 246), 331)
+    # a scoreboard on two posts
+    sx = FINISH - 700
+    for zz_ in (300, 420):
+        seg3(d, cam, np.array([sx, 0, zz_]), np.array([sx, 190, zz_]), (60, 64, 84, 255), 8)
+    wrect(d, cam, sx - 40, sx + 160, 150, 260, (14, 16, 26), 380)
+    wtext(st, cam, sx + 60, 215, "00:" + ("%02d" % int(u * 10 % 60)), 40, (255, 120, 90) if ph == 0 else (255, 220, 120), 379)
+    wtext(st, cam, sx + 60, 175, "HOME  0 - 0", 18, (190, 196, 220), 379)
+    # lane numbers painted on the track, cones, a water table, hurdles stacked at the side
+    for n_, zz_ in ((1, -90), (2, 15), (3, 120)):
+        wtext(st, cam, FINISH - 260, 4, str(n_), 34, (230, 230, 236), zz_ - 6) if False else None
+        c = cam.pt((FINISH - 280, 1.0, zz_ + 6))
+        zz2 = cam.scale_at((FINISH - 280, 0, zz_))
+        ImageDraw.Draw(st).text((c[0] * K - 12 * zz2 * K, c[1] * K - 10 * zz2 * K), str(n_), font=font(BOLD, int(clamp(30 * zz2 * K, 6, 200))), fill=(230, 230, 236, 255))
+    for xx in (FINISH - 420, FINISH - 120, FINISH + 200):
+        c = cam.pt((xx, 18, 210))
+        zz2 = cam.scale_at((xx, 0, 210))
+        poly(d, [(c[0] - 12 * zz2, c[1] + 18 * zz2), (c[0] + 12 * zz2, c[1] + 18 * zz2), (c[0], c[1] - 20 * zz2)], (240, 120, 50, 255), (30, 24, 20, 255), 1.6)
+    box(d, cam, FINISH + 300, FINISH + 440, 0, 52, 240, 300, (120, 84, 56))
+    for j in range(3):
+        c = cam.pt((FINISH + 320 + j * 40, 64, 270))
+        zz2 = cam.scale_at((FINISH + 320, 60, 270))
+        ell(d, c[0], c[1], 8 * zz2, 10 * zz2, (230, 240, 250, 255), (60, 70, 90, 255), 1.4)
+    for j in range(3):
+        xx = FINISH - 900 + j * 36
+        seg3(d, cam, np.array([xx, 0, 260]), np.array([xx, 56, 260]), (200, 200, 214, 255), 3)
+        seg3(d, cam, np.array([xx + 22, 0, 260]), np.array([xx + 22, 56, 260]), (200, 200, 214, 255), 3)
+        seg3(d, cam, np.array([xx, 56, 260]), np.array([xx + 22, 56, 260]), (230, 230, 240, 255), 4)
+    # flags on poles over the stands
+    for xx in np.arange(int((cx - 2000) // 700) * 700, cx + 2800, 700):
+        seg3(d, cam, np.array([xx, 140, 460]), np.array([xx, 360, 460]), (150, 150, 164, 255), 4)
+        P_ = [cam.pt((xx + i * 14, 350 - 6 * math.sin(u * 3 + i * 0.7 + xx), 460)) for i in range(5)] + [cam.pt((xx + i * 14, 320 - 4 * math.sin(u * 3 + i * 0.7 + xx), 460)) for i in range(4, -1, -1)]
+        poly(d, P_, ((200, 60, 60) if (xx // 700) % 2 else (60, 120, 200)) + (255,))
 
 
 # ================================================================ 1  HOOK
@@ -460,7 +760,7 @@ def s4_draw(st, w, h, u, ph):
     sx, sz = 0.0, 0.0
     if ph == 0:
         cam = cam_at((40, 150, 0), 0.38, 0.1, 800, w, h, 0.55)
-        bg_room(st, cam, w, h, ph, u)
+        bg_room(st, cam, w, h, ph, u, "flat")
         hd = -math.pi / 2 + 0.55                     # three-quarters toward the camera
         fwd = np.array([math.cos(hd), 0.0, math.sin(hd)])
         hide = smooth(prog(u, 2.4, 3.4))
@@ -486,7 +786,7 @@ def s4_draw(st, w, h, u, ph):
         ex["sp"] = {"head": cam.pt(p["head"])}
     else:
         cam = cam_at((90, 150, 0), -0.95, 0.12, 900, w, h, 0.55)       # across the laptop, so we see his face lit by the screen
-        bg_room(st, cam, w, h, ph, u)
+        bg_room(st, cam, w, h, ph, u, "flat")
         d = ImageDraw.Draw(st)
         sit_k = smooth(prog(u, 2.6, 3.5))
         wood = (110, 78, 52)
