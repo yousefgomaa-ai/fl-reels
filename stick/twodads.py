@@ -872,6 +872,8 @@ def s3_draw(st, w, h, u, ph):
 def s3(s):
     im, exs = panel_pair(s3_draw, s)
     tags(im, s)
+    say_pair(im, exs, s, 0, 1.9, 4.2, "ZERO AGAIN? YOU'RE USELESS.", "dsp", 0, -130, 36)
+    say_pair(im, exs, s, 1, 2.4, 4.8, "LET'S LEARN IT TOGETHER.", "dsp", 0, -130, 36)
     if s < 0.25:
         C.overlay(im, (255, 255, 255, int(255 * (1 - s / 0.25))))
     return im
@@ -970,6 +972,8 @@ def s4_draw(st, w, h, u, ph):
 def s4(s):
     im, exs = panel_pair(s4_draw, s)
     tags(im, s)
+    say_pair(im, exs, s, 0, 3.0, 5.6, "NOBODY CAN SEE THIS.", "sp", 0, -120, 36)
+    say_pair(im, exs, s, 1, 3.8, 6.4, "OK. ONE MORE TRY.", "sp", 0, -120, 36)
     a = smooth(prog(s, 1.6, 2.0))
     C.counter(im, W - 180, 120, "ATTEMPTS", "0", a, (214, 222, 240))
     n = 1 + int(prog(s, 4.0, 8.5) * 5)
