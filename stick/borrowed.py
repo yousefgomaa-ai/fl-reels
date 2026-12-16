@@ -117,17 +117,18 @@ def fall_pose(v, x, z, k, y=0.0):
 KC = 0.5                           # scale of everybody on the cliff
 
 
-def limb_ik(p, k, arms, legs):
+def limb_ik(p, k, arms, legs, lat=None, arm_pole=None, abs_arms=False):
     """re-aim the four limbs of a mocap pose: arms/legs are dicts side -> (dx, dy, dz) offsets of hand/foot from where the clip put them"""
     S_ = T.S * k
     q = dict(p)
-    lat = np.array([0.0, 0.0, 1.0])
+    lat = np.array([0.0, 0.0, 1.0]) if lat is None else np.asarray(lat, float)
     for sg, nm in ((-1, "l"), (1, "r")):
         sh = p["neck"] + lat * sg * PK.HALF_SH * k + np.array([0, -4 * k, 0])
         A1, A2 = float(np.linalg.norm(p["e" + nm] - sh)), float(np.linalg.norm(p["h" + nm] - p["e" + nm]))
         if nm in arms:
-            tgt = p["h" + nm] + np.array(arms[nm]) * k
-            el, hd_ = N.ik3(sh, tgt, A1, A2, np.array([-0.3, 0.2, 0.7 * sg]))
+            tgt = np.array(arms[nm], float) if abs_arms else p["h" + nm] + np.array(arms[nm]) * k
+            pole = np.array([-0.3, 0.2, 0.7 * sg]) if arm_pole is None else np.asarray(arm_pole(sg), float)
+            el, hd_ = N.ik3(sh, tgt, A1, A2, pole)
             q["e" + nm], q["h" + nm] = el, hd_
         hp = p["hip"] + lat * sg * 5 * k
         L1, L2 = float(np.linalg.norm(p["k" + nm] - hp)), float(np.linalg.norm(p["f" + nm] - p["k" + nm]))

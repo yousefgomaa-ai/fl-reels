@@ -358,26 +358,47 @@ def s5(st, w, h, u):
 EQ = ["Ve = Vx ln(M0 / Mf)", "v = SQRT( G M / r )", "g = 9.81 m/s2", "orbit: 7.8 km/s", "thrust / weight > 1", "dV = 9.4 km/s"]
 
 
+CW = 21.0            # chalk advance per character (world units)
+XL = -330.0          # where every line starts
+
+
 def s6(st, w, h, u):
-    cam = cam_at((10, 190, 0), -0.12 + 0.08 * u, 0.04, 880, w, h, 0.54)
+    cam = cam_at((-10, 215, 0), 0.02 + 0.04 * u, 0.04, 1080, w, h, 0.54)
     d = ImageDraw.Draw(st)
     sky(st, (10, 12, 20), (22, 28, 40), stars=False)
     floor_quad(d, cam, (46, 36, 28), -900, 900, -400, 360)
     poly3(d, cam, [(-900, 0, 360), (900, 0, 360), (900, 520, 360), (-900, 520, 360)], (30, 36, 52, 255))
-    T.wframe(d, cam, -380, 420, 60, 420, (26, 82, 62), (110, 78, 52), 10, 358)
+    T.wframe(d, cam, -380, 420, 60, 440, (26, 82, 62), (110, 78, 52), 10, 358)
+    box(d, cam, -380, 420, 52, 60, 340, 356, (110, 78, 52))                       # the chalk tray
+    # the chalk writing: every line is revealed letter by letter, and the hand follows the last letter
+    hand = None
     for j, s_ in enumerate(EQ):
-        a = smooth(prog(u, 0.5 + 0.3 * j, 0.8 + 0.3 * j))
-        if a > 0.02:
-            txt = s_[:max(1, int(len(s_) * a))]
-            T.wtext(st, cam, 20, 380 - j * 52, txt, 34, (236, 240, 232), 357.0)
+        a = prog(u, 0.7 + 0.34 * j, 0.7 + 0.34 * j + 0.30)
+        n = int(len(s_) * a)
+        for i_, ch in enumerate(s_[:n]):
+            if ch != " ":
+                T.wtext(st, cam, XL + i_ * CW, 395 - j * 54, ch, 38, (238, 242, 234), 357.0)
+        if 0 < a < 1:
+            hand = np.array([XL + n * CW + 6, 395 - j * 54 + 6 * math.sin(u * 46), 352.0])
+    if hand is None:
+        hand = np.array([XL + 20 * CW + 10, 395 - 5 * 54 + 4, 352.0]) if u > 2.6 else np.array([XL - 40, 400.0, 352.0])
     gblob(st, cam, (20, 260, 200), 700, (255, 236, 190), 0.22, 0.8)
-    # he walks in and points along the equations
-    x = lerp(-380.0, -200.0, smooth(prog(u, 0.0, 0.8)))
-    p = walk_s(x + 380, x, -40, -math.pi / 2, 0.9) if u < 0.8 else stand_pose(u, x, -40, -math.pi / 2, 0.9)
-    pt = smooth(prog(u, 0.7, 1.0))
-    sweep = 60 * math.sin(u * 2.2)
-    p = B.limb_ik(p, 0.9, {"r": (190 * pt, 120 * pt + sweep, 60 * pt)}, {})
-    sp, q = fig(st, cam, p, -math.pi / 2 + 0.3, HERO, "determined", 0.9, floor_y=0.0)
+    # he walks in, turns his face to the board, and writes with one arm sweeping along the line
+    wk = smooth(prog(u, 0.0, 0.7))
+    hx = lerp(-520.0, hand[0] - 62.0, wk) if u < 0.7 else float(np.clip(hand[0] - 62.0, -380.0, 330.0))
+    turn = smooth(prog(u, 0.45, 0.85))
+    hd = lerp(0.0, math.pi / 2, turn)
+    if u < 0.75:
+        p = walk_s(hx + 520, hx, 322, hd, 0.9)
+    else:
+        p = stand_pose(u, hx, 322, hd, 0.9)
+    wr = smooth(prog(u, 0.55, 0.85))
+    nm = "l" if hand[0] > hx else "r"
+    if wr > 0.01:
+        tgt = p["h" + nm] * (1 - wr) + hand * wr
+        p = B.limb_ik(p, 0.9, {nm: tgt}, {}, lat=np.array([1.0, 0.0, 0.0]), arm_pole=lambda sg: np.array([0.5 * sg, -0.6, -0.5]), abs_arms=True)
+    p = {j: v + (np.array([0.0, 0.0, 0.0])) for j, v in p.items()}
+    sp, q = fig(st, cam, p, hd, HERO, "determined", 0.9, floor_y=0.0)
     return {"h": sp}
 
 
