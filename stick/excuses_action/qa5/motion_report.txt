@@ -1,0 +1,2 @@
+HARD WORK  planted-foot drift max 0.28px/frame (at 19.72s) | pelvis jumps >14px/frame: [] | max foot reach 80 at 35.72s (limit 80)
+MONEY      planted-foot drift max 0.26px/frame (at 11.33s) | pelvis jumps >14px/frame: [] | max foot reach 79 at 19.55s (limit 80)

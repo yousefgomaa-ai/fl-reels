@@ -60,8 +60,8 @@ def blend_pose(a, b, k, planted=False):
     for key in ("fL", "fR"):                                        # keep both feet within the leg's reach (76) of the pelvis
         dx, dy = out[key][0] - out["pelvis"][0], out[key][1] - out["pelvis"][1]
         d = math.hypot(dx, dy)
-        if d > 76.0:
-            out[key] = (out["pelvis"][0] + dx * 76.0 / d, out["pelvis"][1] + dy * 76.0 / d)
+        if d > 79.0:
+            out[key] = (out["pelvis"][0] + dx * 79.0 / d, out["pelvis"][1] + dy * 79.0 / d)
     if planted is False:
         out["plL"] = out["plR"] = False
     return out
