@@ -126,3 +126,13 @@ git -C <cmu-mocap> show HEAD:data/014/14_33.bvh > data/014/14_33.bvh
 - Blender (bpy 5.3 via pip) was tested on this CPU-only box: Eevee ~41 s/frame, Cycles ~6 s/frame at 540x960, i.e. hours per reel. Not used.
 - Camera: PCam yaw 0 = pure SIDE view (x to the right); yaw about -0.3..-0.55 = oblique; yaw -1.3 = head-on.
 - PIL ImageDraw on RGBA replaces pixels (no blending): draw translucent things on a separate layer and alpha_composite.
+
+## 6. Approved by the owner (Dec 17): "TODAY", the 3rd story of `slowsteady.py`
+The owner said the last idea (one figure carves a step a day up a cliff) was done well and its motion is right. Reuse it:
+- **Carving:** the real dig capture 79_04 (loop `a=3.52, L=2.21`, strikes at phases 0.2 and 1.3). The pick is drawn along the
+  forearm vector (`pick_geom`, from `dig.py`); on each strike its head swings onto the carve point and sparks fly.
+- **Stepping up:** one real walk stride per step, with the feet put on the slope by two-bone IK (`slope_pose`).
+- **Fast-forward:** `warp(u, k)` runs story time k times faster between 2.5 s and 8 s of the micro-story, then back to 1x.
+- **Payoff:** the camera pulls back from zoom 2.1 to 0.27 (log-interpolated) to reveal the whole staircase, and the sky
+  turns to a golden sunrise. Text: a DAY counter and "ONE STEP A DAY." only.
+- Not yet at that level: story 1 (RUSH's fall into the river is unclear) and story 2 (BURST's collapse is a rough pose).
