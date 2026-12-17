@@ -137,7 +137,7 @@ def tau(t):
     return t if t < SLOW_AT else SLOW_AT + SLOW_K * (t - SLOW_AT)
 
 
-S_KEYS = [(0.0, 0.0), (1.0, 0.0), (10.0, 14.0), (24.0, 27.0), (32.0, 36.0)]
+S_KEYS = [(0.0, 0.0), (10.0, 14.0), (24.0, 27.0), (32.0, 36.0)]
 
 
 def s_action(t):
@@ -145,8 +145,6 @@ def s_action(t):
     for (t0, s0), (t1, s1) in zip(S_KEYS, S_KEYS[1:]):
         if x <= t1:
             k = (x - t0) / (t1 - t0)
-            if t0 == 1.0:
-                k = lerp(k, k * k * (3 - 2 * k), 0.35)
             return lerp(s0, s1, k)
     return 36.0
 
@@ -156,7 +154,7 @@ def fatigue(t):
 
 
 # EXCUSES: stand, climb to 3, sit, climb to 5, shrug, sit for good
-E_PLAN = [(0.0, 2.6, "stand", 0), (2.6, 5.6, "climb", (0, 3)), (5.6, 6.4, "tosit", 3), (6.4, 11.0, "sit", 3), (11.0, 11.6, "tostand", 3),
+E_PLAN = [(0.0, 2.3, "sit", 0), (2.3, 3.0, "tostand", 0), (3.0, 5.6, "climb", (0, 3)), (5.6, 6.4, "tosit", 3), (6.4, 11.0, "sit", 3), (11.0, 11.6, "tostand", 3),
           (11.6, 13.2, "climb", (3, 5)), (13.2, 15.6, "shrug", 5), (15.6, 16.2, "tosit", 5), (16.2, 99.0, "sit", 5)]
 
 
@@ -278,7 +276,7 @@ SHAKES = [(T_OVER, 7.0), (24.5, 12.0), (T_TOP, 18.0)]
 
 # ------------------------------------------------------------------ camera
 CAM_KEYS = [  # (t, target, zoom, rot_deg, off_x, off_y)
-    (0.0, "wide", 0.50, 0, 0, 0), (2.4, "wide", 0.50, 0, 0, 0), (3.6, "A", 2.5, 0, 80, -50), (5.2, "A", 2.7, 0, 80, -50),
+    (0.0, "A", 2.9, 0, 80, -50), (1.3, "A", 2.7, 0, 80, -50), (2.4, "E", 3.1, 0, 60, -40), (3.4, "E", 3.1, 0, 60, -40), (4.4, "A", 2.6, 0, 80, -50), (5.2, "A", 2.7, 0, 80, -50),
     (6.8, "E", 3.1, 0, 60, -40), (10.0, "E", 3.1, 0, 60, -40), (11.8, "A", 2.6, 0, 80, -50), (21.0, "A", 2.8, 0, 80, -50),
     (22.8, "E", 3.0, -4, 60, -40), (26.0, "E", 3.4, -6, 60, -40), (27.8, "A", 2.7, 0, 80, -50), (33.0, "A", 3.2, 0, 70, -60),
     (T_TOP + 0.3, "A", 3.4, 0, 20, -70), (T_TOP + 1.8, "wide2", 0.40, 0, 0, 0), (DUR, "wide2", 0.36, 0, 0, 0)]
@@ -335,7 +333,9 @@ def shade(c, k):
     return tuple(max(0, min(255, int(v * k))) for v in c)
 
 
-def capsule(ctx, p0, p1, r0, r1, base, far=False, grad=True):
+def capsule(ctx, p0, p1, r0, r1, base, far=False, grad=True, outline=2.3):
+    if outline:
+        capsule(ctx, p0, p1, r0 + outline, r1 + outline, (12, 12, 18), False, False, 0.0)
     dx, dy = p1[0] - p0[0], p1[1] - p0[1]
     d = math.hypot(dx, dy) or 1e-6
     ux, uy = dx / d, dy / d
@@ -361,7 +361,9 @@ def capsule(ctx, p0, p1, r0, r1, base, far=False, grad=True):
     ctx.fill()
 
 
-def disc(ctx, p, r, c, a=1.0):
+def disc(ctx, p, r, c, a=1.0, outline=0.0):
+    if outline:
+        disc(ctx, p, r + outline, (12, 12, 18), a)
     ctx.new_path()
     ctx.arc(p[0], p[1], r, 0, 2 * math.pi)
     ctx.set_source_rgba(*col(c, a))
@@ -387,6 +389,17 @@ def draw_char(ctx, r, who, t, tint=0.0):
     body = tuple(int(lerp(body[i], GREY[i], tint)) for i in range(3))
     pel = r["pelvis"]
     lean = r["lean"]
+    for ft_ in (r["fL"], r["fR"]):                                    # contact shadow on the step
+        ctx.save()
+        ctx.translate(ft_[0] + 4, ft_[1] + 1)
+        ctx.scale(1, 0.22)
+        gsh = cairo.RadialGradient(0, 0, 0, 0, 0, 30)
+        gsh.add_color_stop_rgba(0, 0, 0, 0, 0.55)
+        gsh.add_color_stop_rgba(1, 0, 0, 0, 0.0)
+        ctx.set_source(gsh)
+        ctx.arc(0, 0, 30, 0, 2 * math.pi)
+        ctx.fill()
+        ctx.restore()
     sl = r.get("slump", 0.0)
     ang = lean
     N = (pel[0] + math.sin(ang) * TORSO, pel[1] - math.cos(ang) * TORSO)
@@ -428,7 +441,7 @@ def draw_char(ctx, r, who, t, tint=0.0):
     # torso (tapered, wider for ACTION), neck, head
     capsule(ctx, pel, N, 10.5 * wide, 9.0 * wide, body)
     capsule(ctx, N, (N[0] + dirN[0] * NECK, N[1] + dirN[1] * NECK), 4.2, 3.8, body)
-    disc(ctx, head, HEADR, body)
+    disc(ctx, head, HEADR, body, 1.0, 2.2)
     # directional shadow on the head (lower right)
     ctx.save()
     ctx.new_path()
@@ -483,48 +496,119 @@ def draw_char(ctx, r, who, t, tint=0.0):
             ctx.move_to(*p0)
             ctx.line_to(h_[0] - (h_[0] - e_[0]) / d * 2, h_[1] - (h_[1] - e_[1]) / d * 2)
             ctx.stroke()
-    disc(ctx, hN, 4.4 * wide, body)
+    disc(ctx, hN, 4.4 * wide, body, 1.0, 1.6)
+    rim = (255, 190, 80) if who == "A" else (110, 150, 255)
+    radial(ctx, (N[0] + 6, N[1] + 6), 70, rim, 0.16 if who == "A" else 0.10)
     return dict(head=head, pel=pel, N=N, hands=(hN, hF), feet=(aL, aR))
 
 
 # ------------------------------------------------------------------ world
+def mix3(a, b, k):
+    return [lerp(a[i], b[i], k) for i in range(3)]
+
+
 def sky_and_city(ctx, t, cam):
     cx, cy, z, rot, sx, sy = cam
-    # slow time-of-day: deep night -> a first amber dawn at the summit
+    alt = clamp(-cy / 1800.0)
     dawn = smoothstep((t - 30.0) / 8.0)
+    k1, k2 = smoothstep(alt / 0.5), smoothstep((alt - 0.5) / 0.5)
+    top = mix3(mix3((5, 5, 8), (8, 10, 26), k1), (2, 3, 10), k2)
+    bot = mix3(mix3((34, 26, 38), (62, 74, 118), k1), (44, 28, 66), k2)
+    top, bot = mix3(top, (34, 22, 50), dawn), mix3(bot, (214, 124, 66), dawn)
     g = cairo.LinearGradient(0, 0, 0, H)
-    g.add_color_stop_rgb(0, *[v / 255 for v in (BG[0], BG[1], BG[2])])
-    g.add_color_stop_rgb(0.55, *[lerp(v, w, dawn) / 255 for v, w in zip((10, 12, 24), (60, 36, 40))])
-    g.add_color_stop_rgb(1, *[lerp(v, w, dawn) / 255 for v, w in zip((24, 22, 34), (190, 110, 60))])
+    g.add_color_stop_rgb(0, *[v / 255 for v in top])
+    g.add_color_stop_rgb(1, *[v / 255 for v in bot])
     ctx.set_source(g)
     ctx.paint()
-    off = (cy * z * 0.10)
-    for layer, (par, hmax, c0) in enumerate(((0.10, 520, (14, 15, 26)), (0.20, 380, (10, 11, 20)))):
-        ctx.set_source_rgb(*[v / 255 for v in c0])
-        x = -((cx * z * par) % 140) - 140
-        i0 = int((cx * z * par) // 140)
-        k = 0
-        while x < W + 140:
-            hh = 140 + hn(i0 + k + layer * 50) * hmax
-            ww = 100 + hn(i0 + k * 3 + layer * 9) * 60
-            top = H * 0.62 - hh + off * (1 + layer)
-            ctx.rectangle(x, top, ww, H)
+    sa = smoothstep((alt - 0.30) / 0.4) * (1 - 0.7 * dawn)
+    if sa > 0.02:                                                   # stars appear as he climbs
+        for i in range(140):
+            px = (hn(i) * W - cx * z * 0.02) % W
+            py = (hn(i + 300) * H * 0.9 - cy * z * 0.03) % H
+            tw = 0.6 + 0.4 * math.sin(t * (1.5 + 3 * hn(i + 9)) + i)
+            ctx.set_source_rgba(1, 1, 1, sa * tw * (0.3 + 0.7 * hn(i + 5)))
+            ctx.arc(px, py, 0.8 + 1.6 * hn(i + 11), 0, 2 * math.pi)
             ctx.fill()
-            for wy in range(int(top) + 14, int(H * 0.62 + 200), 34):
-                for wx in range(int(x) + 12, int(x + ww) - 10, 24):
-                    if hn(wx * 0.37 + wy * 1.91 + layer) < 0.20:
-                        ctx.set_source_rgba(1.0, 0.82, 0.45, 0.5 + 0.2 * hn(wy))
-                        ctx.rectangle(wx, wy, 8, 12)
-                        ctx.fill()
-                        ctx.set_source_rgb(*[v / 255 for v in c0])
-            x += ww + 12 + 20 * hn(i0 + k)
-            k += 1
+    ca = 1 - smoothstep((alt - 0.12) / 0.33)
+    if ca > 0.02:                                                   # the city slides away below him
+        ctx.push_group()
+        for layer, (par, hmax, c0) in enumerate(((0.10, 520, (14, 15, 26)), (0.20, 380, (10, 11, 20)))):
+            ctx.set_source_rgb(*[v / 255 for v in c0])
+            x = -((cx * z * par) % 140) - 140
+            i0 = int((cx * z * par) // 140)
+            k = 0
+            off = cy * z * 0.12 * (1 + layer)
+            while x < W + 140:
+                hh = 140 + hn(i0 + k + layer * 50) * hmax
+                ww = 100 + hn(i0 + k * 3 + layer * 9) * 60
+                top_ = H * 0.62 - hh - off
+                ctx.rectangle(x, top_, ww, H * 2)
+                ctx.fill()
+                for wy in range(int(top_) + 14, int(H * 0.62 + 200 - off), 34):
+                    for wx in range(int(x) + 12, int(x + ww) - 10, 24):
+                        if hn(wx * 0.37 + wy * 1.91 + layer) < 0.20:
+                            ctx.set_source_rgba(1.0, 0.82, 0.45, 0.5 + 0.2 * hn(wy))
+                            ctx.rectangle(wx, wy, 8, 12)
+                            ctx.fill()
+                            ctx.set_source_rgb(*[v / 255 for v in c0])
+                x += ww + 12 + 20 * hn(i0 + k)
+                k += 1
+        ctx.pop_group_to_source()
+        ctx.paint_with_alpha(ca)
     for i in range(46):                                            # drifting dust
         px = (hn(i) * W + t * (6 + 10 * hn(i + 1)) * 4 - cx * z * 0.05) % W
         py = (hn(i + 100) * H - t * 12 * (0.4 + hn(i + 2)) + cy * z * 0.04) % H
         ctx.set_source_rgba(1, 0.9, 0.7, 0.10 + 0.10 * hn(i + 7))
         ctx.arc(px, py, 1.5 + 2.0 * hn(i + 9), 0, 2 * math.pi)
         ctx.fill()
+
+
+CLOUD_Y = -900.0
+
+
+def cloud_sea(ctx, t, cam, front):
+    """a sea of cloud at 900 units: behind the stairs it is the floor of the sky, in front it veils the lower steps"""
+    alt = clamp(-cam[1] / 1800.0)
+    a = smoothstep((alt - 0.22) / 0.25)
+    if front:
+        a *= 0.55
+    if a < 0.02:
+        return
+    if not front:                                                   # the sheet that hides the city below the clouds
+        g = cairo.LinearGradient(0, CLOUD_Y - 40, 0, CLOUD_Y + 700)
+        g.add_color_stop_rgba(0, 0.74, 0.78, 0.92, 0.0)
+        g.add_color_stop_rgba(0.10, 0.50, 0.55, 0.78, 0.92 * a)
+        g.add_color_stop_rgba(1, 0.17, 0.19, 0.32, 0.97 * a)
+        ctx.set_source(g)
+        ctx.rectangle(-4000, CLOUD_Y - 40, 8000, 2400)
+        ctx.fill()
+    for i in range(34):
+        x = -2800 + i * 190 + 60 * math.sin(t * 0.25 + i) + (0 if not front else 90)
+        y = CLOUD_Y + (hn(i + (7 if front else 0)) - 0.5) * (70 if not front else 50) + (24 if front else 0)
+        rr = 220 + 120 * hn(i + 31)
+        ctx.save()
+        ctx.translate(x, y)
+        ctx.scale(1.0, 0.26)
+        gg = cairo.RadialGradient(0, 0, 0, 0, 0, rr)
+        gg.add_color_stop_rgba(0, 0.93, 0.95, 1.0, (0.34 if not front else 0.17) * a)
+        gg.add_color_stop_rgba(1, 0.80, 0.85, 1.0, 0.0)
+        ctx.set_source(gg)
+        ctx.arc(0, 0, rr, 0, 2 * math.pi)
+        ctx.fill()
+        ctx.restore()
+
+
+def _step_times():
+    ts = []
+    q = 0.0
+    for i in range(NSTEP + 3):
+        while s_action(q) < i + 1 and q < 60:
+            q += 0.02
+        ts.append(q)
+    return ts
+
+
+T_STEP = _step_times()
 
 
 def draw_stairs(ctx, lane, t, lit):
@@ -537,8 +621,24 @@ def draw_stairs(ctx, lane, t, lit):
         ctx.set_source(g)
         ctx.rectangle(x, y, DX + 0.6, 900)
         ctx.fill()
-        ctx.set_source_rgba(0.62, 0.66, 0.82, 0.85 if lit else 0.5)
-        ctx.set_line_width(3.0)
+        glow = 0.0
+        if lane == "A" and i < len(T_STEP) and t > T_STEP[i]:
+            age = t - T_STEP[i]
+            glow = 0.40 + 0.60 * math.exp(-age * 2.2)
+        if glow > 0.01:
+            ctx.save()
+            ctx.set_operator(cairo.OPERATOR_ADD)
+            gg = cairo.LinearGradient(x, y, x, y + 70)
+            gg.add_color_stop_rgba(0, *col(GOLD, 0.34 * glow))
+            gg.add_color_stop_rgba(1, *col(GOLD, 0.0))
+            ctx.set_source(gg)
+            ctx.rectangle(x, y, DX, 70)
+            ctx.fill()
+            ctx.restore()
+            ctx.set_source_rgba(1.0, 0.82, 0.38, 0.55 + 0.45 * glow)
+        else:
+            ctx.set_source_rgba(0.50, 0.60, 0.86, 0.55) if lane == "E" else ctx.set_source_rgba(0.62, 0.66, 0.82, 0.5)
+        ctx.set_line_width(3.4 if glow > 0.01 else 3.0)
         ctx.move_to(x, y)
         ctx.line_to(x + DX, y)
         ctx.stroke()
@@ -645,15 +745,11 @@ def draw_world(ctx, t, cam):
     ctx.translate(-cx, -cy)
     rE, rA = rig_E(t), rig_A(t)
     surr = surrender(t)
-    dim = {"E": 0.0, "A": 0.0}
-    focusE = (5.6 < t < 11.4) or (21.8 < t < 27.2)
-    focusA = (not focusE) and 3.2 < t < 36
-    if focusE:
-        dim["A"] = 0.55 * smoothstep(min(prog(t, 5.6, 6.4), prog(t, 11.4, 10.6)) if t < 15 else min(prog(t, 21.8, 22.6), prog(t, 27.2, 26.4)))
-    if focusA and 11.4 <= t:
-        dim["E"] = 0.55 * smoothstep(prog(t, 11.4, 12.4)) * (1 - smoothstep(prog(t, 21.4, 21.8)))
-    if t >= 27.2:
-        dim["E"] = 0.55 * smoothstep(prog(t, 27.2, 28.0)) * (1 - smoothstep(prog(t, T_TOP + 0.3, T_TOP + 1.5)))
+    cxE, cxA = X0["E"] + 18 * DX, X0["A"] + 18 * DX
+    wa = smoothstep(clamp((cam[0] - cxE) / (cxA - cxE)))
+    fin = 1 - smoothstep(prog(t, T_TOP + 0.3, T_TOP + 1.5))
+    dim = {"E": 0.5 * wa * fin, "A": 0.5 * (1 - wa) * fin}
+    cloud_sea(ctx, t, cam, False)
     # lane E
     draw_stairs(ctx, "E", t, True)
     light_cone(ctx, "E", rE, cone_E(t))
@@ -680,6 +776,7 @@ def draw_world(ctx, t, cam):
         radial(ctx, (rA["pelvis"][0], rA["pelvis"][1] - 30), 70 + 100 * a, (255, 120, 60), 0.35 * a)
     pa = draw_char(ctx, rA, "A", t)
     particles(ctx, t, "A", rA, pa)
+    cloud_sea(ctx, t, cam, True)
     # lane dimming, drawn last so it covers stairs and character of the unfocused lane
     for lane, d in dim.items():
         if d > 0.01:
@@ -725,6 +822,15 @@ def text(ctx, s, x, y, size, color, alpha=1.0, anchor="c", stroke=True):
         ctx.set_source_rgba(0, 0, 0, 0.65 * alpha)
         ctx.move_to(ox + size * 0.03, y + size * 0.04)
         ctx.show_text(s)
+    if size >= 120 and color in (GOLD, RED):
+        ctx.save()
+        ctx.set_operator(cairo.OPERATOR_ADD)
+        ctx.set_source_rgba(*col(color, 0.22 * alpha))
+        ctx.set_line_width(size * 0.10)
+        ctx.move_to(ox, y)
+        ctx.text_path(s)
+        ctx.stroke()
+        ctx.restore()
     ctx.set_source_rgba(*col(color, alpha))
     ctx.move_to(ox, y)
     ctx.show_text(s)
@@ -751,7 +857,7 @@ def rrect(ctx, x, y, w, h, r):
 
 
 BUBBLES = [  # (who, t0, t1, words (<= 4), index of the red word)
-    ("E", 1.4, 3.6, ["NOT", "TODAY"], 1), ("E", 6.8, 9.6, ["TOO", "TIRED"], 1), ("E", 13.6, 15.4, ["TOO", "HARD"], 1),
+    ("E", 0.3, 3.6, ["NOT", "TODAY"], 1), ("E", 6.8, 9.6, ["TOO", "TIRED"], 1), ("E", 13.6, 15.4, ["TOO", "HARD"], 1),
     ("E", 18.0, 20.5, ["MAYBE", "TOMORROW"], 1), ("A", 4.2, 6.0, ["JUST", "START"], 1), ("A", 17.0, 19.2, ["ONE", "MORE"], 1),
     ("A", 26.5, 28.5, ["NO", "EXCUSES"], 1)]
 
@@ -792,20 +898,9 @@ def bubble(ctx, who, t0, t1, words, red, t, cam, pe, pa):
 
 
 def ui(ctx, t, cam, pe, pa):
-    # hook title
-    if t < 3.9:
-        k = ease_out_cubic(prog(t, 0.0, 0.5)) * (1 - smoothstep(prog(t, 3.2, 3.9)))
-        sc = lerp(0.82, 1.0, ease_out_cubic(prog(t, 0.0, 0.6)))
-        ctx.save()
-        ctx.translate(W / 2, 380)
-        ctx.scale(sc, sc)
-        text(ctx, "EXCUSES", 0, 0, 230, GREY, k)
-        text(ctx, "VS", 0, 150, 120, WHITE, k)
-        text(ctx, "ACTION", 0, 360, 270, GOLD, k)
-        ctx.restore()
     # day counter
-    if t >= 3.4:
-        a = smoothstep(prog(t, 3.4, 3.9))
+    if t >= 0.3:
+        a = smoothstep(prog(t, 0.3, 0.8))
         d = day_of(t)
         w1, w2 = text_w(ctx, "DAY", 78), text_w(ctx, str(d), 128)
         x0 = W / 2 - (w1 + 22 + w2) / 2
@@ -813,11 +908,11 @@ def ui(ctx, t, cam, pe, pa):
         text(ctx, str(d), x0 + w1 + 22, 240, 128, GOLD if t < T_TOP else WHITE, a, anchor="l")
     # name tags
     for who, nm, c in (("E", "EXCUSES", GREY), ("A", "ACTION", GOLD)):
-        if 3.0 < t < T_TOP + 0.2 and not any(b_[0] == who and b_[1] <= t <= b_[2] for b_ in BUBBLES):
+        if 0.2 < t < T_TOP + 0.2 and not any(b_[0] == who and b_[1] <= t <= b_[2] for b_ in BUBBLES):
             head = (pe if who == "E" else pa)["head"]
             p = w2s((head[0], head[1] - 52), cam)
             if 40 < p[0] < W - 40 and 120 < p[1] < H - 300:
-                text(ctx, nm, p[0], p[1], 46, c, 0.9 * smoothstep(prog(t, 3.0, 3.6)))
+                text(ctx, nm, p[0], p[1], 46, c, 0.9 * smoothstep(prog(t, 0.2, 0.7)))
     for b in BUBBLES:
         bubble(ctx, *b, t, cam, pe, pa)
     # live skill graph
@@ -894,7 +989,7 @@ def render_frame(t):
     ui(c2, t, cam, pe, pa)
     s2.flush()
     res = np.ndarray((H, W, 4), np.uint8, s2.get_data())[..., :3].copy()
-    fade = min(1.0, t / 0.25) * min(1.0, (DUR - t) / 0.4 + 0.0)
+    fade = min(1.0, (DUR - t) / 0.4 + 0.0)
     return (res * fade).astype(np.uint8) if fade < 0.999 else res
 
 
