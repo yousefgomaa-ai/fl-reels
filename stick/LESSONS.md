@@ -116,3 +116,13 @@ git -C <cmu-mocap> show HEAD:data/014/14_33.bvh > data/014/14_33.bvh
 | Colours too close to the reference (brown) / transparent-looking pink | Palette | Our own palettes (jade temple, ice/steel growth), solid figures |
 | Comfort/Fear overlapping at the ladder base | Same x | Separated positions |
 | Silent copy re-rendered from scratch (slow) | | `ffmpeg -i video.mp4 -an -c:v copy video-nosound.mp4` |
+
+## Dec 17: new effects toolkit + larger mocap library
+- `stick/fx.py`: additive light (`Add`), bloom, reflections, heat haze, shockwave, chromatic aberration, ACES-like grade,
+  spring camera shake, speed ramp, stateless fire/spark/dust particles. Used by `obsession.py` (night salt lake with mirror water).
+- `stick/mocap_fetch.py`: the CMU repo has ~2,500 clips (not ~100). `git show HEAD:data/<subj>/<id>.bvh` works on the sparse clone.
+  Real clips exist for crawling (111_03, 133_01), get-up (111_06/07/08), lifting (79_93, mimed), etc. My earlier claim that crawl/swim
+  clips do not exist was WRONG.
+- Blender (bpy 5.3 via pip) was tested on this CPU-only box: Eevee ~41 s/frame, Cycles ~6 s/frame at 540x960, i.e. hours per reel. Not used.
+- Camera: PCam yaw 0 = pure SIDE view (x to the right); yaw about -0.3..-0.55 = oblique; yaw -1.3 = head-on.
+- PIL ImageDraw on RGBA replaces pixels (no blending): draw translucent things on a separate layer and alpha_composite.
