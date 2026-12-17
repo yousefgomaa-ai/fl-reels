@@ -643,6 +643,7 @@ def s7(st, w, h, u):
     pc = walk_s(x * 1.0, x + 46, -50, 0.0, kc)
     spc, qc = fig(st, cam, pc, -0.4, HERO, "happy", kc, floor_y=0.0)
     hat(st, cam, qc, kc, "red", 1.0)
+    paper_plane(d, cam, qc["hr"] + np.array([0.0, 10.0, -6.0]), 0.4, 1.0)
     ph = walk_s(x * 1.0 + 40, x, -10, 0.0, k)
     ph = B.limb_ik(ph, k, {"r": qc["hl"]}, {}, abs_arms=True)
     sph, qh = fig(st, cam, ph, -0.4, HERO, "happy", k, floor_y=0.0)
@@ -666,7 +667,7 @@ def s8(st, w, h, u):
             c = (rg.uniform(0, w), rg.uniform(0, h))
             ell(d, c[0], c[1], rg.uniform(160, 300), rg.uniform(60, 120), (30, 36, 54, 130))
         if flash:
-            d.rectangle((0, 0, w * K, h * K), fill=(220, 230, 255, 90))
+            st.alpha_composite(Image.new("RGBA", st.size, (200, 214, 255, 60)))
             pts = [(w * 0.7, 0)]
             for j in range(1, 8):
                 pts.append((pts[-1][0] + rg.uniform(-60, 40), pts[-1][1] + h * 0.1))
@@ -681,7 +682,7 @@ def s8(st, w, h, u):
         box(d, cam, 100, 190, 40, 120, -130, 130, (44, 50, 72))
         for j, zz in enumerate((-90, -30, 30, 90)):
             poly3(d, cam, [(99, 60, zz - 22), (99, 60, zz + 22), (99, 104, zz + 22), (99, 104, zz - 22)], [(40, 130, 220, 255), (50, 200, 130, 255), (230, 170, 60, 255), (206, 60, 60, 255)][j])
-        poly3(d, cam, [(150, 128, -120), (150, 128, 120), (150, 330, 120), (150, 330, -120)], (40, 50, 76, 255) if not flash else (210, 222, 255, 255))
+        poly3(d, cam, [(150, 128, -120), (150, 128, 120), (150, 330, 120), (150, 330, -120)], (40, 50, 76, 255) if not flash else (110, 128, 180, 255))
         r3 = np.random.default_rng(int(u * 40) % 9999)
         for _ in range(60):
             a = cam.pt((150, r3.uniform(130, 330), r3.uniform(-120, 120)))
@@ -694,10 +695,9 @@ def s8(st, w, h, u):
         ps = B.limb_ik(ps, k, {"l": (60 + 6 * math.sin(u * 40), 24, 0), "r": (60, 24 + 6 * math.sin(u * 37), 0)}, {})
         sp, q = fig(st, cam, ps, -0.5, HERO, "determined", k)
         hat(st, cam, q, k, "captain", 1.0)
-        gblob(st, cam, (-10, 130, 0), 300, (200, 220, 255), 0.4 * flash)
         ex["h"] = sp
         if flash:
-            d.rectangle((0, 0, w * K, h * K), fill=(230, 236, 255, 70))
+            st.alpha_composite(Image.new("RGBA", st.size, (210, 224, 255, 50)))
     else:                                                                               # landing in the rain
         cam = cam_at((0, 90, 0), -0.1, 0.04, 1000, w, h, 0.56)
         sky(st, (10, 14, 26), (30, 36, 54), stars=False)
@@ -744,6 +744,7 @@ def s9(st, w, h, u):
     pc = stand(u, 235, -20, math.pi, kc)
     spc, qc = fig(st, cam, pc, math.pi + 0.8, HERO, "happy", kc, floor_y=0.0)
     hat(st, cam, qc, kc, "red", -1.0)
+    paper_plane(d, cam, qc["hr"] + np.array([0.0, 10.0, -6.0]), 0.4, 1.0)
     ex["h"] = sph
     ex["c"] = spc
     return ex
