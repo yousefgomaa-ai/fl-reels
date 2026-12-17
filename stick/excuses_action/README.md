@@ -26,7 +26,7 @@ each part is a stand-alone MP4, joined with ffmpeg concat -c copy. render_frame(
 - 36.3-40 pull-back reveal of both staircases, "ACTION WINS", "FOLLOW FOR MORE"
 
 ## Beat drops (for syncing music later; no music is bundled)
-3.00s overtake hit | 24.50s EXCUSES gives up (light out, low boom) | 30.50s slow-motion starts | 34.79s summit drop (biggest) | 35.69s title hit
+8.18s overtake hit | 24.50s EXCUSES gives up (light out, low boom) | 30.50s slow-motion starts | 34.79s summit drop (biggest) | 35.69s title hit
 
 ## Rig
 Bones: thigh 40, shin 40, torso 55, neck 7, upper arm 30, forearm 28, head radius 14. Two-bone IK (law of cosines), reach clamped,
