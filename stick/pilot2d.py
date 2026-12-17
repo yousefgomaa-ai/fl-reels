@@ -438,9 +438,17 @@ def s1(st, u):
             p = T2.blend(pose(KNEEL, 2.4, hx0 + 20, s, 1, FL), four, smooth(t / 0.3))
         else:
             p = crawl(t, hx, s, 1)
+    if u >= 2.3:
+        p = grounded(p)
     person(st, p, s, 1, "happy" if u < 1.2 else "sad", cap="red", t=u)
     ex["h"] = p["head"]
     return ex
+
+
+def grounded(p, fl=FL):
+    """put the lowest of hands, knees and feet exactly on the floor"""
+    low = max(p[k][1] for k in ("fl", "fr", "hl", "hr", "kl", "kr"))
+    return {j: (v[0], v[1] + (fl - low)) for j, v in p.items()}
 
 
 def crawl(t, x, s, f, fl=FL):
