@@ -336,6 +336,10 @@ def ground(a, cam, hy, cx, open_, t, add=None):
     return paste_rgba(a, lay)
 
 
+from compare import figure as figure2d  # noqa
+from money_chars import face as face2d  # noqa
+
+
 def compose_flats(t, cam, runners, hero=None, extra=None, sky_kw=None, cheer=0.0, moon_pos=(250, 0.42), flames=True, rip=5.0, leds=True, finish=None, xr=None, power=1.0, orb=(105, (236, 240, 252), (110, 140, 255)), post_runners=None, props=None, crowd_on=True, torches=True):
     """runners: list of dict(p=pose, spec=, expr=, k=, scarf=, band=). stadium (crowd_on) or open road. returns (frame float, add buffer used, info)"""
     open_ = not crowd_on
@@ -372,7 +376,16 @@ def compose_flats(t, cam, runners, hero=None, extra=None, sky_kw=None, cheer=0.0
         props(st, None, cam, add)
     heads = []
     for r in sorted(runners, key=lambda r: -cam.depth(r["p"]["hip"])):
-        sp, q = B.fig(st, cam, r["p"], -0.35, r["spec"], r["expr"], r["k"], 0.0)
+        p_ = r["p"]
+        pts2 = {kk: cam.pt(vv) for kk, vv in p_.items()}
+        s_ = cam.scale_at(p_["hip"]) * 0.6 * r["k"]
+        fl_, fr_ = cam.pt((p_["fl"][0], 0, p_["fl"][2])), cam.pt((p_["fr"][0], 0, p_["fr"][2]))
+        sx, sy = (fl_[0] + fr_[0]) / 2, (fl_[1] + fr_[1]) / 2 + 4
+        for kk, al in ((1.0, 55), (0.62, 70)):                      # contact shadow
+            d2.ellipse(((sx - 95 * s_ * kk) * K, (sy - 12 * s_ * kk) * K, (sx + 95 * s_ * kk) * K, (sy + 12 * s_ * kk) * K), fill=(0, 0, 0, al))
+        figure2d(st, pts2, s_, body=r["spec"]["body"])
+        face2d(d2, pts2, r["expr"], 1, t)
+        sp, q = {"head": pts2["head"]}, p_
         if r.get("scarf"):
             scarf(d2, cam, r["p"], t)
         if r.get("band"):
