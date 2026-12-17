@@ -7,3 +7,6 @@ stick/drill/_pieces/
 /share/
 *.mp4.wav
 stick/blender_test/raw*.png
+stick/excuses_action/parts/
+stick/excuses_action/excuses_action_bundle.zip
+stick/excuses_action/render.log
