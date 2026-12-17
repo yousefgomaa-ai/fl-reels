@@ -288,22 +288,23 @@ def stands(lay, cam, cx, t, cheer, seed=12):
             s_ = cam.scale_at((x, 0, zz))
             hr = 17 * s_
             b = cam.pt((x, y0, zz))
-            v = int((40 + rg.uniform(0, 26)) * (0.5 + 0.5 * sh))
-            col = (v, v + 4, v + 16, 255)
+            v = int((9 + rg.uniform(0, 14)) * (0.5 + 0.5 * sh))
+            col = (v, v + 3, v + 10, 255)
             up = max(0.0, math.sin(t * (4.0 + rg.uniform(0, 2.5)) + i * 1.3)) * cheer
             d.polygon([(c[0] - 32 * s_, b[1]), (c[0] + 32 * s_, b[1]), (c[0] + 26 * s_, c[1] + hr), (c[0] - 26 * s_, c[1] + hr)], fill=col)
-            d.ellipse((c[0] - hr, c[1] - hr, c[0] + hr, c[1] + hr), fill=tuple(min(255, q + 22) for q in col[:3]) + (255,))
+            d.ellipse((c[0] - hr, c[1] - hr, c[0] + hr, c[1] + hr), fill=tuple(min(255, q + 8) for q in col[:3]) + (255,))
             if up > 0.35:
                 for sg in (-1, 1):
                     d.line([(c[0] + sg * 24 * s_, c[1] + hr + 12 * s_), (c[0] + sg * 38 * s_, c[1] - hr - 60 * up * s_)], fill=col, width=max(2, int(9 * s_)))
-    d.polygon(wall, fill=(18, 18, 30, 255))
+    d.polygon(wall, fill=(6, 7, 12, 255))
     ad = [cam.pt((cx - 4000, 12, 322)), cam.pt((cx + 5000, 12, 322)), cam.pt((cx + 5000, 48, 322)), cam.pt((cx - 4000, 48, 322))]
-    d.polygon(ad, fill=(150, 34, 44, 255))
+    d.polygon(ad, fill=(10, 14, 20, 255))
+    d.line([ad[3], ad[2]], fill=(70, 225, 255, 255), width=3)
 
 
-def ground(a, cam, hy, cx, open_, t):
-    """the track (or road): a colour ramp, white lane lines in perspective, seams that stream past, start and finish bands"""
-    top, near = ((TRACK_TOP, TRACK_NEAR) if not open_ else ((54, 44, 58), (92, 76, 86)))
+def ground(a, cam, hy, cx, open_, t, add=None):
+    """a glossy near-black floor; lane lines are thin NEON (light that adds), seams stream past, pools of light under the lamps"""
+    top, near = ((6, 8, 12), (20, 24, 32)) if not open_ else ((54, 44, 58), (92, 76, 86))
     yy = np.linspace(0, 1, H - hy, dtype=np.float32)[:, None, None] ** 0.8
     a[hy:] = np.array(top, np.float32) * (1 - yy) + np.array(near, np.float32) * yy
     lay = layer1x()
@@ -313,19 +314,25 @@ def ground(a, cam, hy, cx, open_, t):
     def P(x, z):
         q = cam.pt((x, 0, z))
         return (q[0], q[1])
-    for k in range(int(x0 // 120), int(x1 // 120) + 1):          # seams across the lanes
+    for k in range(int(x0 // 120), int(x1 // 120) + 1):
         x = k * 120
-        d.polygon([P(x, -320), P(x + 3, -320), P(x + 3, 320), P(x, 320)], fill=(0, 0, 0, 50))
+        d.polygon([P(x, -320), P(x + 3, -320), P(x + 3, 320), P(x, 320)], fill=(0, 0, 0, 70 if not open_ else 50))
     zs = (-280, -140, 0, 140, 280) if not open_ else (-200, 200)
+    col = NEON[0]
     for z in zs:
-        w = 3.2 if not open_ else 5.0
-        d.polygon([P(x0, z - w), P(x1, z - w), P(x1, z + w), P(x0, z + w)], fill=(236, 236, 242, 235))
+        w = 4.0 if not open_ else 5.0
+        d.polygon([P(x0, z - w), P(x1, z - w), P(x1, z + w), P(x0, z + w)], fill=((236, 250, 255, 235) if not open_ else (236, 236, 242, 235)))
+        if add is not None and not open_:
+            for x in np.arange(int(x0 // 36) * 36, x1, 36):
+                q = cam.pt((x, 1, z))
+                if -80 < q[0] < W + 80:
+                    add.glow(q[0], q[1], 4.5 * cam.scale_at((x, 0, z)) + 2.5, col, 0.5)
     if open_:
-        for xk in range(int(x0 // 140), int(x1 // 140) + 1):      # a dashed centre line
+        for xk in range(int(x0 // 140), int(x1 // 140) + 1):
             d.polygon([P(xk * 140, -4), P(xk * 140 + 70, -4), P(xk * 140 + 70, 4), P(xk * 140, 4)], fill=(255, 210, 90, 220))
     else:
-        d.polygon([P(0, -280), P(14, -280), P(14, 280), P(0, 280)], fill=(236, 236, 242, 235))
-        d.polygon([P(FIN_X, -280), P(FIN_X + 14, -280), P(FIN_X + 14, 280), P(FIN_X, 280)], fill=(255, 255, 255, 255))
+        for xx in (0, FIN_X):
+            d.polygon([P(xx, -280), P(xx + 14, -280), P(xx + 14, 280), P(xx + 8 if False else xx, 280)], fill=(255, 255, 255, 255))
     return paste_rgba(a, lay)
 
 
@@ -346,7 +353,7 @@ def compose_flats(t, cam, runners, hero=None, extra=None, sky_kw=None, cheer=0.0
         add.glow(mx, my, orb[0] * 3.1, orb[2], 0.55)
         add.glow(mx, my, orb[0] * 1.6, tuple(min(255, c + 70) for c in orb[2]), 0.7)
     cx = float(cam.C[0])
-    a = ground(a, cam, int(hy), cx, open_, t)
+    a = ground(a, cam, int(hy), cx, open_, t, add)
     if not open_:
         lay = layer1x()
         stands(lay, cam, cx, t, cheer)
@@ -354,8 +361,9 @@ def compose_flats(t, cam, runners, hero=None, extra=None, sky_kw=None, cheer=0.0
         for x in np.arange(int((cx - 2400) // 520) * 520, cx + 3000, 520):          # stadium floodlights
             p = cam.pt((x, 760, 760))
             sc = cam.scale_at((x, 0, 760))
-            add.glow(p[0], p[1], 150 * sc * 2, (150, 170, 255), 0.55 * power)
-            add.glow(p[0], p[1], 40 * sc * 2, (255, 255, 255), 1.0 * power)
+            add.glow(p[0], p[1], 16 * sc * 2, (255, 255, 255), 0.8 * power)
+            fp = cam.pt((x, 0, 40))
+            add.glow(fp[0], fp[1], 520 * cam.scale_at((x, 0, 40)), NEON[0], 0.16 * power)
     if finish is not None and open_:
         finish_line(add, cam, finish, t)
     st = Image.new("RGBA", (W * K, H * K), (0, 0, 0, 0))
@@ -403,7 +411,8 @@ DAWN = dict(top=(26, 30, 74), mid=(130, 84, 112), low=(255, 176, 104), stars=0.2
 STORM = dict(top=(6, 8, 14), mid=(24, 28, 40), low=(70, 80, 96), stars=0.0)
 SUN = (140, (255, 214, 140), (255, 140, 60))
 NOORB = (1, (0, 0, 0), (0, 0, 0))
-FIN_X = 1500.0
+FIN_X = 3750.0
+NEON = [(70, 225, 255)]
 
 
 def fcam(x, yaw=-0.42, pit=0.07, dist=1050.0, y=110.0, z=0.0, cy=0.56):
@@ -469,20 +478,21 @@ def finish(t, a, add, info, evs=(), chroma=0.0, tint=(1, 1, 1), exp=1.05, flash=
 
 # ---- scene 0: the race
 def race_x(r):
-    xt = 330 * r + 70 * smooth(prog(r, 2.4, 3.6))
-    xd = 336 * r
-    return xt, xd, 305 * r, 290 * r
+    xt = 825 * r + 175 * smooth(prog(r, 2.4, 3.6))
+    xd = 840 * r
+    return xt, xd, 762 * r, 725 * r
 
 
 def s_race(u):
-    r = fx.ramp(u, [(0, 0), (4.1, 4.1), (5.6, 5.0)])
+    NEON[0] = (70, 225, 255)
+    r = fx.ramp(u, [(0, 0), (4.0, 4.0), (5.6, 4.9)])
     xt, xd, xa, xb = race_x(r)
     cx = min(xt, FIN_X + 40) + 90
     cam = fcam(cx - 60, yaw=-0.55 - 0.1 * smooth(prog(u, 0, 5.6)), dist=720 - 90 * smooth(prog(u, 3.6, 5.6)), y=95)
     rs = [runner(run_s(xt, xt, 210, 0.0), TALENT, band=True, label="TALENT"),
           runner(run_s(xd, xd, 70, 0.0), DISC, scarf=True, label="DISCIPLINE"),
           runner(run_s(xa, xa, -70, 0.0), OTH[0]), runner(run_s(xb, xb, -210, 0.0), OTH[1])]
-    t_break = 4.35
+    t_break = next(q / 100 for q in range(100, 600) if race_x(q / 100)[0] >= FIN_X)
     broken = r > t_break
     a, add, info = compose_flats(r, cam, rs, cheer=0.5 + 0.5 * smooth(prog(r, 3.5, 4.6)), finish=FIN_X, props=lambda st, rf, c, ad: tape(st, c, r, broken, t_break))
     pops(add, r, y0=0.22, y1=0.42, power=0.5 + 0.5 * smooth(prog(r, 3.2, 4.2)))
@@ -504,7 +514,8 @@ def s_race(u):
 
 # ---- scene 1: defeat
 def s_defeat(u):
-    x0 = 1560.0
+    NEON[0] = (70, 225, 255)
+    x0 = FIN_X + 60
     k = smooth(prog(u, 0.0, 1.0))
     p = P3s(KNEEL, 0.15 + 0.9 * k, x0, 0.0, 0.0, 1.0)
     cam = fcam(x0 + 40, yaw=-0.55, pit=0.05 - 0.03 * k, dist=760 - 110 * smooth(prog(u, 0, 2.0)), y=70)
@@ -550,7 +561,7 @@ def s_train(u):
     sh, v = min(3, int(u // 1.85)), u - 1.85 * min(3, int(u // 1.85))
     day = lerp(DAYS[max(0, sh - 1)], DAYS[sh], smooth(prog(v, 0.0, 0.5))) if sh > 0 else 1
     if sh == 0:
-        x = 300 * v + 100
+        x = 760 * v + 100
         cam = fcam(x + 60, yaw=-0.25, pit=0.06, dist=560, y=95)
         rs = [runner(run_s(x, x, 0, 0.0), DISC, scarf=True, expr="tired")]
         a, add, info = compose_flats(v, cam, rs, sky_kw=DAWN, orb=SUN, moon_pos=(300, 0.80), leds=False, crowd_on=False, torches=False, rip=2.5)
@@ -567,7 +578,7 @@ def s_train(u):
                                     props=lambda st, rf, c, ad: slab(st, c, p, v))
         tint, exp = (1.1, 1.0, 0.92), 1.05
     elif sh == 2:
-        x = 300 * v
+        x = 430 * v
         X = 250 + x
         yy = sum(24 * smooth(prog(X, 400 + 80 * i - 40, 400 + 80 * i)) for i in range(6))
         p = shift3(run_s(x, X, 0, 0.0), 0.0, yy, 0.0)
@@ -577,7 +588,7 @@ def s_train(u):
         a, add, info = compose_flats(v, cam, rs, sky_kw=DAWN, orb=SUN, moon_pos=(160, 0.78), leds=False, crowd_on=False, torches=False, rip=2.0, props=steps)
         tint, exp = (1.1, 1.0, 0.92), 1.05
     else:
-        x = 300 * v + 100
+        x = 760 * v + 100
         cam = fcam(x + 70, yaw=-0.25, pit=0.05, dist=580, y=95)
         rs = [runner(run_s(x, x, 0, 0.0), DISC, scarf=True, expr="determined")]
         a, add, info = compose_flats(v, cam, rs, sky_kw=STORM, orb=NOORB, moon_pos=(300, 0.5), leds=False, crowd_on=False, torches=False, rip=6.0)
@@ -594,6 +605,7 @@ def s_train(u):
 
 # ---- scene 3: the burn
 def s_burn(u):
+    NEON[0] = (255, 70, 40) if u > 1.0 else (70, 225, 255)
     ig = 1.0
     k = smooth(prog(u, ig, ig + 0.7))
     p = loop_s(UPSET, 0.2, 2.4, u, 0, 0, -0.9, 1.0)
@@ -623,11 +635,12 @@ def s_burn(u):
 
 # ---- scene 4: the rematch
 def s_rematch(u):
+    NEON[0] = (255, 70, 40)
     GO = 1.5
     r = fx.ramp(max(0.0, u - GO), [(0, 0), (3.4, 3.4), (4.9, 4.2)])
-    xt = 350 * r
-    xh = 300 * r + 22 * r * r
-    xa, xb = 285 * r, 270 * r
+    xt = 875 * r
+    xh = 750 * r + 55 * r * r
+    xa, xb = 712 * r, 675 * r
     # standing on the line, then a real sprint: idle blends into the run over 0.35 s
     def pose(x, z, spec_r):
         st = P3s(IDLE, 1.0 + 0.2 * u, 0.0 + x, z, 0.0, 1.0)
@@ -682,7 +695,7 @@ def _solve():
     for i in range(3000):
         u = GO + i / 300
         r = fx.ramp(max(0.0, u - GO), [(0, 0), (3.4, 3.4), (4.9, 4.2)])
-        if 300 * r + 22 * r * r >= FIN_X:
+        if 750 * r + 55 * r * r >= FIN_X:
             return u, r
     return GO + 4.1, 3.8
 
