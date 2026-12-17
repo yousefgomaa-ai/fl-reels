@@ -36,7 +36,7 @@ from perfect_wave import clamp, env, font, lerp, mix_in, noise, prog, smooth, to
 from money import put, track  # noqa
 from orbit3d import pose3, blend3, PCam  # noqa
 import slowsteady as SS  # noqa
-from slowsteady import (hero, Ov, vgrad, stars, lerp3, Pt, ring, warp, P3, idle, run_pose, walk_pose, hands_to, label, pill,  # noqa
+from slowsteady import (hero, Ov, vgrad, stars, lerp3, Pt, ring, warp, P3, idle, run_pose, walk_pose, hands_to, crouch, label, pill,  # noqa
                         WHITE, OUTL, AMBER, CYAN, CRIM, glow_at, BOLD, SEMI, FADE, STARTS, DUR, NF, VIG, JOY, GETUP, IDLE)
 
 FPS, SR = 30, 44100
@@ -263,6 +263,25 @@ def sit_ground(x, z, breath, lean=0.4):
     return q
 
 
+STOOLC = "013/13_04"
+
+
+def seated(t, x, z):
+    """sitting upright on a seat (the sit-on-a-stool capture, its calm stretch); the seat top is ~14 below the hip"""
+    return G.loop(STOOLC, 4.7, 2.3, t * 0.5, (x, z), 0.0, 0.3)
+
+
+def exhausted(t, x, z):
+    """out of breath: bent over, hands on the knees, the back heaving"""
+    p = idle(t, x, z, 0.0)
+    p = G.recline(p, -0.95)
+    p = crouch(p, 16.0)
+    bob = 3.0 * math.sin(t * 9.0)
+    for j in ("neck", "head", "el", "er", "hl", "hr"):
+        p[j] = p[j] + np.array([0.0, bob, 0.0])
+    return hands_to(p, {"hl": p["kl"] + np.array([6.0, 8.0, 0.0]), "hr": p["kr"] + np.array([6.0, 8.0, 0.0])})
+
+
 def steady_pose(t):
     z = Z_ST
     x = x_steady(t)
@@ -282,13 +301,8 @@ def sprint_pose(t):
     r = blend3(idle(t, x, z, 0.0), run_pose(x, z, x + 60, 0.0), smooth(clamp((t - T0) / 0.3)))
     if t < T_COL - 0.8:
         return r
-    k = smooth(clamp((t - (T_COL - 0.8)) / 1.0))
-    g = G.grounded(P3(GETUP, 3.9, x, z, math.pi), 0.0)
-    if t >= T_COL + 0.8:
-        w = smooth(clamp((t - T_COL - 0.8) / 0.6))
-        g2 = hands_to(g, {"hl": (g["head"][0] + 10, g["head"][1] + 12, z), "hr": (g["head"][0] - 8, g["head"][1] + 18, z)})
-        g = blend3(g, g2, w)
-    return blend3(r, g, k)
+    k = smooth(clamp((t - (T_COL - 0.8)) / 0.9))
+    return blend3(r, exhausted(t, x, z), k)
 
 
 def stop_pose(t):
@@ -299,13 +313,16 @@ def stop_pose(t):
     w = blend3(idle(t, x, z, 0.0), walk_pose(x, z, x + 60, 0.0), smooth(clamp((t - T0) / 0.3)))
     if t < T_STOP - 0.8:
         return w
-    k = smooth(clamp((t - (T_STOP - 0.8)) / 1.1))
-    s = sit_ground(x, z, t)
-    if t >= T_STOP + 1.0:
-        w2 = smooth(clamp((t - T_STOP - 1.0) / 0.6))
-        s2 = hands_to(s, {"hl": (s["head"][0] + 8, s["head"][1] + 10, z), "hr": (s["head"][0] - 8, s["head"][1] + 16, z)})
+    k = smooth(clamp((t - (T_STOP - 0.8)) / 0.9))
+    s = seated(t, x, z)
+    if t >= T_STOP + 0.8:
+        w2 = smooth(clamp((t - T_STOP - 0.8) / 0.6))
+        s2 = hands_to(s, {"hl": (s["head"][0] + 6, s["head"][1] + 14, z), "hr": (s["head"][0] - 10, s["head"][1] + 20, z)})
         s = blend3(s, s2, w2)
     return blend3(w, s, k)
+
+
+STOP_X = BASE["STOP"] + V_STOP * (T_STOP - 0.8 - T0) + 28
 
 
 S2_KEYS = [   # (u, who, x offset, zoom)
@@ -365,6 +382,10 @@ def s2_world(st, cam, tau, u, dawn):
     for (a, b), col in zip(zip(zs[:-1], zs[1:]), cols):
         col = lerp3(col, tuple(min(255, int(v * 1.5 + 30)) for v in col), dawn * 0.5)
         poly(d, [Pt(cam, -30000, 0, a), Pt(cam, 30000, 0, a), Pt(cam, 30000, 0, b + 0.5), Pt(cam, -30000, 0, b + 0.5)], col + (255,))
+    for rx_, rz_ in ((STOP_X, Z_STOP),):                                  # the rock STOP sits on
+        pts = [(-90, 0), (-70, 30), (-25, 42), (35, 40), (80, 24), (98, 0)]
+        poly(d, [Pt(cam, rx_ + a_, b_, rz_) for a_, b_ in pts], (56, 58, 76, 255))
+        poly(d, [Pt(cam, rx_ + a_, b_ * 1.0 + 0.0, rz_) for a_, b_ in [(-70, 30), (-25, 42), (35, 40), (80, 24), (20, 30), (-30, 28)]], (84, 88, 110, 255))
     o = Ov(st)
     for xx in np.arange(math.floor((cam.C[0] - 2200) / 300) * 300, cam.C[0] + 2600, 300):     # mile posts and road dashes
         c0, c1 = Pt(cam, xx, 0, -180), Pt(cam, xx, 90, -180)
@@ -441,7 +462,7 @@ def push_pose(t):
 
 
 def wait_pose(t):
-    return sit_ground(0.0, Z3, t, 0.45)
+    return seated(t, 0.0, Z3)
 
 
 def _panel_cam3(x, cyf, zoom=2.0):
@@ -505,6 +526,22 @@ def s3_frame(u, st):
             cam = _panel_cam3(110.0, cyf)
             s3_panel(pan, cam, tau, u, 0.0, 120.0, accent, tint, False)
             p = wait_pose(tau)
+            d_ = ImageDraw.Draw(pan)
+            ty_ = p["hip"][1] - 15.0                                  # the stool
+            hx_ = float(p["hip"][0]) - 4.0
+            box3(d_, cam, hx_ - 62, hx_ + 40, ty_ - 16, ty_, -50, 50, (150, 156, 176), (104, 110, 130), (76, 80, 98))
+            for lx_ in (-52, 30):
+                line(d_, [Pt(cam, hx_ + lx_, 0, -40), Pt(cam, hx_ + lx_, ty_ - 14, -40)], (96, 102, 122, 255), max(4, 11 * cam.scale_at(np.array([0, 0, 0]))))
+            cc = Pt(cam, 330.0, 250.0, 240.0)                        # a wall clock: the hands race (time is passing)
+            rr = 62 * cam.scale_at(np.array([330, 250, 240]))
+            ell(d_, cc[0], cc[1], rr + 6, rr + 6, accent + (255,))
+            ell(d_, cc[0], cc[1], rr, rr, (16, 20, 30, 255))
+            for tk in range(12):
+                a_ = tk * math.pi / 6
+                line(d_, [(cc[0] + math.sin(a_) * rr * 0.84, cc[1] - math.cos(a_) * rr * 0.84), (cc[0] + math.sin(a_) * rr * 0.95, cc[1] - math.cos(a_) * rr * 0.95)], (230, 236, 246, 255), max(2, rr * 0.05))
+            ah = tau * 2.4
+            line(d_, [(cc[0], cc[1]), (cc[0] + math.sin(ah) * rr * 0.82, cc[1] - math.cos(ah) * rr * 0.82)], (240, 244, 252, 255), max(3, rr * 0.07))
+            line(d_, [(cc[0], cc[1]), (cc[0] + math.sin(ah / 12) * rr * 0.55, cc[1] - math.cos(ah / 12) * rr * 0.55)], accent + (255,), max(3, rr * 0.10))
             o = Ov(pan)
             rng = np.random.default_rng(5)
             for _ in range(26):                                  # dust drifting past: time passes
