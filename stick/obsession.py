@@ -39,9 +39,10 @@ from porchlight import P3s, run_s, walk_s, loop_s, cam_at  # noqa
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NAME = "obsession"
-FPS, SR, SPEED = 30, 44100, 1.15
+FPS, SR, SPEED = 30, 44100, 1.0
 BOLD = N.BOLD
 IDLE, KNEEL, JOY, SADC = "079/79_73", "023/23_03", "079/79_69", "079/79_71"
+JOYC = "079/79_69"
 
 WHITE = (240, 242, 248)
 GREY = (150, 156, 176)
@@ -49,11 +50,11 @@ DISC, TALENT = dict(body=WHITE), dict(body=(236, 234, 224))
 OTH = [dict(body=(120, 128, 150)), dict(body=(104, 112, 134))]
 
 # ------------------------------------------------------------------ the film's clock: video seconds -> scene seconds (speed ramps)
-SC_D = [5.6, 2.0, 7.4, 3.2, 6.4, 3.0]               # race, defeat, training (4 x ~1.85), burn, rematch, end card
+SC_D = [8.2, 2.8, 8.0, 3.0, 10.0]               # race, defeat, training (4 x ~1.85), burn, rematch, end card
 SC_T = [sum(SC_D[:i]) for i in range(len(SC_D))]
 VDUR = sum(SC_D)
 NF = int(round(VDUR / SPEED * FPS))
-T_END = SC_T[5]
+MS_END = [SC_T[2], SC_T[4], VDUR]            # the three micro-stories end here (fade to black)
 
 
 # ================================================================== sky, water, props
@@ -384,7 +385,6 @@ def compose_flats(t, cam, runners, hero=None, extra=None, sky_kw=None, cheer=0.0
         for kk, al in ((1.0, 55), (0.62, 70)):                      # contact shadow
             d2.ellipse(((sx - 95 * s_ * kk) * K, (sy - 12 * s_ * kk) * K, (sx + 95 * s_ * kk) * K, (sy + 12 * s_ * kk) * K), fill=(0, 0, 0, al))
         figure2d(st, pts2, s_, body=r["spec"]["body"])
-        face2d(d2, pts2, r["expr"], 1, t)
         sp, q = {"head": pts2["head"]}, p_
         if r.get("scarf"):
             scarf(d2, cam, r["p"], t)
@@ -424,7 +424,7 @@ DAWN = dict(top=(26, 30, 74), mid=(130, 84, 112), low=(255, 176, 104), stars=0.2
 STORM = dict(top=(6, 8, 14), mid=(24, 28, 40), low=(70, 80, 96), stars=0.0)
 SUN = (140, (255, 214, 140), (255, 140, 60))
 NOORB = (1, (0, 0, 0), (0, 0, 0))
-FIN_X = 3750.0
+FIN_X = 5200.0
 NEON = [(70, 225, 255)]
 
 
@@ -491,50 +491,66 @@ def finish(t, a, add, info, evs=(), chroma=0.0, tint=(1, 1, 1), exp=1.05, flash=
 
 # ---- scene 0: the race
 def race_x(r):
-    xt = 825 * r + 175 * smooth(prog(r, 2.4, 3.6))
+    xt = 825 * r + 300 * smooth(prog(r, 3.4, 5.2))
     xd = 840 * r
     return xt, xd, 762 * r, 725 * r
 
 
+def celebrate(x, z, age, k=1.0):
+    """arms thrown high, a little bounce: a real standing pose (mocap joy) with both arms overridden straight up"""
+    p = P3s(JOYC, 1.4, x, z, 0.0, k)
+    p = shift3(p, 0.0, 7 * abs(math.sin(age * 7.0)), 0.0)
+    n = np.array(p["neck"])
+    pump = 6 * math.sin(age * 9.0)
+    p["el"], p["hl"] = n + np.array([16, 44 + pump, 22]), n + np.array([38, 92 + pump, 30])
+    p["er"], p["hr"] = n + np.array([-14, 46 - pump, -22]), n + np.array([-34, 94 - pump, -30])
+    return p
+
+
+def t_break1():
+    return next(q / 100 for q in range(100, 900) if race_x(q / 100)[0] >= FIN_X)
+
+
 def s_race(u):
     NEON[0] = (70, 225, 255)
-    r = fx.ramp(u, [(0, 0), (4.0, 4.0), (5.6, 4.9)])
+    r = fx.ramp(u, [(0, 0), (6.4, 6.4), (8.2, 7.2)])
     xt, xd, xa, xb = race_x(r)
-    cx = min(xt, FIN_X + 40) + 90
-    cam = fcam(cx - 60, yaw=-0.55 - 0.1 * smooth(prog(u, 0, 5.6)), dist=720 - 90 * smooth(prog(u, 3.6, 5.6)), y=95)
-    rs = [runner(run_s(xt, xt, 210, 0.0), TALENT, band=True, label="TALENT"),
+    tb = t_break1()
+    broken = r > tb
+    age = max(0.0, r - tb)
+    pos = 2 if xt > xd else 1
+    if broken:                                    # Talent slows and celebrates, arms high
+        xt = FIN_X + 40 + 230 * (1 - math.exp(-age * 2.4))
+    cx = min(max(xt, xd), FIN_X + 300) + 40
+    cam = fcam(cx - 90, yaw=-0.55 - 0.1 * smooth(prog(u, 0, 8.2)), dist=600 - 60 * smooth(prog(u, 5.4, 8.2)), y=95)
+    pt_ = run_s(xt, xt, 210, 0.0)
+    if broken:
+        pt_ = N.blend3(pt_, celebrate(xt, 210, age), smooth(prog(age, 0.0, 0.4)))
+    rs = [runner(pt_, TALENT, band=True, label="TALENT"),
           runner(run_s(xd, xd, 70, 0.0), DISC, scarf=True, label="DISCIPLINE"),
           runner(run_s(xa, xa, -70, 0.0), OTH[0]), runner(run_s(xb, xb, -210, 0.0), OTH[1])]
-    t_break = next(q / 100 for q in range(100, 600) if race_x(q / 100)[0] >= FIN_X)
-    broken = r > t_break
-    a, add, info = compose_flats(r, cam, rs, cheer=0.5 + 0.5 * smooth(prog(r, 3.5, 4.6)), finish=FIN_X, props=lambda st, rf, c, ad: tape(st, c, r, broken, t_break))
-    pops(add, r, y0=0.22, y1=0.42, power=0.5 + 0.5 * smooth(prog(r, 3.2, 4.2)))
-    for p in rs[:2]:
-        h = p["p"]
-        f_ = cam.pt((min(h["fl"][0], h["fr"][0]), 0, h["fl"][2]))
-        fx.dust(add, f_[0], f_[1], r, 0.0, life=9, n=3, spread=60, a=0.1) if False else None
+    a, add, info = compose_flats(r, cam, rs, cheer=0.4 + 0.6 * smooth(prog(r, 4.6, 6.0)), finish=FIN_X, props=lambda st, rf, c, ad: tape(st, c, r, broken, tb))
+    pops(add, r, y0=0.22, y1=0.42, power=0.4 + 0.8 * smooth(prog(r, 4.4, 6.2)))
     if broken:
         fb = cam.pt((FIN_X, 70, 0))
-        fx.sparks(add, fb[0], fb[1], r, t_break, n=60, speed=700, seed=3)
-        fx.shock_r = None
-    pos = 2 if xt > xd else 1
-    a = finish(r, a, add, info, [(t_break, 26)], chroma=3.0 * smooth(prog(r, 4.3, 4.7)) * (1 - smooth(prog(r, 4.7, 5.0))) + 1.0, flash=0.5 * max(0.0, 1 - (r - t_break) * 6) if broken else 0.0)
-    if broken:
+        fx.sparks(add, fb[0], fb[1], r, tb, n=60, speed=700, seed=3)
+    a = finish(r, a, add, info, [(tb, 26)], chroma=1.0 + 3.0 * max(0.0, 1 - abs(r - tb) * 2.5), flash=0.5 * max(0.0, 1 - age * 6) if broken else 0.0)
+    if broken and age < 0.65:
         fb = cam.pt((FIN_X, 70, 0))
-        a = fx.shock(a, fb[0], fb[1], (r - t_break) * 1400, width=80, amp=30 * max(0.0, 1 - (r - t_break) * 1.6)) if r - t_break < 0.65 else a
+        a = fx.shock(a, fb[0], fb[1], age * 1400, width=80, amp=30 * max(0.0, 1 - age * 1.6))
     return a, info, dict(pos=pos)
 
 
 # ---- scene 1: defeat
 def s_defeat(u):
     NEON[0] = (70, 225, 255)
-    x0 = FIN_X + 60
+    x0 = FIN_X + 260
     k = smooth(prog(u, 0.0, 1.0))
     p = P3s(KNEEL, 0.15 + 0.9 * k, x0, 0.0, 0.0, 1.0)
-    cam = fcam(x0 + 40, yaw=-0.55, pit=0.05 - 0.03 * k, dist=760 - 110 * smooth(prog(u, 0, 2.0)), y=70)
+    cam = fcam(x0 + 40, yaw=-0.55, pit=0.05 - 0.03 * k, dist=600 - 100 * smooth(prog(u, 0, 2.8)), y=70)
     rs = [runner(p, DISC, expr="sad", scarf=False, label="DISCIPLINE")]
     ps = [lambda st, rf, c, ad: rings(st, c, x0, 0.0, max(0.0, u - 0.8))]
-    a, add, info = compose_flats(u + 4.4, cam, rs, cheer=1.0, finish=FIN_X, props=lambda st, rf, c, ad: tape(st, c, 9, True, 4.0), power=0.8)
+    a, add, info = compose_flats(u + 7.0, cam, rs, cheer=1.0, finish=FIN_X, props=lambda st, rf, c, ad: tape(st, c, 9, True, 4.0), power=0.8)
     pops(add, u * 1.7, n=30, y0=0.22, y1=0.42, power=0.8)
     a = finish(u, a, add, info, [], chroma=1.5, tint=(0.82, 0.9, 1.1), exp=0.95)
     a = a * np.array([0.82, 0.88, 1.0], np.float32)
@@ -571,8 +587,8 @@ def slab(st, cam, p, t):
 
 
 def s_train(u):
-    sh, v = min(3, int(u // 1.85)), u - 1.85 * min(3, int(u // 1.85))
-    day = lerp(DAYS[max(0, sh - 1)], DAYS[sh], smooth(prog(v, 0.0, 0.5))) if sh > 0 else 1
+    sh, v = min(3, int(u // 2.0)), u - 2.0 * min(3, int(u // 2.0))
+    day = 1 + 364 * smooth(prog(u, 0.0, 8.0)) ** 1.4
     if sh == 0:
         x = 760 * v + 100
         cam = fcam(x + 60, yaw=-0.25, pit=0.06, dist=560, y=95)
@@ -650,7 +666,7 @@ def s_burn(u):
 def s_rematch(u):
     NEON[0] = (255, 70, 40)
     GO = 1.5
-    r = fx.ramp(max(0.0, u - GO), [(0, 0), (3.4, 3.4), (4.9, 4.2)])
+    r = fx.ramp(max(0.0, u - GO), RM_KEYS)
     xt = 875 * r
     xh = 750 * r + 55 * r * r
     xa, xb = 712 * r, 675 * r
@@ -660,18 +676,20 @@ def s_rematch(u):
         if r <= 0:
             return st
         return N.blend3(st, run_s(x, x, z, 0.0), smooth(prog(r, 0.0, 0.3)))
-    cam = fcam(min(max(xt, xh), FIN_X + 40) + 40, yaw=-0.55 - 0.08 * smooth(prog(u, 0, 1.4)) + 0.3 * smooth(prog(u, 5.0, 6.4)), dist=740 - 120 * smooth(prog(u, 4.4, 6.0)), pit=0.07, y=95)
-    rs = [runner(pose(xt, 210, 0), TALENT, band=True, label="TALENT"),
-          runner(pose(xh, 70, 0), DISC, scarf=True, label="OBSESSION"),
-          runner(pose(xa, -70, 0), OTH[0]), runner(pose(xb, -210, 0), OTH[1])]
-    t_break = 3.8
-    broken = r > t_break and xh >= FIN_X - 1
     broken = xh >= FIN_X
-    tb = None
-    if broken:
-        tb = u
-    # the moment the tape goes: the scene time when xh crossed
-    t_cross = GO + 5.7 - 1.6 + 1.6 - 1.6
+    age = max(0.0, u - TB_T)
+    ph = pose(xh, 70, 0)
+    if broken:                                     # Obsession slows and throws both arms high
+        xh = FIN_X + 40 + 230 * (1 - math.exp(-age * 2.4))
+        ph = N.blend3(run_s(xh, xh, 70, 0.0), celebrate(xh, 70, age), smooth(prog(age, 0.0, 0.4)))
+    pt_ = pose(xt, 210, 0)
+    if xt > FIN_X - 40:                            # Talent stops, hands drop: he lost
+        xs_ = FIN_X - 40 + 120 * (1 - math.exp(-(xt - FIN_X + 40) / 120))
+        pt_ = N.blend3(run_s(xs_, xs_, 210, 0.0), P3s(SADC, 0.6 + 0.3 * u, xs_, 210, 0.0, 1.0), smooth(prog(xt - FIN_X + 40, 0, 160)))
+    cam = fcam(min(max(xt, xh), FIN_X + 300) + 40, yaw=-0.55 - 0.08 * smooth(prog(u, 0, 1.4)) + 0.25 * smooth(prog(u, 6.0, 9.0)), dist=600 - 60 * smooth(prog(u, 5.0, 8.0)), pit=0.07, y=95)
+    rs = [runner(pt_, TALENT, band=True, label="TALENT"),
+          runner(ph, DISC, scarf=True, label="OBSESSION"),
+          runner(pose(xa, -70, 0), OTH[0]), runner(pose(xb, -210, 0), OTH[1])]
     a, add, info = compose_flats(u, cam, rs, cheer=1.0, finish=FIN_X, props=lambda st, rf, c, ad: tape(st, c, u, broken, TB_T), power=1.0)
     pops(add, u, y0=0.22, y1=0.42, power=1.0)
     h = rs[1]["p"]
@@ -703,11 +721,14 @@ def s_rematch(u):
 
 
 # the rematch timeline, solved once: when Obsession (xh) reaches the finish line
+RM_KEYS = [(0, 0), (4.4, 4.4), (8.5, 6.2)]
+
+
 def _solve():
     GO = 1.5
     for i in range(3000):
         u = GO + i / 300
-        r = fx.ramp(max(0.0, u - GO), [(0, 0), (3.4, 3.4), (4.9, 4.2)])
+        r = fx.ramp(max(0.0, u - GO), RM_KEYS)
         if 750 * r + 55 * r * r >= FIN_X:
             return u, r
     return GO + 4.1, 3.8
@@ -730,12 +751,12 @@ def s_end(u):
     return a, dict(heads=[]), {}
 
 
-SCENES = [s_race, s_defeat, s_train, s_burn, s_rematch, s_end]
+SCENES = [s_race, s_defeat, s_train, s_burn, s_rematch]
 LIFT, UPSET = "079/79_93", "079/79_74"
 
 
 def scene_at(t):
-    for i in range(5, -1, -1):
+    for i in range(len(SC_T) - 1, -1, -1):
         if t >= SC_T[i]:
             return i, t - SC_T[i]
     return 0, t
@@ -760,35 +781,33 @@ def frame_im(t):
         if not lab:
             continue
         col = RED if lab == "OBSESSION" else TEAL if lab == "DISCIPLINE" else GOLD
-        pulse = 1.0
         tag_text(im, hp[0], hp[1] - 120, lab, col, 34 if i != 1 else 40)
+    # text rules: labels, counters, one short payoff header in the upper space; never bottom captions
     if i == 0:
         C.counter(im, 170, 130, "POSITION", f"{ex['pos']}/4", smooth(prog(u, 0.2, 0.5)), TEAL)
-        if u > 4.6:
-            tag_text(im, W / 2, 1500, "TALENT WINS", GOLD, 70, smooth(prog(u, 4.6, 5.0)))
-    if i == 1:
-        tag_text(im, W / 2, 1520, "2ND. AGAIN.", (230, 232, 244), 70, smooth(prog(u, 0.5, 0.9)))
     if i == 2:
         C.counter(im, W - 170, 130, "DAY", str(ex["day"]), smooth(prog(u, 0.0, 0.3)), FLAME)
     if i == 3 and u > 1.0:
-        k = smooth(prog(u, 1.0, 1.6))
-        tag_text(im, W / 2, 1480, "NOT DISCIPLINE ANYMORE.", (240, 240, 246), 50, k * (1 - smooth(prog(u, 2.6, 3.0))))
+        tag_text(im, W / 2, 270, "NOT DISCIPLINE ANYMORE", (240, 240, 246), 46, smooth(prog(u, 1.2, 1.7)) * (1 - smooth(prog(u, 2.6, 3.0))))
     if i == 4:
         if ex["go"]:
             C.counter(im, W - 170, 130, "TIME", f"{ex['timer']:.2f}", smooth(prog(u, 1.5, 1.8)), RED)
         if u < 1.5:
-            c = int(3 - (u / 0.5)) if u < 1.5 else 0
             tag_text(im, W / 2, 330, str(max(1, min(3, 3 - int(u / 0.5)))), (255, 235, 200), 220, smooth(prog(u % 0.5, 0.0, 0.08)) * (1 - smooth(prog(u % 0.5, 0.34, 0.5))))
-        if u > TB_T + 0.2:
-            tag_text(im, W / 2, 1480, "OBSESSION WINS", RED, 72, smooth(prog(u, TB_T + 0.2, TB_T + 0.5)))
-    if i == 5:
-        tag_text(im, W / 2, 760, "TALENT WON THE FIRST RACE.", (236, 238, 246), 56, smooth(prog(u, 0.2, 0.7)))
-        tag_text(im, W / 2, 1230, "OBSESSION WON THE LAST.", (255, 110, 70), 66, smooth(prog(u, 1.2, 1.8)))
-    # white cut flash between scenes
-    for tc in SC_T[1:5]:
-        if 0 <= t - tc < 0.12:
-            g = Image.new("RGBA", im.size, (255, 255, 255, int(150 * (1 - (t - tc) / 0.12))))
-            im.alpha_composite(g)
+        if u > TB_T + 0.4:
+            tag_text(im, W / 2, 270, "OBSESSION WON THE LAST RACE", (255, 110, 70), 46, smooth(prog(u, TB_T + 0.4, TB_T + 0.9)))
+    # micro-stories: 0.5 s fade to black out and in (the music runs on underneath)
+    k = 1.0
+    t0 = 0.0
+    for te in MS_END:
+        if te - 0.5 < t <= te:
+            k = min(k, (te - t) / 0.5)
+        if te <= t < te + 0.5:
+            k = min(k, (t - te) / 0.5)
+    if t < 0.4:
+        k = min(k, 0.4 + t / 0.4 * 0.6)
+    if k < 0.999:
+        im = Image.blend(Image.new("RGBA", im.size, (0, 0, 0, 255)), im, max(0.0, k))
     return im
 
 
@@ -814,34 +833,34 @@ def audio():
         burst(at, 0.5, 80, 2500, 0.45 * g, int(at * 7) + 1)
 
     put(out, track("The Escalation.mp3", 0.0, VDUR - 0.5), 0.0, 0.7, fin=0.3, fout=1.2)
-    for k in range(18):                                                        # footsteps on water, race
-        burst(0.15 + 0.17 * k, 0.07, 300, 2500, 0.10, 20 + k % 5)
-    burst(SC_T[0] + 4.3, 1.4, 500, 4000, 0.30, 31)                              # the crowd roars
-    boom(SC_T[0] + 4.3, 70, 0.9, 0.7)
+    tb1 = SC_T[0] + t_break1()
+    for k in range(int(tb1 / 0.263)):                                           # race footsteps: 3.8 steps/s
+        burst(0.1 + 0.263 * k, 0.07, 300, 2500, 0.10, 20 + k % 5)
+    burst(tb1, 1.6, 500, 4000, 0.30, 31)                                        # the crowd roars
+    boom(tb1, 70, 0.9, 0.7)
     for k in range(10):
         burst(SC_T[1] + 0.2 + 0.2 * k, 0.15, 800, 3500, 0.07, 40 + k)        # camera clicks
-    burst(SC_T[1], 2.0, 60, 300, 0.12, 49)                                      # heavy quiet
-    for s_ in range(4):                                                         # training: breath, steps, rain
-        b0 = SC_T[2] + s_ * 1.85
+    burst(SC_T[1], 2.8, 60, 300, 0.12, 49)                                      # heavy quiet
+    for s_ in range(4):                                                         # training: breath, steps
+        b0 = SC_T[2] + s_ * 2.0
         for k in range(8):
-            burst(b0 + 0.1 + 0.22 * k, 0.09, 200, 1600, 0.16, 60 + k)
-    burst(SC_T[2] + 5.55, 1.85, 3000, 9000, 0.12, 71)
-    boom(SC_T[2] + 5.55 + 0.9, 45, 1.2, 0.9)                                    # thunder
+            burst(b0 + 0.1 + 0.24 * k, 0.09, 200, 1600, 0.16, 60 + k)
+    burst(SC_T[2] + 6.0, 2.0, 3000, 9000, 0.12, 71)                             # rain
+    boom(SC_T[2] + 6.9, 45, 1.2, 0.9)                                           # thunder
     tt = np.arange(int(1.0 * SR)) / SR                                          # riser into the burn
     rs_ = np.sin(2 * math.pi * (180 + 900 * tt ** 2) * tt) * tt ** 2 * 0.25
     mix_in(out, rs_, SC_T[3], 0.9, 0.0)
     boom(SC_T[3] + 1.0, 48, 1.8, 1.4)
-    burst(SC_T[3] + 1.0, 2.2, 400, 6000, 0.3, 81)                               # fire whoosh
+    burst(SC_T[3] + 1.0, 2.0, 400, 6000, 0.3, 81)                               # fire whoosh
     for k in range(40):
         burst(SC_T[3] + 1.2 + 0.05 * k, 0.04, 2500, 9000, 0.06, 90 + k % 9)    # crackle
     burst(SC_T[4] + 1.5, 0.25, 200, 6000, 1.0, 101)                             # the gun
     boom(SC_T[4] + 1.5, 60, 0.6, 0.8)
-    for k in range(28):
-        burst(SC_T[4] + 1.7 + 0.14 * k, 0.07, 300, 2500, 0.12, 110 + k % 5)
-    burst(SC_T[4] + 1.5, 4.5, 800, 6000, 0.10, 120)
+    for k in range(int((TB_T - 1.6) / 0.263)):
+        burst(SC_T[4] + 1.7 + 0.263 * k, 0.07, 300, 2500, 0.12, 110 + k % 5)
+    burst(SC_T[4] + 1.5, TB_T - 1.5, 800, 6000, 0.10, 120)
     boom(SC_T[4] + TB_T, 40, 1.8, 1.6)
-    burst(SC_T[4] + TB_T, 1.8, 400, 7000, 0.4, 121)
-    boom(SC_T[5] + 1.2, 50, 1.4, 0.8)
+    burst(SC_T[4] + TB_T, 2.0, 400, 7000, 0.4, 121)                             # the crowd erupts
     out = out[:int(VDUR * SR)]
     tt = np.arange(len(out)) / SR
     out *= np.clip((VDUR - tt) / 0.8, 0.0, 1)[:, None]
