@@ -24,6 +24,9 @@ CH = 12.0
 DUR = 36.0
 NF = int(DUR * FPS)
 WATERMARK = ea.WATERMARK
+NAME_E, NAME_A = "EXCUSES", "ACTION"          # overridden by the other videos
+WIN_WORDS = ("ACTION", "WINS")
+OUT_NAME = "excuses_action_60fps.mp4"
 
 
 # ================================================================== shared pieces
@@ -689,7 +692,7 @@ def ui(ctx, ch, u, cam, pe, pa, idx):
     x0 = W / 2 - (w1 + 22 + w2) / 2
     text(ctx, lab, x0, 232, 78, WHITE, 0.75 * a, anchor="l")
     text(ctx, val, x0 + w1 + 22, 240, 128, GOLD if u < ch.t_top else WHITE, a, anchor="l")
-    for who, nm, c in (("E", "EXCUSES", GREY), ("A", "ACTION", GOLD)):
+    for who, nm, c in (("E", NAME_E, GREY), ("A", NAME_A, GOLD)):
         if 0.2 < u < ch.t_top + 0.2 and not any(b[0] == who and b[1] <= u <= b[2] for b in ch.bubbles):
             head = (pe if who == "E" else pa)["head"]
             p = ea.w2s((head[0], head[1] - 52), cam)
@@ -702,10 +705,10 @@ def ui(ctx, ch, u, cam, pe, pa, idx):
         if idx < 2:
             header_text(ctx, ch.header[0], ch.header[1], k)
         else:
-            wA, wW = text_w(ctx, "ACTION", 165), text_w(ctx, "WINS", 165)
+            wA, wW = text_w(ctx, WIN_WORDS[0], 165), text_w(ctx, WIN_WORDS[1], 165)
             tot = wA + wW + 40
-            text(ctx, "ACTION", W / 2 - tot / 2 + wA / 2, 400, 165, GOLD, k)
-            text(ctx, "WINS", W / 2 + tot / 2 - wW / 2, 400, 165, RED, k)
+            text(ctx, WIN_WORDS[0], W / 2 - tot / 2 + wA / 2, 400, 165, GOLD, k)
+            text(ctx, WIN_WORDS[1], W / 2 + tot / 2 - wW / 2, 400, 165, RED, k)
             if u > ch.t_top + 1.4:
                 text(ctx, "FOLLOW FOR MORE", W / 2, 510, 84, WHITE, smoothstep(prog(u, ch.t_top + 1.4, ch.t_top + 1.9)))
     text(ctx, WATERMARK, W / 2, 74, 36, WHITE, 0.80, stroke=True)       # the channel handle: TOP of the screen
@@ -829,7 +832,7 @@ def main():
         with open(lst, "w") as f:
             for i in range(12):
                 f.write(f"file '{part_path(i)}'\n")
-        out = os.path.join(HERE, "excuses_action_60fps.mp4")
+        out = os.path.join(HERE, OUT_NAME)
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", "-movflags", "+faststart", out], check=True)
         print(out)
 

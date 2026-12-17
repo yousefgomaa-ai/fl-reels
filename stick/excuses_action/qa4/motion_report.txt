@@ -1,0 +1,7 @@
+wall   GROWTH   planted-foot drift max 0.58px/frame | pelvis jumps >14px/frame: [] | max foot reach 76 (limit 80)
+wall   COMFORT  planted-foot drift max 0.00px/frame | pelvis jumps >14px/frame: [] | max foot reach 78 (limit 80)
+bridge GROWTH   planted-foot drift max 0.08px/frame | pelvis jumps >14px/frame: [] | max foot reach 81 (limit 80)
+bridge COMFORT  planted-foot drift max 0.08px/frame | pelvis jumps >14px/frame: [] | max foot reach 81 (limit 80)
+gap    GROWTH   planted-foot drift max 0.62px/frame | pelvis jumps >14px/frame: [] | max foot reach 80 (limit 80)
+gap    COMFORT  planted-foot drift max 0.00px/frame | pelvis jumps >14px/frame: [] | max foot reach 80 (limit 80)
+camera: max per-frame pan 65.3px
