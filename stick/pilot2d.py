@@ -413,10 +413,10 @@ def s1(st, u):
             p = set_arm(p, "r", (bx - 110, p["neck"][1] + 10), s, 1.0)
         person(st, p, s, -1, "laugh" if la > 0.3 else "smug", body=(212, 216, 228), t=u)
         ex["b%d" % i] = p["head"]
-    # the boy with the red cap
-    if u < 2.5:
-        hx = 250.0
-        p = pose(IDLE, u, hx, s, 1, FL, loop=(0.3, 2.3))
+    # the boy with the red cap: he throws, watches his plane get crushed, his shoulders drop, his knees give way, and he crawls to it
+    hx0 = 250.0
+    if u < 2.9:
+        p = pose(IDLE, u, hx0, s, 1, FL, loop=(0.3, 2.3))
         thr = clamp((u - 0.2) / 0.28)
         if u < 0.75:
             ang = lerp(-2.6, 0.7, smooth(thr)) if thr > 0 else 1.6
@@ -424,24 +424,29 @@ def s1(st, u):
             hnd = (e[0] + 40 * s * math.cos(ang - 0.3 * (1 - thr)), e[1] + 40 * s * math.sin(ang - 0.3 * (1 - thr)))
             p = dict(p)
             p["er"], p["hr"] = e, hnd
-        sad = smooth(prog(u, 1.6, 2.2))
+        sad = smooth(prog(u, 1.8, 2.3))
         if sad > 0.01:
-            p = T2.blend(p, pose(SADC, u, hx, s, 1, FL, loop=(0.4, 2.6)), sad)
-        person(st, p, s, 1, "happy" if u < 1.2 else "sad", cap="red", t=u)
-        ex["h"] = p["head"]
+            p = T2.blend(p, pose(SADC, 1.2, hx0, s, 1, FL), sad)
+        col = smooth(prog(u, 2.3, 2.8))
+        if col > 0.01:
+            p = T2.blend(p, pose(KNEEL, 2.4, hx0 + 20, s, 1, FL), col)
     else:
-        t = u - 2.5
-        hx = lerp(250.0, 520.0, smooth(clamp(t / 1.5)))
-        p = crawl(t, hx, s, 1)
-        person(st, p, s, 1, "sad", cap="red", t=u)
-        ex["h"] = p["head"]
+        t = u - 2.9
+        hx = lerp(hx0 + 20, 520.0, smooth(clamp(t / 1.3)))
+        four = pose(GETUP, 2.9, hx, s, 1, FL)
+        if t < 0.3:
+            p = T2.blend(pose(KNEEL, 2.4, hx0 + 20, s, 1, FL), four, smooth(t / 0.3))
+        else:
+            p = crawl(t, hx, s, 1)
+    person(st, p, s, 1, "happy" if u < 1.2 else "sad", cap="red", t=u)
+    ex["h"] = p["head"]
     return ex
 
 
 def crawl(t, x, s, f, fl=FL):
     """hands and knees: the four-point stance inside the real get-up clip, the limbs taking turns"""
     p = pose(GETUP, 2.95, x, s, f, fl)
-    return pose(GETUP, 2.45 + 0.5 * (0.5 + 0.5 * math.sin(2 * math.pi * 1.3 * t)), x, s, f, fl)
+    return pose(GETUP, 2.9 + 0.25 * (0.5 + 0.5 * math.sin(2 * math.pi * 1.2 * t)), x, s, f, fl)
     ph = t * 1.5
 
     def cyc(o):
