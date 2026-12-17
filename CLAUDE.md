@@ -18,6 +18,11 @@ Also read: `stick/WORKFLOW.md` (the owner's full rule book + channel data) and `
   do not swap in a different way of executing it. If I have to deviate for a technical reason, I say so before I build.
 - **Titles of reels built from a reference video (standing rule, Dec 15):** never reuse the reference's file name or title.
   Always invent our own, different title.
+- **Fast motion = the stairs time-lapse (owner, Dec 17).** The owner liked the fast-forward of the "TODAY" stairs story in
+  `stick/slowsteady.py`. Every beat that needs fast motion must be done the same way: real mocap loops played k times
+  faster with `warp(u, k)` (k about 4, distance-driven strides so the feet never slide), a DAY counter climbing, impact
+  sparks, a camera that tracks the hero and finally pulls back for the reveal. Keep the cycle rate under about 4 Hz on screen
+  (a faster cycle strobes). Mountain look for that story (`stick/steadywins.py`): faceted low-poly rock, snow peaks, far ranges.
 - Ideas from other channels are fine, but **never a scene-for-scene copy**. Use our own design.
 
 ## THE CONSTITUTION (from our best videos: "Fail Faster" and the track race)
