@@ -677,7 +677,7 @@ def post(bgra, k, grade=None, t=0.0):
         tint, shadow = grade
         out = out * np.array(tint[::-1], np.float32) + np.array(shadow[::-1], np.float32) * (1.0 - np.clip(out / 255.0, 0, 1)) ** 2
     rng = np.random.default_rng(int(round(t * 60)))
-    out = out + rng.normal(0.0, 3.2, (H, W, 1)).astype(np.float32)   # film grain
+    out = out + rng.normal(0.0, 2.0, (H, W, 1)).astype(np.float32)   # film grain
     return np.clip(out, 0, 255).astype(np.uint8)
 
 

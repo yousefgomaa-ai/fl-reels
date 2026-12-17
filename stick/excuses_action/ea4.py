@@ -209,26 +209,26 @@ def sky_wall(ctx, t, cam):
     """a night sea: teal sky, a low moon, sea stacks standing in the water far away"""
     cx, cy, z = cam[0], cam[1], cam[2]
     g = cairo.LinearGradient(0, 0, 0, H)
-    g.add_color_stop_rgb(0, 0.01, 0.05, 0.08)
-    g.add_color_stop_rgb(0.7, 0.05, 0.22, 0.27)
-    g.add_color_stop_rgb(1, 0.16, 0.42, 0.42)
+    g.add_color_stop_rgb(0, 0.012, 0.016, 0.024)
+    g.add_color_stop_rgb(0.7, 0.04, 0.055, 0.07)
+    g.add_color_stop_rgb(1, 0.09, 0.11, 0.13)
     ctx.set_source(g)
     ctx.paint()
     _stars(ctx, t, cam, 120, 0.9)
     mx, my = W * 0.24 - cx * 0.03, H * 0.30
-    radial(ctx, (mx, my), 300, (200, 255, 240), 0.30)
+    radial(ctx, (mx, my), 300, (220, 230, 240), 0.18)
     ctx.set_source_rgba(0.95, 1.0, 0.98, 1)
     ctx.arc(mx, my, 54, 0, 2 * math.pi)
     ctx.fill()
     hy = H * 0.64 - cy * z * 0.10                                    # the far horizon slides down as he climbs
-    ctx.set_source_rgb(0.03, 0.14, 0.18)
+    ctx.set_source_rgb(0.025, 0.04, 0.05)
     ctx.rectangle(0, hy, W, H)
     ctx.fill()
     for k in range(40):                                              # moon glitter on the water
         ctx.set_source_rgba(0.8, 1.0, 0.95, 0.20 * (0.4 + 0.6 * math.sin(t * 2 + k)))
         ctx.rectangle(mx - 60 + hn(k) * 120, hy + 8 + k * 11, 30 + 50 * hn(k + 5), 2)
         ctx.fill()
-    for layer, (par, c0, hh) in enumerate(((0.05, (6, 40, 48), 260), (0.12, (4, 28, 36), 340))):   # sea stacks: tall rock needles with notches
+    for layer, (par, c0, hh) in enumerate(((0.05, (14, 20, 24), 260), (0.12, (8, 12, 16), 340))):   # sea stacks: tall rock needles with notches
         ctx.set_source_rgb(*[v / 255 for v in c0])
         off = cx * z * par
         k0 = int(off // 380)
@@ -256,8 +256,8 @@ def draw_wall(ctx, t, cam):
     rE, rA = rig_E_wall(t), rig_A_wall(t)
     # the sea, with the two rock shelves the climbers start from
     gs = cairo.LinearGradient(0, 0, 0, 900)
-    gs.add_color_stop_rgb(0, 0.05, 0.28, 0.32)
-    gs.add_color_stop_rgb(1, 0.01, 0.06, 0.10)
+    gs.add_color_stop_rgb(0, 0.06, 0.09, 0.11)
+    gs.add_color_stop_rgb(1, 0.01, 0.02, 0.03)
     ctx.set_source(gs)
     ctx.rectangle(-2400, 40, 5200, 1400)
     ctx.fill()
@@ -291,8 +291,8 @@ def draw_wall(ctx, t, cam):
         ctx.line_to(wx + 300, top - 10)
         ctx.close_path()
         gr = cairo.LinearGradient(0, top, 0, 60)
-        gr.add_color_stop_rgb(0, 0.22, 0.30, 0.34)
-        gr.add_color_stop_rgb(1, 0.07, 0.10, 0.13)
+        gr.add_color_stop_rgb(0, 0.20, 0.21, 0.24)
+        gr.add_color_stop_rgb(1, 0.06, 0.07, 0.09)
         ctx.set_source(gr)
         ctx.fill()
         for j in range(0, int(-top / 38)):
@@ -575,16 +575,16 @@ def sky_bridge(ctx, t, cam):
     """a plum sky with a big ringed planet and floating islands drifting at three depths"""
     g = cairo.LinearGradient(0, 0, 0, H)
     dawn = smoothstep((t - 9.0) / 2.5)
-    g.add_color_stop_rgb(0, *[lerp(a, b, dawn) / 255 for a, b in zip((18, 5, 34), (70, 26, 70))])
-    g.add_color_stop_rgb(1, *[lerp(a, b, dawn) / 255 for a, b in zip((124, 46, 92), (240, 150, 110))])
+    g.add_color_stop_rgb(0, *[lerp(a, b, dawn) / 255 for a, b in zip((8, 8, 12), (34, 28, 40))])
+    g.add_color_stop_rgb(1, *[lerp(a, b, dawn) / 255 for a, b in zip((30, 26, 38), (120, 90, 90))])
     ctx.set_source(g)
     ctx.paint()
     _stars(ctx, t, cam, 80, 0.8 * (1 - 0.8 * dawn))
     px, py = W * 0.74 - cam[0] * 0.03, H * 0.22
-    radial(ctx, (px, py), 340, (255, 150, 200), 0.34)
+    radial(ctx, (px, py), 340, (220, 200, 220), 0.16)
     gp = cairo.RadialGradient(px - 40, py - 40, 10, px, py, 120)
-    gp.add_color_stop_rgb(0, 1.0, 0.82, 0.88)
-    gp.add_color_stop_rgb(1, 0.62, 0.26, 0.50)
+    gp.add_color_stop_rgb(0, 0.88, 0.86, 0.90)
+    gp.add_color_stop_rgb(1, 0.38, 0.34, 0.42)
     ctx.set_source(gp)
     ctx.arc(px, py, 118, 0, 2 * math.pi)
     ctx.fill()
@@ -597,7 +597,7 @@ def sky_bridge(ctx, t, cam):
     ctx.arc(0, 0, 215, 0, 2 * math.pi)
     ctx.stroke()
     ctx.restore()
-    for layer, (par, base, size, c0) in enumerate(((0.05, 0.52, 150, (84, 34, 78)), (0.12, 0.62, 220, (50, 20, 56)), (0.24, 0.74, 330, (24, 9, 34)))):
+    for layer, (par, base, size, c0) in enumerate(((0.05, 0.52, 150, (40, 36, 46)), (0.12, 0.62, 220, (26, 24, 32)), (0.24, 0.74, 330, (12, 11, 16)))):
         ctx.set_source_rgb(*[v / 255 for v in c0])
         off = cam[0] * cam[2] * par
         k0 = int(off // 520)
@@ -625,9 +625,9 @@ def sky_gap(ctx, t, cam):
     """a volcanic night: a huge volcano with a glowing crater and lava rivers, ash smoke, jagged black ridges"""
     g = cairo.LinearGradient(0, 0, 0, H)
     dawn = smoothstep((t - 9.0) / 2.5)
-    g.add_color_stop_rgb(0, *[lerp(a, b, dawn) / 255 for a, b in zip((10, 4, 8), (70, 28, 30))])
-    g.add_color_stop_rgb(0.6, *[lerp(a, b, dawn) / 255 for a, b in zip((78, 18, 20), (200, 90, 60))])
-    g.add_color_stop_rgb(1, *[lerp(a, b, dawn) / 255 for a, b in zip((170, 52, 24), (255, 170, 100))])
+    g.add_color_stop_rgb(0, *[lerp(a, b, dawn) / 255 for a, b in zip((6, 5, 6), (44, 28, 26))])
+    g.add_color_stop_rgb(0.6, *[lerp(a, b, dawn) / 255 for a, b in zip((24, 14, 14), (110, 64, 50))])
+    g.add_color_stop_rgb(1, *[lerp(a, b, dawn) / 255 for a, b in zip((52, 26, 18), (190, 120, 80))])
     ctx.set_source(g)
     ctx.paint()
     vx, vy = W * 0.68 - cam[0] * 0.04, H * 0.30 - cam[1] * cam[2] * 0.02       # the volcano
@@ -640,7 +640,7 @@ def sky_gap(ctx, t, cam):
     ctx.line_to(vx + 640, H * 0.74)
     ctx.close_path()
     ctx.fill()
-    radial(ctx, (vx, vy - 10), 380, (255, 110, 40), 0.55)
+    radial(ctx, (vx, vy - 10), 300, (255, 110, 40), 0.34)
     ctx.set_source_rgba(1.0, 0.62, 0.2, 0.95)
     ctx.move_to(vx - 52, vy + 2)
     ctx.line_to(vx + 52, vy + 8)
@@ -689,7 +689,7 @@ def draw_bridge(ctx, t, cam):
     # the void under the bridges and the two islands each lane stands on
     g = cairo.LinearGradient(0, BYE, 0, 900)
     g.add_color_stop_rgba(0, 0.02, 0.0, 0.05, 0.0)
-    g.add_color_stop_rgba(0.25, 0.02, 0.0, 0.05, 0.75)
+    g.add_color_stop_rgba(0.25, 0.02, 0.02, 0.04, 0.75)
     g.add_color_stop_rgba(1, 0.0, 0.0, 0.02, 1.0)
     ctx.set_source(g)
     ctx.rectangle(-1100, BYE - 20, 3200, 1400)
@@ -702,8 +702,8 @@ def draw_bridge(ctx, t, cam):
         for (xa, xb, seed) in ((-1000.0, 10.0, 3), (B_END - 10.0, B_END + 1000.0, 7)):
             island_shape(ctx, xa, xb, y - 3, 520 if lane == "A" else 430, seed=seed + (0 if lane == "A" else 40))
             gi = cairo.LinearGradient(0, y, 0, y + 520)
-            gi.add_color_stop_rgb(0, 0.30, 0.20, 0.38)
-            gi.add_color_stop_rgb(1, 0.06, 0.03, 0.10)
+            gi.add_color_stop_rgb(0, 0.22, 0.21, 0.26)
+            gi.add_color_stop_rgb(1, 0.05, 0.05, 0.07)
             ctx.set_source(gi)
             ctx.fill_preserve()
             ctx.set_source_rgba(0.02, 0.0, 0.05, 0.7)
@@ -922,8 +922,8 @@ def draw_gap(ctx, t, cam):
     rE, rA = rig_E_gap(t), rig_A_gap(t)
     # the lava field in the gaps, then the basalt columns the runners stand on
     gl = cairo.LinearGradient(0, GY_E + 20, 0, 900)
-    gl.add_color_stop_rgb(0, 0.66, 0.20, 0.05)
-    gl.add_color_stop_rgb(0.25, 0.38, 0.07, 0.03)
+    gl.add_color_stop_rgb(0, 0.40, 0.13, 0.04)
+    gl.add_color_stop_rgb(0.25, 0.20, 0.05, 0.02)
     gl.add_color_stop_rgb(1, 0.10, 0.02, 0.02)
     ctx.set_source(gl)
     ctx.rectangle(-1700, GY_E + 20, 4600, 1400)
@@ -934,7 +934,7 @@ def draw_gap(ctx, t, cam):
         x0 = -1700 + (hn(i + 9) * 3000 + t * (10 + 12 * hn(i))) % 3000
         ctx.rectangle(x0, y, 120 + 220 * hn(i + 5), 3)
         ctx.fill()
-    radial(ctx, (400, GY_A + 200), 900, (255, 100, 30), 0.16)
+    radial(ctx, (400, GY_A + 200), 900, (255, 100, 30), 0.07)
     for q in range(26):                                               # bubbles and sparks leaping out of the lava
         ph = (t * (0.5 + 0.5 * hn(q)) + hn(q + 3)) % 1.0
         qx = -400 + hn(q + 11) * 1800
@@ -1031,10 +1031,10 @@ def gap_counter(u):
 # =====================================================================================================  glue
 CHS = [
     Chal("wall", cam_wall, sky_wall, draw_wall, W_BUB, wall_counter, lambda u: 0.6 + 0.5 * (0.6 * smoothstep((u - 2.0) / 6.0) if u < W_TOP else 1.0), W_TOP,
-         (["GROW", "WHERE", "IT'S", "HARD"], 3), grade=((0.90, 1.06, 1.02), (0, 38, 36))),
+         (["GROW", "WHERE", "IT'S", "HARD"], 3), grade=None),
     Chal("bridge", cam_bridge, sky_bridge, draw_bridge, B_BUB, bridge_counter, lambda u: 0.6 + 0.5 * (0.6 * smoothstep((u - 2.5) / 6.0) if u < B_TOP else 1.0), B_TOP,
-         (["FEAR", "FADES", "AS", "YOU", "WALK"], 0), grade=((1.04, 0.92, 1.06), (50, 6, 50))),
-    Chal("gap", cam_gap, sky_gap, draw_gap, G_BUB, gap_counter, lambda u: 0.6 + 0.5 * g_aura(u), G_TOP, (["GROWTH", "WINS"], 0), grade=((1.08, 0.98, 0.88), (52, 20, 6))),
+         (["FEAR", "FADES", "AS", "YOU", "WALK"], 0), grade=None),
+    Chal("gap", cam_gap, sky_gap, draw_gap, G_BUB, gap_counter, lambda u: 0.6 + 0.5 * g_aura(u), G_TOP, (["GROWTH", "WINS"], 0), grade=None),
 ]
 ea3.CHS = CHS
 render_frame = ea3.render_frame
