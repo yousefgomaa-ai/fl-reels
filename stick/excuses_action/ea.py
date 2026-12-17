@@ -29,8 +29,11 @@ WATERMARK = "@Two_PathsStories"
 # palette
 BG = (5, 5, 8)
 WHITE = (245, 246, 250)
-GOLD = (255, 200, 60)
-RED = (235, 40, 40)
+GOLD = (120, 255, 200)          # the accent of GROWTH: mint (not the usual gold)
+SAND = (196, 176, 150)
+CREAM = (244, 238, 224)
+INK = (22, 20, 28)
+RED = (255, 84, 70)
 GREY = (120, 124, 134)
 
 # ------------------------------------------------------------------ easing
@@ -501,7 +504,7 @@ def draw_char(ctx, r, who, t, tint=0.0):
             ctx.line_to(h_[0] - (h_[0] - e_[0]) / d * 2, h_[1] - (h_[1] - e_[1]) / d * 2)
             ctx.stroke()
     disc(ctx, hN, 4.4 * wide, body, 1.0, 1.6)
-    rim = (255, 190, 80) if who == "A" else (110, 150, 255)
+    rim = (150, 255, 215) if who == "A" else (255, 170, 120)
     radial(ctx, (N[0] + 6, N[1] + 6), 70, rim, 0.16 if who == "A" else 0.10)
     return dict(head=head, pel=pel, N=N, hands=(hN, hF), feet=(aL, aR))
 
@@ -665,7 +668,8 @@ def draw_stairs(ctx, lane, t, lit):
     ctx.stroke()
 
 
-def light_cone(ctx, who, rig, inten, color=(255, 190, 90)):
+def light_cone(ctx, who, rig, inten, color=None):
+    color = color or ((150, 255, 215) if who == "A" else (255, 196, 140))
     if inten <= 0.01:
         return
     p = rig["pelvis"]
@@ -683,7 +687,7 @@ def light_cone(ctx, who, rig, inten, color=(255, 190, 90)):
     ctx.close_path()
     ctx.fill()
     ctx.restore()
-    radial(ctx, top, 46, (255, 230, 170), 0.9 * inten)
+    radial(ctx, top, 46, (240, 255, 240) if who == "A" else (255, 232, 200), 0.9 * inten)
 
 
 def particles(ctx, t, who, rig, parts):
@@ -816,37 +820,45 @@ def post(bgra, t):
     return np.clip(out, 0, 255).astype(np.uint8)
 
 
-def text(ctx, s, x, y, size, color, alpha=1.0, anchor="c", stroke=True):
+FACES = {"cond": (FONT, cairo.FONT_SLANT_NORMAL, CONDENSE), "mono": ("Liberation Mono", cairo.FONT_SLANT_NORMAL, 1.0),
+         "serif": ("Liberation Serif", cairo.FONT_SLANT_ITALIC, 1.0), "serifu": ("Liberation Serif", cairo.FONT_SLANT_NORMAL, 1.0)}
+
+
+def _setup(ctx, size, face):
+    fam, slant, wf = FACES[face]
+    ctx.select_font_face(fam, slant, cairo.FONT_WEIGHT_BOLD)
+    ctx.set_font_matrix(cairo.Matrix(size * wf, 0, 0, size, 0, 0))
+
+
+def text_w(ctx, s, size, face="cond", track=0.0):
     ctx.save()
-    ctx.select_font_face(FONT, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
-    ctx.set_font_matrix(cairo.Matrix(size * CONDENSE, 0, 0, size, 0, 0))
-    ext = ctx.text_extents(s)
-    ox = x - ext.x_advance / 2 if anchor == "c" else x
-    if stroke:
-        ctx.set_source_rgba(0, 0, 0, 0.65 * alpha)
-        ctx.move_to(ox + size * 0.03, y + size * 0.04)
-        ctx.show_text(s)
-    if size >= 120 and color in (GOLD, RED):
-        ctx.save()
-        ctx.set_operator(cairo.OPERATOR_ADD)
-        ctx.set_source_rgba(*col(color, 0.22 * alpha))
-        ctx.set_line_width(size * 0.10)
-        ctx.move_to(ox, y)
-        ctx.text_path(s)
-        ctx.stroke()
-        ctx.restore()
-    ctx.set_source_rgba(*col(color, alpha))
-    ctx.move_to(ox, y)
-    ctx.show_text(s)
+    _setup(ctx, size, face)
+    w = sum(ctx.text_extents(ch).x_advance for ch in s) + track * max(0, len(s) - 1) if track else ctx.text_extents(s).x_advance
     ctx.restore()
-    return ext.x_advance
+    return w
 
 
-def text_w(ctx, s, size):
+def text(ctx, s, x, y, size, color, alpha=1.0, anchor="c", stroke=True, face="cond", track=0.0):
     ctx.save()
-    ctx.select_font_face(FONT, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
-    ctx.set_font_matrix(cairo.Matrix(size * CONDENSE, 0, 0, size, 0, 0))
-    w = ctx.text_extents(s).x_advance
+    _setup(ctx, size, face)
+    w = text_w(ctx, s, size, face, track)
+    ox = x - w / 2 if anchor == "c" else x - w if anchor == "r" else x
+
+    def draw(px, py, fn):
+        if track:
+            cx_ = px
+            for ch in s:
+                ctx.move_to(cx_, py)
+                fn(ch)
+                cx_ += ctx.text_extents(ch).x_advance + track
+        else:
+            ctx.move_to(px, py)
+            fn(s)
+    if stroke:
+        ctx.set_source_rgba(0, 0, 0, 0.55 * alpha)
+        draw(ox + size * 0.03, y + size * 0.04, ctx.show_text)
+    ctx.set_source_rgba(*col(color, alpha))
+    draw(ox, y, ctx.show_text)
     ctx.restore()
     return w
 
@@ -887,15 +899,32 @@ def bubble(ctx, who, t0, t1, words, red, t, cam, pe, pa):
     ctx.translate(bx + bw / 2, by + bh / 2)
     ctx.scale(k, k)
     ctx.translate(-(bx + bw / 2), -(by + bh / 2))
-    rrect(ctx, bx, by, bw, bh, 22)
-    ctx.set_source_rgba(0.04, 0.04, 0.07, 0.86)
+    tx_ = clamp(sp[0], bx + 34, bx + bw - 34)
+    ctx.new_path()
+    ctx.move_to(tx_ - 16, by + bh - 2)
+    ctx.line_to(sp[0] + 4, by + bh + 30)
+    ctx.line_to(tx_ + 12, by + bh - 2)
+    ctx.close_path()
+    ctx.set_source_rgba(*col(CREAM, 0.97))
     ctx.fill_preserve()
-    ctx.set_source_rgba(1, 1, 1, 0.22)
-    ctx.set_line_width(2)
+    ctx.set_source_rgba(*col(INK, 1.0))
+    ctx.set_line_width(4)
+    ctx.stroke()
+    rrect(ctx, bx, by, bw, bh, 26)
+    ctx.set_source_rgba(*col(CREAM, 0.97))
+    ctx.fill_preserve()
+    ctx.set_source_rgba(*col(INK, 1.0))
+    ctx.set_line_width(4)
+    ctx.stroke()
+    ctx.new_path()
+    ctx.move_to(tx_ - 13, by + bh - 2)
+    ctx.line_to(tx_ + 9, by + bh - 2)
+    ctx.set_source_rgba(*col(CREAM, 0.97))
+    ctx.set_line_width(7)
     ctx.stroke()
     x = bx + 28
     for i, w_ in enumerate(words):
-        text(ctx, w_, x, by + bh * 0.72, size, RED if i == red else WHITE, anchor="l", stroke=False)
+        text(ctx, w_, x, by + bh * 0.72, size, RED if i == red else INK, anchor="l", stroke=False)
         x += ws[i] + 22
     ctx.restore()
 

@@ -17,7 +17,7 @@ import cv2
 import numpy as np
 
 import ea
-from ea import (W, H, FPS, HERE, WHITE, GOLD, RED, GREY, clamp, prog, smoothstep, ease_in_out_sine, ease_out_cubic, ease_in_cubic, lerp,
+from ea import (W, H, FPS, HERE, WHITE, GOLD, RED, GREY, CREAM, SAND, INK, clamp, prog, smoothstep, ease_in_out_sine, ease_out_cubic, ease_in_cubic, lerp,
                 hn, ik2, draw_char, radial, col, text, text_w, rrect, light_cone, disc, HIP_H)
 
 CH = 12.0
@@ -114,7 +114,7 @@ def particles_generic(ctx, t, who, pel, head, fat, aura_v, t_top):
             py = pel[1] - 40 + math.sin(ang) * v * age * 0.9 + 0.5 * 600 * age * age
             ctx.save()
             ctx.set_operator(cairo.OPERATOR_ADD)
-            ctx.set_source_rgba(1.0, 0.8, 0.3, max(0.0, 1 - age / 1.6))
+            ctx.set_source_rgba(0.62, 1.0, 0.82, max(0.0, 1 - age / 1.6))
             ctx.arc(px, py, 3.0, 0, 2 * math.pi)
             ctx.fill()
             ctx.restore()
@@ -620,7 +620,8 @@ def draw_weight(ctx, t, cam):
 
 # ================================================================== orchestrator
 class Chal:
-    def __init__(self, name, cam, sky, world, bubbles, counter, post_k, t_top, header):
+    def __init__(self, name, cam, sky, world, bubbles, counter, post_k, t_top, header, grade=None):
+        self.grade = grade
         self.name, self.cam, self.sky, self.world, self.bubbles, self.counter, self.post_k, self.t_top, self.header = name, cam, sky, world, bubbles, counter, post_k, t_top, header
 
 
@@ -665,53 +666,76 @@ def vignette():
     return _VIG
 
 
-def post(bgra, k):
-    rgb = bgra[..., :3].astype(np.float32)
+def post(bgra, k, grade=None, t=0.0):
+    rgb = bgra[..., :3].astype(np.float32)                         # note: B, G, R order
     small = cv2.resize(rgb, (W // 4, H // 4), interpolation=cv2.INTER_AREA)
     b = np.clip(small - 170.0, 0, None)
     b = cv2.GaussianBlur(b, (0, 0), 7)
     big = cv2.resize(b, (W, H), interpolation=cv2.INTER_LINEAR)
     out = (rgb + big * k) * vignette()
+    if grade:                                                      # per-challenge colour grade: tint the lights, flood the shadows with a hue
+        tint, shadow = grade
+        out = out * np.array(tint[::-1], np.float32) + np.array(shadow[::-1], np.float32) * (1.0 - np.clip(out / 255.0, 0, 1)) ** 2
+    rng = np.random.default_rng(int(round(t * 60)))
+    out = out + rng.normal(0.0, 3.2, (H, W, 1)).astype(np.float32)   # film grain
     return np.clip(out, 0, 255).astype(np.uint8)
 
 
-def header_text(ctx, words, red, k, y=360):
-    sizes = 96
-    ws = [text_w(ctx, w_, sizes) for w_ in words]
-    tot = sum(ws) + 26 * (len(words) - 1)
-    x = W / 2 - tot / 2
+def marker_words(ctx, words, red, cx, y, size, k, face="serif"):
+    """words in cream italic serif; the one that matters sits on a coral highlighter strip"""
+    ws = [text_w(ctx, w_, size, face) for w_ in words]
+    gap = size * 0.30
+    tot = sum(ws) + gap * (len(words) - 1) + 56
+    if tot > 940:                                                    # never wider than the safe area
+        size = size * 940.0 / tot
+        ws = [text_w(ctx, w_, size, face) for w_ in words]
+        gap = size * 0.30
+    tot = sum(ws) + gap * (len(words) - 1)
+    x = cx - tot / 2
     for i, w_ in enumerate(words):
-        text(ctx, w_, x, y, sizes, RED if i == red else WHITE, k, anchor="l")
-        x += ws[i] + 26
+        if i == red:
+            ctx.save()
+            ctx.translate(x + ws[i] / 2, y - size * 0.30)
+            ctx.rotate(math.radians(-1.6))
+            ctx.set_source_rgba(*col(RED, 0.95 * k))
+            rrect(ctx, -ws[i] / 2 - 14, -size * 0.62, ws[i] + 28, size * 0.92, 8)
+            ctx.fill()
+            ctx.restore()
+        text(ctx, w_, x, y, size, CREAM if i != red else (255, 255, 255), k, anchor="l", face=face)
+        x += ws[i] + gap
 
 
 def ui(ctx, ch, u, cam, pe, pa, idx):
     lab, val = ch.counter(u)
     a = smoothstep(prog(u, 0.2, 0.7))
-    w1, w2 = text_w(ctx, lab, 78), text_w(ctx, val, 128)
-    x0 = W / 2 - (w1 + 22 + w2) / 2
-    text(ctx, lab, x0, 232, 78, WHITE, 0.75 * a, anchor="l")
-    text(ctx, val, x0 + w1 + 22, 240, 128, GOLD if u < ch.t_top else WHITE, a, anchor="l")
-    for who, nm, c in (("E", NAME_E, GREY), ("A", NAME_A, GOLD)):
+    done = u >= ch.t_top
+    ctx.set_source_rgba(*col(GOLD, a))                              # HUD (top left): a mint bar, a tracked mono label, a big mono number
+    ctx.rectangle(60, 140, 7, 112)
+    ctx.fill()
+    text(ctx, lab, 86, 168, 30, SAND, 0.95 * a, anchor="l", face="mono", track=7, stroke=False)
+    text(ctx, val, 84, 242, 84, CREAM if done else GOLD, a, anchor="l", face="mono", stroke=True)
+    for who, nm, c in (("E", NAME_E, SAND), ("A", NAME_A, GOLD)):
         if 0.2 < u < ch.t_top + 0.2 and not any(b[0] == who and b[1] <= u <= b[2] for b in ch.bubbles):
             head = (pe if who == "E" else pa)["head"]
             p = ea.w2s((head[0], head[1] - 52), cam)
             if 40 < p[0] < W - 40 and 120 < p[1] < H - 160:
-                text(ctx, nm, p[0], p[1], 46, c, 0.9 * smoothstep(prog(u, 0.2, 0.7)))
+                kk = 0.95 * smoothstep(prog(u, 0.2, 0.7))
+                w_ = text_w(ctx, nm, 30, "mono", 6)
+                ctx.set_source_rgba(*col(c, kk))
+                ctx.arc(p[0] - w_ / 2 - 16, p[1] - 10, 7, 0, 2 * math.pi)
+                ctx.fill()
+                text(ctx, nm, p[0] + 8, p[1], 30, CREAM, kk, face="mono", track=6)
     for b in ch.bubbles:
         ea.bubble(ctx, *b, u, cam, pe, pa)
     if u > ch.t_top + 0.7:
-        k = ease_out_cubic(prog(u, ch.t_top + 0.7, ch.t_top + 1.2)) * (1 - smoothstep(prog(u, 11.55, 11.9)) if idx < 2 else 1.0)
+        k = ease_out_cubic(prog(u, ch.t_top + 0.7, ch.t_top + 1.2)) * ((1 - smoothstep(prog(u, 11.55, 11.9))) if idx < 2 else 1.0)
         if idx < 2:
-            header_text(ctx, ch.header[0], ch.header[1], k)
+            marker_words(ctx, ch.header[0], ch.header[1], W / 2, 400, 74, k)
         else:
-            wA, wW = text_w(ctx, WIN_WORDS[0], 165), text_w(ctx, WIN_WORDS[1], 165)
-            tot = wA + wW + 40
-            text(ctx, WIN_WORDS[0], W / 2 - tot / 2 + wA / 2, 400, 165, GOLD, k)
-            text(ctx, WIN_WORDS[1], W / 2 + tot / 2 - wW / 2, 400, 165, RED, k)
+            marker_words(ctx, list(WIN_WORDS), 1, W / 2, 420, 132, k)
             if u > ch.t_top + 1.4:
-                text(ctx, "FOLLOW FOR MORE", W / 2, 510, 84, WHITE, smoothstep(prog(u, ch.t_top + 1.4, ch.t_top + 1.9)))
-    text(ctx, WATERMARK, W / 2, 74, 36, WHITE, 0.80, stroke=True)       # the channel handle: TOP of the screen
+                text(ctx, "FOLLOW FOR MORE", W / 2, 520, 38, CREAM, smoothstep(prog(u, ch.t_top + 1.4, ch.t_top + 1.9)), face="mono", track=10)
+    text(ctx, WATERMARK, W / 2, 74, 30, CREAM, 0.80, stroke=True, face="mono", track=5)       # the channel handle: TOP of the screen
 
 
 def render_frame(t):
@@ -727,7 +751,7 @@ def render_frame(t):
     pe, pa = ch.world(ctx, u, cam)
     surf.flush()
     arr = np.ndarray((H, W, 4), np.uint8, surf.get_data()).copy()
-    out = post(arr, ch.post_k(u))
+    out = post(arr, ch.post_k(u), ch.grade, t)
     bgra = np.ascontiguousarray(np.dstack([out, np.full((H, W), 255, np.uint8)]))
     s2 = cairo.ImageSurface.create_for_data(bgra, cairo.FORMAT_ARGB32, W, H, W * 4)
     c2 = cairo.Context(s2)
