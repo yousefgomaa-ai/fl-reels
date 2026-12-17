@@ -378,7 +378,7 @@ def compose_flats(t, cam, runners, hero=None, extra=None, sky_kw=None, cheer=0.0
     for r in sorted(runners, key=lambda r: -cam.depth(r["p"]["hip"])):
         p_ = r["p"]
         pts2 = {kk: cam.pt(vv) for kk, vv in p_.items()}
-        s_ = cam.scale_at(p_["hip"]) * 0.6 * r["k"]
+        s_ = cam.scale_at(p_["hip"]) * 0.95 * r["k"]
         fl_, fr_ = cam.pt((p_["fl"][0], 0, p_["fl"][2])), cam.pt((p_["fr"][0], 0, p_["fr"][2]))
         sx, sy = (fl_[0] + fr_[0]) / 2, (fl_[1] + fr_[1]) / 2 + 4
         for kk, al in ((1.0, 55), (0.62, 70)):                      # contact shadow
