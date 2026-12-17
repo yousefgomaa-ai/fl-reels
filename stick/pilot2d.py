@@ -856,6 +856,109 @@ def s7(st, u):
     return {"h": ph["head"]}
 
 
+def gauge(st, d, x, y, r, kind, u, flash=0.0):
+    ell(d, x, y, r + 7, r + 7, A((14, 16, 26)), A((96, 104, 140)), 3)
+    ell(d, x, y, r, r, A((20, 24, 38)))
+    if kind == "att":                                    # the attitude indicator: the horizon tilting in the storm
+        lay = Image.new("RGBA", st.size, (0, 0, 0, 0))
+        ld = ImageDraw.Draw(lay)
+        tl = 0.5 * math.sin(u * 5)
+        c, sn = math.cos(tl), math.sin(tl)
+        ld.polygon([((x - r * 1.4 * c) * K, (y - r * 1.4 * sn) * K), ((x + r * 1.4 * c) * K, (y + r * 1.4 * sn) * K), ((x + r * 1.4 * c - 2 * r * sn) * K, (y + r * 1.4 * sn + 2 * r * c) * K), ((x - r * 1.4 * c - 2 * r * sn) * K, (y - r * 1.4 * sn + 2 * r * c) * K)], fill=A((150, 100, 56)))
+        m = Image.new("L", st.size, 0)
+        ImageDraw.Draw(m).ellipse(((x - r) * K, (y - r) * K, (x + r) * K, (y + r) * K), fill=255)
+        base = Image.new("RGBA", st.size, (0, 0, 0, 0))
+        ImageDraw.Draw(base).ellipse(((x - r) * K, (y - r) * K, (x + r) * K, (y + r) * K), fill=A((70, 130, 210)))
+        base.alpha_composite(lay)
+        base.putalpha(m)
+        st.alpha_composite(base)
+        line(d, [(x - r * 0.6, y), (x + r * 0.6, y)], A((255, 230, 120)), 3)
+    else:
+        for i in range(12):
+            a = i / 12 * 2 * math.pi
+            line(d, [(x + math.cos(a) * r * 0.82, y + math.sin(a) * r * 0.82), (x + math.cos(a) * r * 0.95, y + math.sin(a) * r * 0.95)], A((220, 224, 240)), 2)
+        a = (u * (1.5 if kind == "spd" else 0.6) + x) % (2 * math.pi)
+        line(d, [(x, y), (x + math.cos(a) * r * 0.7, y + math.sin(a) * r * 0.7)], A((255, 120, 90)), 3)
+    glow(st, x, y, r * 2.4, (120, 170, 255), 0.18)
+
+
+def cockpit(st, u, flash):
+    d = ImageDraw.Draw(st)
+    ex = {}
+    grad(st, 0, H, (8, 10, 20), (16, 20, 36))
+    # the overhead panel with its switches
+    poly(d, [(160, 220), (1080, 200), (1080, 330), (200, 350)], A((26, 30, 50)), A((70, 78, 112)), 3)
+    for r_ in range(2):
+        for c_ in range(14):
+            cl = [(60, 220, 120), (255, 190, 60), (90, 150, 255), (255, 90, 80)][(c_ + r_ + int(u * 3)) % 4]
+            ell(d, 240 + c_ * 58, 250 + r_ * 44, 7, 7, A(cl))
+            glow(st, 240 + c_ * 58, 250 + r_ * 44, 28, cl, 0.4)
+    # the windshield: a slanted pane onto the storm, a thick frame, a centre post, wipers, rain
+    wp = [(500, 420), (1080, 340), (1080, 1120), (500, 1120)]
+    layer = Image.new("RGBA", st.size, (0, 0, 0, 0))
+    grad(layer, 340, 1120, (22, 28, 54) if not flash else (150, 170, 235), (44, 52, 90) if not flash else (210, 224, 255), 500, 1080)
+    m = Image.new("L", st.size, 0)
+    ImageDraw.Draw(m).polygon([(x * K, y * K) for x, y in wp], fill=255)
+    layer.putalpha(m)
+    st.alpha_composite(layer)
+    rg = np.random.default_rng(int(u * 9) % 7)
+    for j in range(7):
+        ell(d, 560 + (j * 91) % 480, 520 + (j * 133) % 520, 150, 46, A((14, 18, 36), 90))
+    if flash:
+        pts = [(900.0, 340.0)]
+        for j in range(1, 8):
+            pts.append((pts[-1][0] + rg.uniform(-60, 40), pts[-1][1] + 100))
+        for p0, p1 in zip(pts, pts[1:]):
+            line(d, [p0, p1], A((250, 250, 255)), 7)
+        glow(st, pts[3][0], pts[3][1], 420, (200, 214, 255), 0.5)
+    poly(d, [(480, 430), (520, 424), (520, 1140), (480, 1140)], A((20, 22, 36)), A((70, 78, 112)), 3)
+    poly(d, [(500, 420), (1080, 340), (1080, 380), (500, 462)], A((20, 22, 36)), A((70, 78, 112)), 3)
+    line(d, [(790, 380), (790, 1130)], A((22, 24, 40)), 22)
+    for px_ in (640, 930):
+        sw = 1.05 + 0.45 * math.sin(u * 11 + px_)
+        line(d, [(px_, 1124), (px_ + 150 * math.cos(sw), 1124 - 150 * math.sin(sw))], A((16, 16, 24)), 7)
+    r3 = np.random.default_rng(int(u * 40) % 100000)
+    for _ in range(90):
+        xr, yr = r3.uniform(510, 1070), r3.uniform(430, 1110)
+        line(d, [(xr, yr), (xr - 8, yr + 34)], A((176, 196, 236), 150), 2)
+    # the glare shield and the instrument panel: round gauges, two screens, the throttle pedestal
+    poly(d, [(430, 1120), (1080, 1120), (1080, 1190), (400, 1200)], A((16, 18, 30)), A((70, 78, 112)), 3)
+    poly(d, [(400, 1200), (1080, 1190), (1080, 1560), (340, 1560)], A((30, 34, 56)), A((90, 100, 140)), 4)
+    for (gx, gy, kd) in ((520, 1290, "att"), (650, 1290, "spd"), (780, 1290, "alt"), (520, 1430, "hdg"), (650, 1430, "alt"), (780, 1430, "spd")):
+        gauge(st, d, gx, gy, 46, kd, u, flash)
+    for sx_ in (880, 980):
+        rrect(d, (sx_ - 40, 1240, sx_ + 40, 1330), 8, A((10, 14, 24)), A((96, 104, 140)), 3)
+        for k_ in range(4):
+            line(d, [(sx_ - 28, 1256 + k_ * 18), (sx_ + 28 - k_ * 8, 1256 + k_ * 18)], A((90, 240, 150), 220), 3)
+        glow(st, sx_, 1285, 70, (80, 230, 140), 0.4)
+    for k_ in range(3):
+        line(d, [(900 + k_ * 36, 1440), (900 + k_ * 36, 1380 - k_ * 8)], A((190, 194, 210)), 8)
+        ell(d, 900 + k_ * 36, 1378 - k_ * 8, 11, 11, A((220, 70, 60) if k_ == 1 else (210, 214, 228)), A(INK), 2)
+    # the floor of the cockpit, the seat and the captain
+    poly(d, [(0, 1560), (W, 1560), (W, H), (0, H)], A((20, 22, 38)))
+    line(d, [(0, 1560), (W, 1560)], A((70, 78, 112)), 4)
+    s = 1.85
+    p = pose(SITC, u, 270, s, 1, 1560.0, loop=(4.6, 7.0))
+    yoke = (480, 1290)
+    p = set_arm(p, "r", yoke, s, -1.0)
+    p = set_arm(p, "l", (yoke[0] - 8, yoke[1] + 16), s, -1.0)
+    hip = p["hip"]
+    rrect(d, (hip[0] - 150, hip[1] - 330, hip[0] - 88, hip[1] + 20), 26, A((46, 52, 80)), A(INK), 3)          # the seat back with its headrest
+    rrect(d, (hip[0] - 132, hip[1] - 400, hip[0] - 62, hip[1] - 330), 22, A((56, 62, 94)), A(INK), 3)
+    rrect(d, (hip[0] - 150, hip[1] - 4, hip[0] + 90, hip[1] + 42), 16, A((52, 58, 88)), A(INK), 3)           # the cushion
+    line(d, [(hip[0] - 20, hip[1] + 42), (hip[0] - 20, 1560)], A((70, 76, 104)), 14)
+    rrect(d, (hip[0] - 90, 1540, hip[0] + 50, 1566), 6, A((70, 76, 104)), A(INK), 3)
+    line(d, [(yoke[0], yoke[1] - 56), (yoke[0], yoke[1] + 56)], A((24, 26, 38)), 14)                          # the yoke wheel
+    line(d, [(yoke[0] + 4, yoke[1]), (yoke[0] + 74, yoke[1] + 150)], A((24, 26, 38)), 16)
+    person(st, p, s, 1, "determined", cap="captain", shirt=(240, 242, 248), pants=(30, 34, 56), t=u)
+    poly(d, [(hip[0] - 60, hip[1] - 250), (hip[0] + 20, hip[1] - 60), (hip[0] + 10, hip[1] - 52), (hip[0] - 66, hip[1] - 244)], A((24, 28, 44), 0), None, 0)
+    ex["h"] = p["head"]
+    if flash:
+        st.alpha_composite(Image.new("RGBA", st.size, (210, 224, 255, 40)))
+        glow(st, p["head"][0], p["head"][1], 200, (200, 214, 255), 0.5)
+    return ex
+
+
 def s8(st, u):
     d = ImageDraw.Draw(st)
     flash = 0.0
@@ -877,28 +980,7 @@ def s8(st, u):
             glow(st, pts[3][0], pts[3][1], 500, (200, 214, 255), 0.5)
         airliner(st, 480 + 90 * u, 960 + 14 * math.sin(u * 6), 1.0, 1, 0.06 * math.sin(u * 5), lights=u)
     elif u < 2.2:                                                                                    # the cockpit
-        grad(st, 0, H, (8, 10, 22), (16, 20, 38))
-        rrect(d, (80, 300, 1000, 900), 20, A((24, 28, 52)), A((80, 90, 130)), 8)
-        grad(st, 320, 880, (30, 38, 72) if not flash else (150, 170, 230), (50, 60, 100) if not flash else (210, 224, 255), 100, 980)
-        for sd in (-1, 1):
-            line(d, [(540 + sd * 200, 300), (540 + sd * 200, 900)], A((60, 66, 96)), 14)
-        wy = 700 + 80 * math.sin(u * 14)                                                              # wipers
-        line(d, [(300, 900), (300 + 220 * math.cos(1.2 + 0.5 * math.sin(u * 12)), 900 - 220 * math.sin(1.2 + 0.5 * math.sin(u * 12)))], A((18, 18, 26)), 7)
-        poly(d, [(60, 960), (1020, 960), (1080, 1300), (0, 1300)], A((26, 32, 60)), A((80, 90, 130)), 4)
-        for k_, cl in enumerate(((60, 150, 240), (60, 210, 140), (240, 170, 60), (220, 70, 70))):
-            rrect(d, (130 + k_ * 215, 1000, 300 + k_ * 215, 1120), 12, A(cl), A(INK), 3)
-            glow(st, 215 + k_ * 215, 1060, 140, cl, 0.4)
-        rrect(d, (360, 1260, 740, 1300), 8, A((18, 18, 26)))
-        s = 1.75
-        p = pose(SITC, u, 540, s, 1, 1500.0, loop=(4.6, 7.0))
-        p = set_arm(p, "r", (720, 1160), s, -1.0)
-        p = set_arm(p, "l", (710, 1170), s, -1.0)
-        rrect(d, (450, 1230, 505, 1530), 10, A((80, 54, 44)), A(INK), 3)
-        rrect(d, (450, 1500, 700, 1532), 8, A((80, 54, 44)), A(INK), 3)
-        person(st, p, s, 1, "determined", cap="captain", shirt=(240, 242, 248), pants=(30, 34, 56), t=u)
-        ex["h"] = p["head"]
-        if flash:
-            st.alpha_composite(Image.new("RGBA", st.size, (210, 224, 255, 40)))
+        ex = cockpit(st, u, flash)
     else:                                                                                            # the landing in the rain
         grad(st, 0, 1180, (10, 14, 26), (34, 40, 62))
         grad(st, 1180, H, (24, 28, 44), (10, 12, 20))
