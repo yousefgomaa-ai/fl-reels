@@ -70,8 +70,8 @@ def hn(i):
 
 # ------------------------------------------------------------------ rig
 THIGH, SHIN, TORSO, NECK, UPPER, FORE, HEADR = 40.0, 40.0, 55.0, 7.0, 30.0, 28.0, 14.0
-DX, DY, NSTEP = 36.0, 52.0, 36
-X0 = {"E": -1000.0, "A": 500.0}
+DX, DY, NSTEP = 36.0, 52.0, 16
+X0 = {"E": -700.0, "A": 300.0}
 Y0 = 0.0
 HIP_H = 60.0
 
@@ -129,15 +129,15 @@ def stair_gait(lane, s, t, fat=0.0):
 
 
 # ------------------------------------------------------------------ timelines (pure functions of t)
-SLOW_AT, SLOW_K = 30.5, 0.35
-T_TOP = SLOW_AT + (32.0 - SLOW_AT) / SLOW_K            # the moment ACTION touches the summit
+SLOW_AT, SLOW_K = 8.6, 0.35
+T_TOP = SLOW_AT + (9.16 - SLOW_AT) / SLOW_K            # the moment ACTION touches the summit
 
 
 def tau(t):
     return t if t < SLOW_AT else SLOW_AT + SLOW_K * (t - SLOW_AT)
 
 
-S_KEYS = [(0.0, 0.0), (10.0, 14.0), (24.0, 27.0), (32.0, 36.0)]
+S_KEYS = [(0.0, 0.0), (8.6, 14.5), (9.16, 16.0)]
 
 
 def s_action(t):
@@ -146,29 +146,29 @@ def s_action(t):
         if x <= t1:
             k = (x - t0) / (t1 - t0)
             return lerp(s0, s1, k)
-    return 36.0
+    return float(NSTEP)
 
 
 def fatigue(t):
-    return smoothstep((t - 12.0) / 14.0)
+    return smoothstep((t - 2.5) / 5.0)
 
 
 # EXCUSES: stand, climb to 3, sit, climb to 5, shrug, sit for good
-E_PLAN = [(0.0, 2.3, "sit", 0), (2.3, 3.0, "tostand", 0), (3.0, 5.6, "climb", (0, 3)), (5.6, 6.4, "tosit", 3), (6.4, 11.0, "sit", 3), (11.0, 11.6, "tostand", 3),
-          (11.6, 13.2, "climb", (3, 5)), (13.2, 15.6, "shrug", 5), (15.6, 16.2, "tosit", 5), (16.2, 99.0, "sit", 5)]
+E_PLAN = [(0.0, 1.4, "sit", 0), (1.4, 1.9, "tostand", 0), (1.9, 3.4, "climb", (0, 3)), (3.4, 3.8, "tosit", 3), (3.8, 5.4, "sit", 3),
+          (5.4, 5.8, "tostand", 3), (5.8, 7.0, "shrug", 3), (7.0, 7.4, "tosit", 3), (7.4, 99.0, "sit", 3)]
 
 
 def e_state(t):
     for t0, t1, kind, arg in E_PLAN:
         if t0 <= t < t1:
             return kind, arg, prog(t, t0, t1)
-    return "sit", 5, 1.0
+    return "sit", 3, 1.0
 
 
 def rig_E(t):
     kind, arg, k = e_state(t)
     breath = math.sin(t * 2.2)
-    slump = smoothstep((t - 17.0) / 6.0)
+    slump = smoothstep((t - 6.5) / 3.0)
     if kind == "stand":
         g = stair_gait("E", 0.0, t)
         return dict(g, kind=kind, lean=math.radians(4), arms="hang", slump=0.0, breath=breath)
@@ -207,7 +207,7 @@ T_VICT = T_TOP
 def rig_A(t):
     s = s_action(t)
     fat = fatigue(t)
-    g = stair_gait("A", min(s, 35.999), t, fat)
+    g = stair_gait("A", min(s, NSTEP - 0.001), t, fat)
     arms = "swing"
     if t >= T_VICT - 0.25:
         k = smoothstep((t - (T_VICT - 0.25)) / 0.5)
@@ -226,28 +226,28 @@ def rig_A(t):
 
 
 def surrender(t):
-    return smoothstep((t - 20.0) / 6.0)
+    return smoothstep((t - 5.8) / 2.4)
 
 
 def cone_E(t):
-    if t < 18.0:
+    if t < 4.5:
         return 1.0
-    if t < 24.5:
+    if t < 8.0:
         fl = 0.5 + 0.5 * math.sin(t * 31.0) * math.sin(t * 17.0)
-        return lerp(1.0, 0.25, prog(t, 18, 24.5)) * (0.55 + 0.45 * fl)
+        return lerp(1.0, 0.25, prog(t, 4.5, 8.0)) * (0.55 + 0.45 * fl)
     return 0.0
 
 
 def aura(t):
-    a = 0.6 * smoothstep((t - 14.0) / 20.0)
+    a = 0.6 * smoothstep((t - 2.5) / 7.0)
     if t >= T_VICT:
         a = lerp(a, 1.0, smoothstep((t - T_VICT) / 0.8))
     return a
 
 
 def day_of(t):
-    keys = [(1.0, 1), (10.0, 30), (24.0, 200), (34.8, 365)]
-    if t < 1.0:
+    keys = [(0.0, 1), (4.0, 40), (8.6, 220), (10.2, 365)]
+    if t < 0.0:
         return 1
     for (t0, d0), (t1, d1) in zip(keys, keys[1:]):
         if t <= t1:
@@ -272,21 +272,21 @@ def overtake_time():
 
 
 T_OVER = overtake_time()
-SHAKES = [(T_OVER, 7.0), (24.5, 12.0), (T_TOP, 18.0)]
+SHAKES = [(8.0, 12.0), (T_TOP, 18.0)]
 
 # ------------------------------------------------------------------ camera
 CAM_KEYS = [  # (t, target, zoom, rot_deg, off_x, off_y)
-    (0.0, "A", 2.9, 0, 80, -50), (1.3, "A", 2.7, 0, 80, -50), (2.4, "E", 3.1, 0, 60, -40), (3.4, "E", 3.1, 0, 60, -40), (4.4, "A", 2.6, 0, 80, -50), (5.2, "A", 2.7, 0, 80, -50),
-    (6.8, "E", 3.1, 0, 60, -40), (10.0, "E", 3.1, 0, 60, -40), (11.8, "A", 2.6, 0, 80, -50), (21.0, "A", 2.8, 0, 80, -50),
-    (22.8, "E", 3.0, -4, 60, -40), (26.0, "E", 3.4, -6, 60, -40), (27.8, "A", 2.7, 0, 80, -50), (33.0, "A", 3.2, 0, 70, -60),
-    (T_TOP + 0.3, "A", 3.4, 0, 20, -70), (T_TOP + 1.8, "wide2", 0.40, 0, 0, 0), (DUR, "wide2", 0.36, 0, 0, 0)]
+    (0.0, "A", 2.9, 0, 80, -50), (0.9, "A", 2.7, 0, 80, -50), (1.4, "E", 3.1, 0, 60, -40), (2.4, "E", 3.1, 0, 60, -40),
+    (3.2, "A", 2.6, 0, 80, -50), (4.8, "A", 2.7, 0, 80, -50), (5.6, "E", 3.0, -4, 60, -40), (8.2, "E", 3.4, -6, 60, -40),
+    (8.9, "A", 2.7, 0, 80, -50), (T_TOP - 0.7, "A", 3.2, 0, 70, -60), (T_TOP + 0.3, "A", 3.4, 0, 20, -70),
+    (T_TOP + 1.4, "wide2", 0.50, 0, 0, 0), (12.0, "wide2", 0.46, 0, 0, 0)]
 
 
 def cam_target(name, t):
     if name == "wide":
         return (-260.0, -380.0)
     if name == "wide2":
-        return (-120.0, -1000.0)
+        return (-150.0, -330.0)
     p = (rig_A(t) if name == "A" else rig_E(t))["pelvis"]
     return p
 
@@ -424,6 +424,10 @@ def draw_char(ctx, r, who, t, tint=0.0):
     elif mode == "shrug":
         k = 0.5 + 0.5 * math.sin(t * 5.0)
         hN, hF = (sh[0] + 30, sh[1] + 12 - 8 * k), (sh[0] + 18, sh[1] + 16 - 8 * k)
+    elif mode == "jump":
+        hN, hF = (sh[0] + 30, sh[1] - 34), (sh[0] + 20, sh[1] - 38)
+    elif mode == "given":
+        hN, hF = r["hN"], r["hF"]
     elif mode == "victory":
         pump = 5 * math.sin(t * 9.0)
         hN, hF = (sh[0] + 26, sh[1] - 56 + pump), (sh[0] - 22, sh[1] - 58 - pump)
@@ -509,8 +513,8 @@ def mix3(a, b, k):
 
 def sky_and_city(ctx, t, cam):
     cx, cy, z, rot, sx, sy = cam
-    alt = clamp(-cy / 1800.0)
-    dawn = smoothstep((t - 30.0) / 8.0)
+    alt = clamp(-cy / (NSTEP * DY))
+    dawn = smoothstep((t - 9.5) / 2.5)
     k1, k2 = smoothstep(alt / 0.5), smoothstep((alt - 0.5) / 0.5)
     top = mix3(mix3((5, 5, 8), (8, 10, 26), k1), (2, 3, 10), k2)
     bot = mix3(mix3((34, 26, 38), (62, 74, 118), k1), (44, 28, 66), k2)
@@ -563,12 +567,12 @@ def sky_and_city(ctx, t, cam):
         ctx.fill()
 
 
-CLOUD_Y = -900.0
+CLOUD_Y = -470.0
 
 
 def cloud_sea(ctx, t, cam, front):
     """a sea of cloud at 900 units: behind the stairs it is the floor of the sky, in front it veils the lower steps"""
-    alt = clamp(-cam[1] / 1800.0)
+    alt = clamp(-cam[1] / (NSTEP * DY))
     a = smoothstep((alt - 0.22) / 0.25)
     if front:
         a *= 0.55
@@ -745,7 +749,7 @@ def draw_world(ctx, t, cam):
     ctx.translate(-cx, -cy)
     rE, rA = rig_E(t), rig_A(t)
     surr = surrender(t)
-    cxE, cxA = X0["E"] + 18 * DX, X0["A"] + 18 * DX
+    cxE, cxA = X0["E"] + (NSTEP / 2) * DX, X0["A"] + (NSTEP / 2) * DX
     wa = smoothstep(clamp((cam[0] - cxE) / (cxA - cxE)))
     fin = 1 - smoothstep(prog(t, T_TOP + 0.3, T_TOP + 1.5))
     dim = {"E": 0.5 * wa * fin, "A": 0.5 * (1 - wa) * fin}
@@ -857,9 +861,8 @@ def rrect(ctx, x, y, w, h, r):
 
 
 BUBBLES = [  # (who, t0, t1, words (<= 4), index of the red word)
-    ("E", 0.3, 3.6, ["NOT", "TODAY"], 1), ("E", 6.8, 9.6, ["TOO", "TIRED"], 1), ("E", 13.6, 15.4, ["TOO", "HARD"], 1),
-    ("E", 18.0, 20.5, ["MAYBE", "TOMORROW"], 1), ("A", 4.2, 6.0, ["JUST", "START"], 1), ("A", 17.0, 19.2, ["ONE", "MORE"], 1),
-    ("A", 26.5, 28.5, ["NO", "EXCUSES"], 1)]
+    ("E", 0.2, 1.9, ["NOT", "TODAY"], 1), ("A", 2.5, 3.7, ["JUST", "START"], 1), ("E", 4.0, 5.4, ["TOO", "TIRED"], 1),
+    ("E", 6.0, 7.3, ["TOO", "HARD"], 1), ("A", 5.0, 6.3, ["ONE", "MORE"], 1)]
 
 
 def bubble(ctx, who, t0, t1, words, red, t, cam, pe, pa):

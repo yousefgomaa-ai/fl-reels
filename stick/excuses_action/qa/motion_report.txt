@@ -1,3 +1,7 @@
-ACTION: max planted-foot drift/frame = 1.00px (frames with drift>1px: 0); pelvis jumps >14px/frame: []
-EXCUSES: max planted-foot drift/frame = 0.00px (frames with drift>1px: 0); pelvis jumps >14px/frame: []
-camera: max per-frame pan 63.2px
+stairs  ACTION   planted-foot drift max 1.24px/frame | pelvis jumps >14px/frame: []
+stairs  EXCUSES  planted-foot drift max 0.00px/frame | pelvis jumps >14px/frame: []
+river   ACTION   planted-foot drift max 0.00px/frame | pelvis jumps >14px/frame: []
+river   EXCUSES  planted-foot drift max 0.00px/frame | pelvis jumps >14px/frame: []
+weight  ACTION   planted-foot drift max 0.00px/frame | pelvis jumps >14px/frame: []
+weight  EXCUSES  planted-foot drift max 0.00px/frame | pelvis jumps >14px/frame: []
+camera: max per-frame pan 86.5px

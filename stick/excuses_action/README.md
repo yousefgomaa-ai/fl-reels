@@ -1,39 +1,34 @@
-# EXCUSES vs ACTION: CLIMB STAIRS  (60 fps, 40 s, silent)  - v2 design
-Channel watermark: @Two_PathsStories (bottom centre, y=1892, size 36, alpha 0.62).
+# EXCUSES vs ACTION: 3 CHALLENGES (stairs / river / weight)  (60 fps, 36 s, silent) - v3
+Channel handle: @Two_PathsStories at the TOP of the screen (y=74, size 36, alpha 0.80). No indicator/graph at the bottom.
 
 ## Dependencies
 Python 3.10+, pycairo, numpy, opencv-python-headless, ffmpeg + ffprobe, font "Liberation Sans" (condensed x0.8).
     pip install pycairo numpy opencv-python-headless
 
 ## Re-render
-    python3 ea.py stills     # QA stills -> qa/
-    python3 ea.py motion     # QA motion report -> qa/motion_report.txt
-    python3 ea.py render     # 12 parts in parallel (4 workers) -> excuses_action_60fps.mp4  (about 2 min on 4 cores)
+    python3 ea3.py stills     # QA stills -> qa/
+    python3 ea3.py motion     # QA motion report -> qa/motion_report.txt
+    python3 ea3.py render     # 12 parts in parallel (4 workers) -> excuses_action_60fps.mp4  (about 2 min on 4 cores)
 
 ## Render settings
-1080x1920 (9:16), 60 fps, H.264 libx264, yuv420p, CRF 18, preset medium, no audio, +faststart. 2400 frames = 12 parts x 200,
-each part is a stand-alone MP4 joined with ffmpeg concat -c copy. render_frame(t) is pure (a function of time only).
+1080x1920 (9:16), 60 fps, H.264 libx264, yuv420p, CRF 18, preset medium, no audio, +faststart. 2160 frames = 12 parts x 180, each part is a
+stand-alone MP4 joined with ffmpeg concat -c copy. render_frame(t) is pure (a function of the time only).
 
-## Design (v2)
-- Opens IN MOTION on frame 1: ACTION already mid-climb, no title card, no intro text.
-- Altitude is the story: the city slides away below, ACTION climbs through a sea of cloud into stars, and the summit opens on a
-  golden dawn. EXCUSES stays low in the murk.
-- Every step ACTION lands on stays lit (gold, pulse then glow); EXCUSES' steps stay cold. Progress lives in the picture.
-- Cel-shaded stickmen: dark outline, rim light (gold / cold blue), contact shadows, 28% darker far limbs.
+## The three challenges (12 s each, 0.5 s fade to black between them)
+1. 0-12 s  CLIMB STAIRS  (counter DAY 1 -> 365). Opens in motion: ACTION already climbing. EXCUSES: "NOT TODAY", climbs 3 steps, "TOO TIRED",
+   shrugs "TOO HARD", sits for good, his light dies (8.0). ACTION: city -> cloud sea -> stars, gold-lit steps, red aura, slow motion x0.35
+   from 8.6s, summit 10.2s (arms up, sparks, flash). Header: ONE STEP EVERY DAY.
+2. 12-24 s CROSS A RIVER  (counter STONE n/9). Stepping stones: EXCUSES at the bank "TOO COLD" / "NOT YET" / "MAYBE TOMORROW", sits. ACTION hops
+   stone to stone (stones glow, splash rings, rain), slow motion from 8.4s, far bank 10.0s. Header: DON'T WAIT FOR CALM.
+3. 24-36 s LIFT A WEIGHT  (counter KG 40 -> 180). Deadlift reps with more plates each rep; EXCUSES "NO MOOD" strains but the bar never leaves the
+   floor, "TOO HEAVY", sits. ACTION: last rep in slow motion from 7.0s, lockout 9.9s, drops the bar (thud, dust, shake), arms up.
+   End card: ACTION WINS / FOLLOW FOR MORE.
 
-## Scene timing (seconds)
-- 0.0-2.4  ACTION mid-climb (close); 2.4-4.4 EXCUSES on a step: "NOT TODAY", then drags himself up
-- 4.4-6.8  ACTION, "JUST START"; 6.8-10.0 EXCUSES sits: "TOO TIRED" (lane focus, other lane dims automatically)
-- 8.3  OVERTAKE: ACTION's skill curve passes EXCUSES; golden flash + pulse ring on the graph, small shake
-- 11.8-21.0 ACTION keeps climbing (DAY counter accelerating, sweat, tremor, cloud sea); EXCUSES shrugs "TOO HARD", sits for good
-- 22.8-26.0 EXCUSES gives up: light cone flickers and dies (24.5), body greys out, Dutch tilt, screen shake
-- 27.8-34.8 ACTION's last steps, slow motion x0.35 from 30.5s, red aura + embers growing
-- 34.8  SUMMIT: arms up, gold sparks, flash, big shake, golden dawn
-- 36.3-40 pull-back over the cloud sea, "ACTION WINS", "FOLLOW FOR MORE"
-
-## Beat drops (for syncing music later; no music is bundled)
-8.32s overtake hit | 24.50s EXCUSES gives up (light out, low boom) | 30.50s slow motion starts | 34.79s summit drop (biggest) | 35.69s title hit
+## Beat drops (for syncing music later; no music is bundled; times are in the whole video)
+Stairs summit 10.20s | river far bank 21.97s | weight lockout 33.90s, bar drop 34.05s (biggest) | end card 34.60s
+Challenge starts (fade-in): 0.0s, 12.5s, 24.5s.
 
 ## Rig
-Bones: thigh 40, shin 40, torso 55, neck 7, upper arm 30, forearm 28, head radius 14. Two-bone IK (law of cosines), reach clamped,
-planted feet fixed to the steps (only the pelvis moves). ACTION: gold headband + wristbands, wider body. EXCUSES: dark cap, slimmer.
+Bones: thigh 40, shin 40, torso 55, neck 7, upper arm 30, forearm 28, head radius 14. Two-bone IK (law of cosines), reach clamped. Planted feet are
+fixed to the steps / stones / floor (only the pelvis moves). In the lift the bar is the hands (it can never float away). Cel-shaded stickmen:
+dark outline, rim light, contact shadows, 28% darker far limbs. ACTION: gold headband + wristbands, wider body. EXCUSES: dark cap, slimmer.
