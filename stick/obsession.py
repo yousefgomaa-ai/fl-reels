@@ -268,59 +268,108 @@ def paste_rgba(a, layer, gain=1.0):
     return a * (1 - al) + arr[..., :3] * al
 
 
-def compose_flats(t, cam, runners, hero=None, extra=None, sky_kw=None, cheer=0.0, moon_pos=(250, 0.42), flames=True, rip=5.0, leds=True, finish=None, xr=None, power=1.0, orb=(105, (236, 240, 252), (110, 140, 255)), post_runners=None, props=None, crowd_on=True, torches=True):
-    """runners: list of dict(p=pose, spec=, expr=, k=, scarf=, band=). returns (frame float, add buffer used, info)"""
-    hy = horizon(cam)
-    a, hy = make_sky(hy, t, **(sky_kw or {}))
-    mx, my = moon_pos[0], hy * moon_pos[1]
-    a = mountains(a, hy, t)
-    a = moon(None if False else fx.Add(), a, mx, my, 105, t) if False else a
-    add = fx.Add()
-    a = _moon_disc(a, mx, my, orb[0], orb[1])
-    add.glow(mx, my, orb[0] * 3.1, orb[2], 0.55)
-    add.glow(mx, my, orb[0] * 1.6, tuple(min(255, c + 70) for c in orb[2]), 0.7)
-    a = water(a, hy, t, rip=rip)
-    cx = float(cam.C[0])
-    xs = np.arange(int((cx - 2600) // 420) * 420, cx + 3400, 420)
-    # the crowd and the torches, on both sides of the track
+TRACK_TOP, TRACK_NEAR = (64, 26, 34), (108, 42, 50)          # our own colour: deep maroon track (the reference is blue-grey)
+
+
+def stands(lay, cam, cx, t, cheer, seed=12):
+    """a tiered stadium wall full of people (back to front), lit grey with a rim of light"""
+    d = ImageDraw.Draw(lay)
+    rg = np.random.default_rng(seed)
+    wall = [cam.pt((cx - 4000, 0, 330)), cam.pt((cx + 5000, 0, 330)), cam.pt((cx + 5000, 70, 330)), cam.pt((cx - 4000, 70, 330))]
+    for r in range(9, -1, -1):
+        zz, y0 = 420 + r * 62, 40 + r * 62
+        sh = 1 - r / 12.0
+        n = int(2600 / 44)
+        for i in range(n):
+            x = cx - 1300 + i * 44 + rg.uniform(-12, 12) + (r % 2) * 22
+            c = cam.pt((x, y0 + 118, zz))
+            if c[0] < -40 or c[0] > W + 40:
+                continue
+            s_ = cam.scale_at((x, 0, zz))
+            hr = 17 * s_
+            b = cam.pt((x, y0, zz))
+            v = int((40 + rg.uniform(0, 26)) * (0.5 + 0.5 * sh))
+            col = (v, v + 4, v + 16, 255)
+            up = max(0.0, math.sin(t * (4.0 + rg.uniform(0, 2.5)) + i * 1.3)) * cheer
+            d.polygon([(c[0] - 32 * s_, b[1]), (c[0] + 32 * s_, b[1]), (c[0] + 26 * s_, c[1] + hr), (c[0] - 26 * s_, c[1] + hr)], fill=col)
+            d.ellipse((c[0] - hr, c[1] - hr, c[0] + hr, c[1] + hr), fill=tuple(min(255, q + 22) for q in col[:3]) + (255,))
+            if up > 0.35:
+                for sg in (-1, 1):
+                    d.line([(c[0] + sg * 24 * s_, c[1] + hr + 12 * s_), (c[0] + sg * 38 * s_, c[1] - hr - 60 * up * s_)], fill=col, width=max(2, int(9 * s_)))
+    d.polygon(wall, fill=(18, 18, 30, 255))
+    ad = [cam.pt((cx - 4000, 12, 322)), cam.pt((cx + 5000, 12, 322)), cam.pt((cx + 5000, 48, 322)), cam.pt((cx - 4000, 48, 322))]
+    d.polygon(ad, fill=(150, 34, 44, 255))
+
+
+def ground(a, cam, hy, cx, open_, t):
+    """the track (or road): a colour ramp, white lane lines in perspective, seams that stream past, start and finish bands"""
+    top, near = ((TRACK_TOP, TRACK_NEAR) if not open_ else ((54, 44, 58), (92, 76, 86)))
+    yy = np.linspace(0, 1, H - hy, dtype=np.float32)[:, None, None] ** 0.8
+    a[hy:] = np.array(top, np.float32) * (1 - yy) + np.array(near, np.float32) * yy
     lay = layer1x()
-    if crowd_on:
-        crowd(lay, cam, cx - 2600, cx + 3400, 520, 3, t, cheer, 12)
-    ld = ImageDraw.Draw(lay)
-    if torches:
-        for x in xs:                                                       # torch poles on the far side
-            b_ = cam.pt((x, 0, 300))
-            t_ = cam.pt((x, 190, 300))
-            ld.line([b_, t_], fill=(22, 16, 18, 255), width=max(2, int(8 * cam.scale_at((x, 0, 300)))))
-    a = paste_rgba(a, lay)
-    if leds:
-        lane_leds(add, cam, cx - 1800, cx + 3000, (-110, -37, 37, 110), t, 0.5 + 0.5 * math.sin(t * 5))
-    if torches:
-        torch_posts(add, None, cam, xs, 300, t, False, power * 1.0, hgt=190)
-        torch_posts(add, None, cam, xs, 300, t, True, power * 1.0, hgt=190)
-    if finish is not None:
+    d = ImageDraw.Draw(lay)
+    x0, x1 = cx - 2200, cx + 3200
+
+    def P(x, z):
+        q = cam.pt((x, 0, z))
+        return (q[0], q[1])
+    for k in range(int(x0 // 120), int(x1 // 120) + 1):          # seams across the lanes
+        x = k * 120
+        d.polygon([P(x, -320), P(x + 3, -320), P(x + 3, 320), P(x, 320)], fill=(0, 0, 0, 50))
+    zs = (-280, -140, 0, 140, 280) if not open_ else (-200, 200)
+    for z in zs:
+        w = 3.2 if not open_ else 5.0
+        d.polygon([P(x0, z - w), P(x1, z - w), P(x1, z + w), P(x0, z + w)], fill=(236, 236, 242, 235))
+    if open_:
+        for xk in range(int(x0 // 140), int(x1 // 140) + 1):      # a dashed centre line
+            d.polygon([P(xk * 140, -4), P(xk * 140 + 70, -4), P(xk * 140 + 70, 4), P(xk * 140, 4)], fill=(255, 210, 90, 220))
+    else:
+        d.polygon([P(0, -280), P(14, -280), P(14, 280), P(0, 280)], fill=(236, 236, 242, 235))
+        d.polygon([P(FIN_X, -280), P(FIN_X + 14, -280), P(FIN_X + 14, 280), P(FIN_X, 280)], fill=(255, 255, 255, 255))
+    return paste_rgba(a, lay)
+
+
+def compose_flats(t, cam, runners, hero=None, extra=None, sky_kw=None, cheer=0.0, moon_pos=(250, 0.42), flames=True, rip=5.0, leds=True, finish=None, xr=None, power=1.0, orb=(105, (236, 240, 252), (110, 140, 255)), post_runners=None, props=None, crowd_on=True, torches=True):
+    """runners: list of dict(p=pose, spec=, expr=, k=, scarf=, band=). stadium (crowd_on) or open road. returns (frame float, add buffer used, info)"""
+    open_ = not crowd_on
+    hy = horizon(cam)
+    if open_:
+        a, hy = make_sky(hy, t, **(sky_kw or {}))
+        mx, my = moon_pos[0], hy * moon_pos[1]
+        a = mountains(a, hy, t)
+    else:
+        a, hy = make_sky(hy, t, top=(4, 5, 12), mid=(12, 14, 30), low=(26, 26, 44), stars=0.0)
+        mx, my = 0, 0
+    add = fx.Add()
+    if open_:
+        a = _moon_disc(a, mx, my, orb[0], orb[1])
+        add.glow(mx, my, orb[0] * 3.1, orb[2], 0.55)
+        add.glow(mx, my, orb[0] * 1.6, tuple(min(255, c + 70) for c in orb[2]), 0.7)
+    cx = float(cam.C[0])
+    a = ground(a, cam, int(hy), cx, open_, t)
+    if not open_:
+        lay = layer1x()
+        stands(lay, cam, cx, t, cheer)
+        a = paste_rgba(a, lay)
+        for x in np.arange(int((cx - 2400) // 520) * 520, cx + 3000, 520):          # stadium floodlights
+            p = cam.pt((x, 760, 760))
+            sc = cam.scale_at((x, 0, 760))
+            add.glow(p[0], p[1], 150 * sc * 2, (150, 170, 255), 0.55 * power)
+            add.glow(p[0], p[1], 40 * sc * 2, (255, 255, 255), 1.0 * power)
+    if finish is not None and open_:
         finish_line(add, cam, finish, t)
-    # the runners: sharp, with their reflections in the water
     st = Image.new("RGBA", (W * K, H * K), (0, 0, 0, 0))
-    rf = Image.new("RGBA", (W * K, H * K), (0, 0, 0, 0))
     d2 = ImageDraw.Draw(st)
     if props:
-        props(st, rf, cam, add)
+        props(st, None, cam, add)
     heads = []
     for r in sorted(runners, key=lambda r: -cam.depth(r["p"]["hip"])):
-        draw_runner(cam, rf, r["p"], r["spec"], r["expr"], r["k"], flip=True)
-        sp, q = draw_runner(cam, st, r["p"], r["spec"], r["expr"], r["k"])
+        sp, q = B.fig(st, cam, r["p"], -0.35, r["spec"], r["expr"], r["k"], 0.0)
         if r.get("scarf"):
             scarf(d2, cam, r["p"], t)
         if r.get("band"):
             headband(d2, cam, r["p"])
         heads.append((r.get("label"), sp["head"], r))
-    refl = np.asarray(rf.resize((W, H), Image.LANCZOS), np.float32)
-    refl_rgb = fx.gblur(refl[..., :3] * 1.0, 3.0)
-    al = fx.gblur(np.repeat(refl[..., 3:4], 3, 2), 3.0)[..., :1] / 255.0
-    ripple = ripple_rows(np.concatenate([refl_rgb, al * 255], 2)[..., :3], hy, t, 3.0)
-    wmask = (np.arange(H)[:, None, None] > hy).astype(np.float32)
-    a = a * (1 - al * 0.5 * wmask) + ripple * al * 0.5 * wmask
     fg = np.asarray(st.resize((W, H), Image.LANCZOS), np.float32)
     a = a * (1 - fg[..., 3:4] / 255.0) + fg[..., :3] * (fg[..., 3:4] / 255.0)
     if extra:
@@ -436,7 +485,7 @@ def s_race(u):
     t_break = 4.35
     broken = r > t_break
     a, add, info = compose_flats(r, cam, rs, cheer=0.5 + 0.5 * smooth(prog(r, 3.5, 4.6)), finish=FIN_X, props=lambda st, rf, c, ad: tape(st, c, r, broken, t_break))
-    pops(add, r, power=smooth(prog(r, 3.2, 4.2)))
+    pops(add, r, y0=0.22, y1=0.42, power=0.5 + 0.5 * smooth(prog(r, 3.2, 4.2)))
     for p in rs[:2]:
         h = p["p"]
         f_ = cam.pt((min(h["fl"][0], h["fr"][0]), 0, h["fl"][2]))
@@ -461,8 +510,8 @@ def s_defeat(u):
     cam = fcam(x0 + 40, yaw=-0.55, pit=0.05 - 0.03 * k, dist=760 - 110 * smooth(prog(u, 0, 2.0)), y=70)
     rs = [runner(p, DISC, expr="sad", scarf=False, label="DISCIPLINE")]
     ps = [lambda st, rf, c, ad: rings(st, c, x0, 0.0, max(0.0, u - 0.8))]
-    a, add, info = compose_flats(u + 4.4, cam, rs, cheer=1.0, finish=FIN_X, props=lambda st, rf, c, ad: (tape(st, c, 9, True, 4.0), ps[0](st, rf, c, ad)), power=0.8)
-    pops(add, u * 1.7, n=40, power=1.0)
+    a, add, info = compose_flats(u + 4.4, cam, rs, cheer=1.0, finish=FIN_X, props=lambda st, rf, c, ad: tape(st, c, 9, True, 4.0), power=0.8)
+    pops(add, u * 1.7, n=30, y0=0.22, y1=0.42, power=0.8)
     a = finish(u, a, add, info, [], chroma=1.5, tint=(0.82, 0.9, 1.1), exp=0.95)
     a = a * np.array([0.82, 0.88, 1.0], np.float32)
     return a, info, {}
@@ -561,7 +610,7 @@ def s_burn(u):
         fx.fire_sprites(ad, b[0], b[1] + 60 * s, u, n=24, width=60 * s * k, height=300 * s, rate=1.9, seed=8, power=0.3 * k)
         fx.sparks(ad, fl[0], fl[1], u, ig, n=90, speed=900, life=1.4, seed=6, col=(255, 160, 70))
         ad.glow(b[0], b[1], 520 * s * k, (255, 70, 20), 0.12 * k)
-    a, add, info = compose_flats(u, cam, rs, sky_kw=DAWN if False else {}, cheer=0.0, leds=True, crowd_on=False, torches=True, extra=fire, power=0.7)
+    a, add, info = compose_flats(u, cam, rs, sky_kw=DAWN if False else {}, cheer=0.0, extra=fire, power=0.7)
     if u >= ig:
         fl = cam.pt(p["hip"])
         a = fx.heat(a, (int(fl[0] - 260), int(fl[1] - 560), int(fl[0] + 260), int(fl[1] + 280)), amp=7.0, t=u)
@@ -598,7 +647,7 @@ def s_rematch(u):
     # the moment the tape goes: the scene time when xh crossed
     t_cross = GO + 5.7 - 1.6 + 1.6 - 1.6
     a, add, info = compose_flats(u, cam, rs, cheer=1.0, finish=FIN_X, props=lambda st, rf, c, ad: tape(st, c, u, broken, TB_T), power=1.0)
-    pops(add, u, power=1.0)
+    pops(add, u, y0=0.22, y1=0.42, power=1.0)
     h = rs[1]["p"]
     fl = cam.pt((h["hip"][0], 0, h["hip"][2]))
     b = cam.pt(h["hip"])
