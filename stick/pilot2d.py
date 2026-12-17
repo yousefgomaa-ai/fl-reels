@@ -398,7 +398,7 @@ def s1(st, u):
         poly(d, tr([(34, 0), (-26, 14), (-14, 0), (-26, -8)], 600, 1408, 1.7 * (1 - 0.35 * cr), 1, 0.05), A((250, 250, 254)), A((120, 126, 150)), 2)
         d.line([(570 * K, 1404 * K), (630 * K, 1410 * K)], fill=A((170, 176, 196)), width=int(3 * K))
     # the two boys who laugh
-    for i, (bx, ph_) in enumerate(((760, 0.0), (900, 0.6))):
+    for i, (bx, ph_) in enumerate(((800, 0.0), (940, 0.6))):
         la = smooth(prog(u, 1.0 + 0.3 * i, 1.4 + 0.3 * i))
         p = pose(IDLE, u + ph_, bx, s, -1, FL, loop=(0.3, 2.3))
         sh = math.sin(u * 22 + i * 2) * 4 * la
@@ -432,8 +432,8 @@ def s1(st, u):
             p = T2.blend(p, pose(KNEEL, 2.4, hx0 + 20, s, 1, FL), col)
     else:
         t = u - 2.9
-        hx = lerp(hx0 + 20, 520.0, smooth(clamp(t / 1.3)))
-        four = pose(GETUP, 2.9, hx, s, 1, FL)
+        hx = lerp(hx0 + 20, 470.0, smooth(clamp(t / 1.3)))
+        four = pose(GETUP, 2.9, hx, s, -1, FL)
         if t < 0.3:
             p = T2.blend(pose(KNEEL, 2.4, hx0 + 20, s, 1, FL), four, smooth(t / 0.3))
         else:
@@ -446,7 +446,7 @@ def s1(st, u):
 def crawl(t, x, s, f, fl=FL):
     """hands and knees: the four-point stance inside the real get-up clip, the limbs taking turns"""
     p = pose(GETUP, 2.95, x, s, f, fl)
-    return pose(GETUP, 2.9 + 0.25 * (0.5 + 0.5 * math.sin(2 * math.pi * 1.2 * t)), x, s, f, fl)
+    return pose(GETUP, 2.9 + 0.25 * (0.5 + 0.5 * math.sin(2 * math.pi * 1.2 * t)), x, s, -f, fl)      # (this clip faces the other way)
     ph = t * 1.5
 
     def cyc(o):
