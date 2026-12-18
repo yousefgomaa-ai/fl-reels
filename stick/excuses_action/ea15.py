@@ -390,6 +390,36 @@ def fbar(ctx, cx, y, half, R, n, t, tilt=0.0, shake=0.0, plates=PLATES, hands=No
 
 
 # ===================================================================================================== poses on the bar (front)
+
+def gym_bg2(ctx, t, cam, **kw):
+    """ea14 gym + the reference's hex ceiling lights and soft spot cones (screen space)"""
+    ea14.gym_bg(ctx, t, cam, **kw)
+    dim = kw.get("dim", 1.0)
+    ctx.save()
+    ctx.set_operator(cairo.OPERATOR_ADD)
+    for cxs in (230.0, 540.0, 850.0):
+        g = cairo.LinearGradient(0, 150, 0, 1300)
+        g.add_color_stop_rgba(0, 0.75, 0.88, 1.0, 0.20 * dim)
+        g.add_color_stop_rgba(1, 0.75, 0.88, 1.0, 0.0)
+        ctx.set_source(g)
+        ctx.move_to(cxs - 38, 150)
+        ctx.line_to(cxs + 38, 150)
+        ctx.line_to(cxs + 250, 1300)
+        ctx.line_to(cxs - 250, 1300)
+        ctx.close_path()
+        ctx.fill()
+        ctx.set_source_rgba(0.85, 0.93, 1.0, 0.85 * dim)
+        ctx.set_line_width(3)
+        for r_, c_ in ((0, 0), (1, 0), (0, 1), (1, 1), (0, 2)):                          # a hex cluster
+            hx = cxs + (c_ - 1) * 40 + (r_ * 20) - 10
+            hy = 176 + r_ * 35
+            for k in range(6):
+                a = math.pi / 3 * k
+                (ctx.move_to if k == 0 else ctx.line_to)(hx + 20 * math.cos(a), hy + 20 * math.sin(a))
+            ctx.close_path()
+            ctx.stroke()
+    ctx.restore()
+
 def deadlift(x, u, bulk, spread, fl_lo=0.95):
     return dict(pel_y=lerp(-50.0, -76.0, u), fl=lerp(fl_lo, 0.04, u), y_bar=lerp(-24.0, -76.0, u), stance=lerp(14.0, 11.0, u))
 
@@ -457,12 +487,12 @@ def f_alpha(ctx, tl, X):
 
 
 def f_scene1(ctx, tl):
-    XB, XA, G1, G2 = -125.0, 62.0, 172.0, 230.0
-    z = 2.0 + 0.30 * smoothstep(tl / 5.5) - 0.22 * smoothstep((tl - 5.5) / 1.6)
-    cx = lerp(18.0, 62.0, smoothstep((tl - 2.2) / 1.6))
-    cx = lerp(cx, 20.0, smoothstep((tl - 5.6) / 1.4))
+    XB, XA, G1, G2 = -112.0, 38.0, 128.0, 184.0
+    z = 2.55 + 0.35 * smoothstep(tl / 5.5) - 0.30 * smoothstep((tl - 5.5) / 1.6)
+    cx = lerp(12.0, 42.0, smoothstep((tl - 2.2) / 1.6))
+    cx = lerp(cx, 14.0, smoothstep((tl - 5.6) / 1.4))
     cam = (cx, -190.0, z)
-    gym_bg(ctx, tl, cam)
+    gym_bg2(ctx, tl, cam)
     begin(ctx, cam)
     if 5.7 < tl < 6.3:                                                                  # the bar hits the floor
         e = math.exp(-(tl - 5.7) * 10.0)
@@ -484,7 +514,7 @@ def f_scene1(ctx, tl):
 
 # ===================================================================================================== garage, montage, change, the finale (front)
 def f_garage(ctx, tl):
-    cam = (0.0, -190.0, 2.1)
+    cam = (0.0, -190.0, 2.6)
     ea14.scene_garage_bg(ctx, tl, cam) if hasattr(ea14, "scene_garage_bg") else None
     g = cairo.LinearGradient(0, 0, 0, H)
     g.add_color_stop_rgb(0, 0.07, 0.07, 0.09)
@@ -583,8 +613,8 @@ def f_montage(ctx, tl):
     if tl < 0.45:
         ea14.scene_montage(ctx, tl)
         return
-    cam = (0.0, -190.0, 2.3)
-    gym_bg(ctx, t, cam, blue=blue, warm=warm, dim=0.8)
+    cam = (0.0, -190.0, 2.8)
+    gym_bg2(ctx, t, cam, blue=blue, warm=warm, dim=0.8)
     begin(ctx, cam)
     X = 0.0
     out = "hoodie"
@@ -609,9 +639,9 @@ def f_montage(ctx, tl):
 
 def f_trans(ctx, tl):
     t = T_TRANS + tl
-    cam = (0.0, -190.0, 2.2)
+    cam = (0.0, -190.0, 2.8)
     k_ring = prog(tl, 0.9, 1.6)
-    gym_bg(ctx, t, cam, blue=0.5, warm=0.6, dim=0.7)
+    gym_bg2(ctx, t, cam, blue=0.5, warm=0.6, dim=0.7)
     begin(ctx, cam)
     B = bulk_hero(t)
     outfit = "hoodie" if tl < 0.95 else "tank_black"
@@ -652,9 +682,9 @@ def f_trans(ctx, tl):
 
 def f_final(ctx, tl):
     t = T_FIN + tl
-    XH, XA, G1, G2 = -158.0, 84.0, 186.0, 240.0
-    cx = lerp(-30.0, -4.0, smoothstep(tl / 4.0))
-    z = 2.05 + 0.15 * smoothstep((tl - 3.0) / 3.0)
+    XH, XA, G1, G2 = -128.0, 62.0, 166.0, 218.0
+    cx = lerp(-10.0, 28.0, smoothstep(tl / 4.0))
+    z = 2.45 + 0.15 * smoothstep((tl - 3.0) / 3.0)
     cam = (cx, -190.0, z)
     gym_bg(ctx, t, cam)
     begin(ctx, cam)
