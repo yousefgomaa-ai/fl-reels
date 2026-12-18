@@ -30,6 +30,7 @@ PARTS = "parts16"
 SEG = [(-3000.0, -380.0, 0.0), (-380.0, 480.0, 0.30), (480.0, 570.0, 0.0), (570.0, 1100.0, 0.40), (1100.0, 1190.0, 0.0), (1190.0, 1650.0, 0.45),
        (1650.0, 6000.0, 0.0)]
 SL = 58.0
+ICE = True
 ROPE_L = 178.0
 RESCUE_T = [2.95, 10.55, 15.05]
 # the events
@@ -304,12 +305,13 @@ def world(ctx, t, cam):
         ctx.line_to(x, ground_at(x))
     ctx.stroke()
     # the icy patch where YOU slips
-    ctx.set_source_rgba(0.55, 0.85, 1.0, 0.55)
-    ctx.set_line_width(5)
-    ctx.move_to(-150, ground_at(-150) - 3)
-    for xq in range(-150, 40, 10):
-        ctx.line_to(xq, ground_at(xq) - 3)
-    ctx.stroke()
+    if ICE:
+        ctx.set_source_rgba(0.55, 0.85, 1.0, 0.55)
+        ctx.set_line_width(5)
+        ctx.move_to(-150, ground_at(-150) - 3)
+        for xq in range(-150, 40, 10):
+            ctx.line_to(xq, ground_at(xq) - 3)
+        ctx.stroke()
     # pines
     for gi in range(int(xl // 260) - 1, int(xr // 260) + 2):
         if hn(gi * 5 + 3) < 0.55 and gi * 260 < 1150:
