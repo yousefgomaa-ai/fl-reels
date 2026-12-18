@@ -538,12 +538,18 @@ def bulk_hero(t):
     return 1.95
 
 
+LAUGH_T = 1.5                                                                          # people laugh only AFTER the lift fails
+
+
 def alpha_script(tl):
     """the big guy: laugh and point, clean and press the huge bar, flex. returns (pose, bar, expr)"""
     X = 20.0
     BK = 2.0
+    if tl < LAUGH_T:
+        return stand(X, tl, -0.02, BK, SKIN_ALPHA, pose="hip", wide=4.0), None, "smug"
     if tl < 2.3:
-        return stand(X, tl, -0.04, BK, SKIN_ALPHA, pose="point", wide=4.0), None, "laugh"
+        e = smoothstep((tl - LAUGH_T) / 0.2)
+        return stand(X + 2.5 * e * math.sin(tl * 13.0), tl, -0.04, BK, SKIN_ALPHA, pose="point", wide=4.0, dy=-5.0 * e * abs(math.sin(tl * 8.0))), None, "laugh"
     if tl < 3.5:
         u = smoothstep((tl - 2.3) / 1.2)
         return lift(X, u, tl, BK, SKIN_ALPHA), (40.0, 3, 0.0), "strain"
@@ -562,13 +568,26 @@ def alpha_script(tl):
 def beginner_script(tl, X=-185.0):
     B = bulk_hero(tl)
     if tl < 2.7:
-        keys = [(0.0, 0.0), (0.5, 0.10), (1.1, 0.40), (1.4, 0.38), (1.7, 0.0), (1.95, 0.0), (2.2, 0.30), (2.6, 0.0)]
+        keys = [(0.0, 0.0), (0.25, 0.08), (0.9, 0.40), (1.3, 0.38), (1.55, 0.0), (1.95, 0.0), (2.2, 0.30), (2.6, 0.0)]
         u = pw_keys(keys, tl)
         return lift(X, u, tl, B), (24.0, 1, 0.0 if u < 0.2 else 1.5), "strain" if u > 0.15 else "sad"
     k = smoothstep((tl - 2.7) / 0.5)
     a = lift(X, 0.0, tl, B)
     b = stand(X, tl, 0.10, B, None, slump=0.4)
     return blend2(a, b, k), ((24.0, 1, 0.0) if k < 1.0 else None), "sad"
+
+
+def ha_pops(ctx, tl, XA, G1):
+    """HA HA HA bursts over the laughers (only after the beginner's lift fails)"""
+    for i, (hx, hy, ph) in enumerate(((XA - 20, -236.0, 0.0), (G1 - 44, -200.0, 0.45), (G1 + 26, -186.0, 0.8))):
+        u = ((tl * 2.2 + ph) % 1.0)
+        a = min(1.0, u * 6.0) * (1.0 - smoothstep((u - 0.7) / 0.3))
+        sz = 24.0 * (1.0 + 0.35 * math.exp(-u * 8.0))
+        ctx.save()
+        ctx.translate(hx, hy - 18.0 * u)
+        ctx.rotate((-0.12, 0.1, -0.08)[i])
+        text(ctx, "HA HA HA" if i % 2 == 0 else "HA HA", 0, 0, sz, (255, 226, 120), a, "c", True, "cond", 1.0)
+        ctx.restore()
 
 
 def scene1(ctx, tl):
@@ -598,8 +617,10 @@ def scene1(ctx, tl):
     gx = 120.0 if tl < 5.8 else 100.0 + 14 * smoothstep((tl - 5.8) / 0.6)
     contact_shadow(ctx, gx, 0, 40)
     contact_shadow(ctx, gx + 60, 0, 40)
-    girl(ctx, gx, 0, 1.0, tl, "a", "laugh")
-    girl(ctx, gx + 60, 0, 0.98, tl, "b", "laugh")
+    girl(ctx, gx, 0, 1.0, tl, "a", "laugh" if tl >= LAUGH_T + 0.1 else "watch")
+    girl(ctx, gx + 60, 0, 0.98, tl, "b", "laugh" if tl >= LAUGH_T + 0.25 else "watch")
+    if LAUGH_T < tl < 3.2:
+        ha_pops(ctx, tl - LAUGH_T + 0.25, 20.0, gx)
     if 3.3 < tl < 3.9 or 5.9 < tl < 6.1:                                               # the plates hit the floor / the camera flash
         ctx.save()
         ctx.set_operator(cairo.OPERATOR_ADD)
