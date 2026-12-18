@@ -1,0 +1,3 @@
+stadium: planted-foot drift max 0.00px/frame (at 0.33s) | pelvis jumps >14px/frame: [] | max foot reach 78 at 0.22s (limit 80)
+tightrope: planted-foot drift max 0.17px/frame (at 5.28s) | pelvis jumps >14px/frame: [] | max foot reach 77 at 6.72s (limit 80)
+temple: planted-foot drift max 0.00px/frame (at 0.37s) | pelvis jumps >14px/frame: [] | max foot reach 80 at 4.35s (limit 80)
