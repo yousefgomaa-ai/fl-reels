@@ -1,0 +1,1 @@
+hero: planted-foot drift max 1.02px/frame (at 14.10s) | pelvis jumps >14px/frame: [] | max foot reach 78 at 19.63s (limit 80)
