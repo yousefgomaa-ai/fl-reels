@@ -385,14 +385,16 @@ def radial(ctx, p, r, c, a, op=cairo.OPERATOR_ADD):
     ctx.restore()
 
 
-def draw_char(ctx, r, who, t, tint=0.0):
+def draw_char(ctx, r, who, t, tint=0.0, flat=None):
     """who: 'A' (gold headband, wide) or 'E' (dark cap, slim). r: rig pose dict. 28 % darker far limbs, tapered capsules"""
     wide = 1.2 if who == "A" else 0.92
     body = (245, 246, 250) if who == "A" else (206, 210, 220)
     body = tuple(int(lerp(body[i], GREY[i], tint)) for i in range(3))
+    if flat:
+        body = flat
     pel = r["pelvis"]
     lean = r["lean"]
-    for ft_ in (r["fL"], r["fR"]):                                    # contact shadow on the step
+    for ft_ in (() if flat else (r["fL"], r["fR"])):                  # contact shadow on the step
         ctx.save()
         ctx.translate(ft_[0] + 4, ft_[1] + 1)
         ctx.scale(1, 0.22)
@@ -449,32 +451,39 @@ def draw_char(ctx, r, who, t, tint=0.0):
     capsule(ctx, pel, N, 10.5 * wide, 9.0 * wide, body)
     capsule(ctx, N, (N[0] + dirN[0] * NECK, N[1] + dirN[1] * NECK), 4.2, 3.8, body)
     disc(ctx, head, HEADR, body, 1.0, 2.2)
-    # directional shadow on the head (lower right)
-    ctx.save()
-    ctx.new_path()
-    ctx.arc(head[0], head[1], HEADR, 0, 2 * math.pi)
-    ctx.clip()
-    g = cairo.LinearGradient(head[0] - HEADR, head[1] - HEADR, head[0] + HEADR, head[1] + HEADR)
-    g.add_color_stop_rgba(0, 1, 1, 1, 0.20)
-    g.add_color_stop_rgba(0.5, 0, 0, 0, 0.0)
-    g.add_color_stop_rgba(1, 0, 0, 0, 0.42)
-    ctx.set_source(g)
-    ctx.paint()
-    ctx.restore()
-    if who == "A":                                                 # gold headband + fluttering tail
-        hb = (head[0] + hdir[1] * 0, head[1] - 2)
-        ctx.set_source_rgba(*col(GOLD))
-        ctx.set_line_width(4.2)
+    if not flat:
+        # directional shadow on the head (lower right)
+        ctx.save()
         ctx.new_path()
-        ctx.arc(head[0], head[1], HEADR - 0.6, math.radians(188), math.radians(352))
-        ctx.stroke()
-        for i, (ln, yy) in enumerate(((16, -1), (22, 4))):
-            fl = 3.5 * math.sin(t * 13 + i * 1.7)
-            ctx.new_path()
-            ctx.move_to(head[0] - HEADR + 1, head[1] - 4 + i)
-            ctx.curve_to(head[0] - HEADR - ln * 0.4, head[1] - 4 + fl, head[0] - HEADR - ln * 0.8, head[1] + yy - fl, head[0] - HEADR - ln, head[1] + yy + 2 * fl)
-            ctx.set_line_width(3.0)
+        ctx.arc(head[0], head[1], HEADR, 0, 2 * math.pi)
+        ctx.clip()
+        g = cairo.LinearGradient(head[0] - HEADR, head[1] - HEADR, head[0] + HEADR, head[1] + HEADR)
+        g.add_color_stop_rgba(0, 1, 1, 1, 0.20)
+        g.add_color_stop_rgba(0.5, 0, 0, 0, 0.0)
+        g.add_color_stop_rgba(1, 0, 0, 0, 0.42)
+        ctx.set_source(g)
+        ctx.paint()
+        ctx.restore()
+    if who == "A":                                                 # the hero's red scarf: a knot at the neck and a tail that flutters behind him
+        sc_col = (226, 50, 52)
+        base_pts = [(N[0] - 2, N[1] + 3)]
+        for i in range(1, 8):
+            f = i / 7.0
+            base_pts.append((N[0] - 4 - 54 * f - 4 * math.sin(t * 9 - i), N[1] + 3 + 6 * f + 7 * math.sin(t * 12 - i * 0.9) * f))
+        ctx.set_line_cap(cairo.LINE_CAP_ROUND)
+        for i in range(len(base_pts) - 1):
+            wd = 9.5 - 1.1 * i
+            ctx.set_source_rgba(0.05, 0.02, 0.03, 1.0)
+            ctx.set_line_width(wd + 2.4)
+            ctx.move_to(*base_pts[i])
+            ctx.line_to(*base_pts[i + 1])
             ctx.stroke()
+            ctx.set_source_rgba(*col(sc_col, 1.0))
+            ctx.set_line_width(wd)
+            ctx.move_to(*base_pts[i])
+            ctx.line_to(*base_pts[i + 1])
+            ctx.stroke()
+        disc(ctx, (N[0] - 1, N[1] + 3), 6.5, sc_col, 1.0, 1.6)
     else:                                                          # dark cap with a bill
         ctx.set_source_rgba(*col((38, 42, 58)))
         ctx.new_path()
@@ -505,7 +514,8 @@ def draw_char(ctx, r, who, t, tint=0.0):
             ctx.stroke()
     disc(ctx, hN, 4.4 * wide, body, 1.0, 1.6)
     rim = (150, 255, 215) if who == "A" else (255, 170, 120)
-    radial(ctx, (N[0] + 6, N[1] + 6), 70, rim, 0.16 if who == "A" else 0.10)
+    if not flat:
+        radial(ctx, (N[0] + 6, N[1] + 6), 70, rim, 0.16 if who == "A" else 0.10)
     return dict(head=head, pel=pel, N=N, hands=(hN, hF), feet=(aL, aR))
 
 
