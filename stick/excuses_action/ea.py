@@ -387,8 +387,8 @@ def radial(ctx, p, r, c, a, op=cairo.OPERATOR_ADD):
 
 def draw_char(ctx, r, who, t, tint=0.0, flat=None):
     """who: 'A' (gold headband, wide) or 'E' (dark cap, slim). r: rig pose dict. 28 % darker far limbs, tapered capsules"""
-    wide = 1.2 if who == "A" else 0.92
-    body = (245, 246, 250) if who == "A" else (206, 210, 220)
+    wide = (1.2 if who == "A" else 0.92) * r.get("bulk", 1.0)
+    body = r.get("skin") or ((245, 246, 250) if who == "A" else (206, 210, 220))
     body = tuple(int(lerp(body[i], GREY[i], tint)) for i in range(3))
     if flat:
         body = flat
