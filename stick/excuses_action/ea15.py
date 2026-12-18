@@ -420,6 +420,20 @@ def gym_bg2(ctx, t, cam, **kw):
             ctx.stroke()
     ctx.restore()
 
+
+def ha_pops(ctx, tl, XA, G1):
+    """HA HA HA bursts over the laughers so the mocking reads from the first second"""
+    for i, (hx, hy, ph) in enumerate(((XA - 20, -236.0, 0.0), (G1 - 6, -196.0, 0.45), (G1 + 78, -190.0, 0.8))):
+        u = ((tl * 2.2 + ph) % 1.0)
+        a = min(1.0, u * 6.0) * (1.0 - smoothstep((u - 0.7) / 0.3))
+        sz = 24.0 * (1.0 + 0.35 * math.exp(-u * 8.0))
+        rot = (-0.12, 0.1, -0.08)[i]
+        ctx.save()
+        ctx.translate(hx, hy - 18.0 * u)
+        ctx.rotate(rot)
+        ea.text(ctx, "HA HA HA" if i % 2 == 0 else "HA HA", 0, 0, sz, (255, 226, 120), a, "c", True, "cond", 1.0)
+        ctx.restore()
+
 def deadlift(x, u, bulk, spread, fl_lo=0.95):
     return dict(pel_y=lerp(-50.0, -76.0, u), fl=lerp(fl_lo, 0.04, u), y_bar=lerp(-24.0, -76.0, u), stance=lerp(14.0, 11.0, u))
 
@@ -451,7 +465,7 @@ def f_alpha(ctx, tl, X):
     big = dict(half=104.0, R=44.0, n=3)
     sw_ = 16.5 * BK * 1.1
     if tl < 2.3:
-        fb = fchar(ctx, X, -76.0, tl, expr="laugh", hands=("rel", (-70, 6), (18, 34)), tilt=0.05 * math.sin(tl * 9.0), stance=15.0, **base)
+        fb = fchar(ctx, X + 2.5 * math.sin(tl * 13.0), -76.0 + 5.0 * abs(math.sin(tl * 8.0)), tl, expr="laugh", hands=("rel", (-70, 6), (18, 34)), tilt=0.10 * math.sin(tl * 13.0) - 0.04, stance=15.0, **base)
         return None
     if tl < 3.3:
         u = smoothstep((tl - 2.3) / 1.0)
@@ -499,6 +513,8 @@ def f_scene1(ctx, tl):
         ctx.translate(2.5 * e * math.sin(tl * 80), 3.0 * e * math.cos(tl * 70))
     f_beginner(ctx, tl, XB)
     f_alpha(ctx, tl, XA)
+    if 0.25 < tl < 2.5:
+        ha_pops(ctx, tl, XA, G1)
     gx = G1 if tl < 5.9 else G1 - 22.0 * smoothstep((tl - 5.9) / 0.6)
     contact_shadow(ctx, gx, 0, 34)
     contact_shadow(ctx, gx + 58, 0, 34)

@@ -304,7 +304,7 @@ def girl(ctx, x, y, s, t, kind, mood, phone=True):
     tops = {"a": (236, 84, 150), "b": (60, 180, 200)}
     hair = {"a": (120, 70, 40), "b": (236, 200, 90)}
     c_top, c_hair = tops[kind], hair[kind]
-    bob = 2.0 * s * abs(math.sin(t * (7.0 if mood == "laugh" else 2.0) + (0 if kind == "a" else 1.3)))
+    bob = (4.5 if mood == "laugh" else 2.0) * s * abs(math.sin(t * (9.0 if mood == "laugh" else 2.0) + (0 if kind == "a" else 1.3)))
     y = y - bob
     skin = (232, 188, 150)
     for dx_ in (-6, 6):
