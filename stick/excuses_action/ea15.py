@@ -423,7 +423,7 @@ def gym_bg2(ctx, t, cam, **kw):
 
 def ha_pops(ctx, tl, XA, G1):
     """HA HA HA bursts over the laughers so the mocking reads from the first second"""
-    for i, (hx, hy, ph) in enumerate(((XA - 20, -236.0, 0.0), (G1 - 6, -196.0, 0.45), (G1 + 78, -190.0, 0.8))):
+    for i, (hx, hy, ph) in enumerate(((XA - 20, -236.0, 0.0), (G1 - 44, -200.0, 0.45), (G1 + 26, -186.0, 0.8))):
         u = ((tl * 2.2 + ph) % 1.0)
         a = min(1.0, u * 6.0) * (1.0 - smoothstep((u - 0.7) / 0.3))
         sz = 24.0 * (1.0 + 0.35 * math.exp(-u * 8.0))
@@ -441,7 +441,7 @@ def deadlift(x, u, bulk, spread, fl_lo=0.95):
 def f_beginner(ctx, tl, X):
     B = bulk_hero(tl)
     if tl < 2.7:
-        keys = [(0.0, 0.0), (0.5, 0.10), (1.1, 0.40), (1.4, 0.38), (1.7, 0.0), (1.95, 0.0), (2.2, 0.30), (2.6, 0.0)]
+        keys = [(0.0, 0.0), (0.25, 0.08), (0.9, 0.40), (1.3, 0.38), (1.55, 0.0), (1.95, 0.0), (2.2, 0.30), (2.6, 0.0)]
         u = pw_keys(keys, tl)
         dl = deadlift(X, u, B, 30.0)
         sh = 1.6 * math.sin(tl * 55.0) if u > 0.2 else 0.0
@@ -459,13 +459,20 @@ def f_beginner(ctx, tl, X):
     fbar(ctx, X, -15.0, 64.0, 18.0, 1, tl)
 
 
+LAUGH_T = 1.5
+
+
 def f_alpha(ctx, tl, X):
     BK = 2.0
     base = dict(bulk=BK, skin=SKIN_ALPHA, outfit="tank_red", hair=True, headband=True)
     big = dict(half=104.0, R=44.0, n=3)
     sw_ = 16.5 * BK * 1.1
     if tl < 2.3:
-        fb = fchar(ctx, X + 2.5 * math.sin(tl * 13.0), -76.0 + 5.0 * abs(math.sin(tl * 8.0)), tl, expr="laugh", hands=("rel", (-70, 6), (18, 34)), tilt=0.10 * math.sin(tl * 13.0) - 0.04, stance=15.0, **base)
+        if tl < LAUGH_T:
+            fb = fchar(ctx, X, -76.0, tl, expr="smug", hands=("rel", (-30, 14), (30, 14)), tilt=0.0, stance=15.0, **base)
+        else:
+            e = smoothstep((tl - LAUGH_T) / 0.2)
+            fb = fchar(ctx, X + 2.5 * e * math.sin(tl * 13.0), -76.0 + 5.0 * e * abs(math.sin(tl * 8.0)), tl, expr="laugh", hands=("rel", (lerp(-30, -70, e), lerp(14, 6, e)), (lerp(30, 18, e), lerp(14, 34, e))), tilt=0.10 * e * math.sin(tl * 13.0) - 0.04 * e, stance=15.0, **base)
         return None
     if tl < 3.3:
         u = smoothstep((tl - 2.3) / 1.0)
@@ -513,13 +520,13 @@ def f_scene1(ctx, tl):
         ctx.translate(2.5 * e * math.sin(tl * 80), 3.0 * e * math.cos(tl * 70))
     f_beginner(ctx, tl, XB)
     f_alpha(ctx, tl, XA)
-    if 0.25 < tl < 2.5:
-        ha_pops(ctx, tl, XA, G1)
+    if LAUGH_T < tl < 3.2:
+        ha_pops(ctx, tl - LAUGH_T + 0.25, XA, G1)
     gx = G1 if tl < 5.9 else G1 - 22.0 * smoothstep((tl - 5.9) / 0.6)
     contact_shadow(ctx, gx, 0, 34)
     contact_shadow(ctx, gx + 58, 0, 34)
-    girl(ctx, gx, 0, 1.0, tl, "a", "laugh")
-    girl(ctx, gx + 58, 0, 0.98, tl, "b", "laugh")
+    girl(ctx, gx, 0, 1.0, tl, "a", "laugh" if tl >= LAUGH_T + 0.1 else "watch")
+    girl(ctx, gx + 58, 0, 0.98, tl, "b", "laugh" if tl >= LAUGH_T + 0.25 else "watch")
     if 5.7 < tl < 6.1:
         ctx.save()
         ctx.set_operator(cairo.OPERATOR_ADD)
