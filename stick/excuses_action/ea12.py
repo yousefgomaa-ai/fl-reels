@@ -617,7 +617,7 @@ def cam_of(t, pa, pt):
     dx, dy = abs(ax - tx), abs(ay - ty)
     z = clamp(min(900.0 / (dx + 330.0), 1500.0 / (dy + 560.0)), 0.66, 1.25)
     k = smoothstep((t - 15.5) / 1.4)
-    return (lerp(cx, 330.0, k), lerp(cy, -320.0, k), lerp(z, 0.72, k))
+    return (lerp(cx, 240.0, k), lerp(cy, -320.0, k), lerp(z, 0.70, k))
 
 
 def render_frame(t):
