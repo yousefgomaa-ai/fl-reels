@@ -397,7 +397,7 @@ def gym_bg2(ctx, t, cam, **kw):
     dim = kw.get("dim", 1.0)
     ctx.save()
     ctx.set_operator(cairo.OPERATOR_ADD)
-    for cxs in (230.0, 540.0, 850.0):
+    for cxs in (300.0, 600.0, 900.0):
         g = cairo.LinearGradient(0, 150, 0, 1300)
         g.add_color_stop_rgba(0, 0.75, 0.88, 1.0, 0.20 * dim)
         g.add_color_stop_rgba(1, 0.75, 0.88, 1.0, 0.0)
@@ -683,8 +683,8 @@ def f_trans(ctx, tl):
 def f_final(ctx, tl):
     t = T_FIN + tl
     XH, XA, G1, G2 = -128.0, 62.0, 166.0, 218.0
-    cx = lerp(-10.0, 28.0, smoothstep(tl / 4.0))
-    z = 2.45 + 0.15 * smoothstep((tl - 3.0) / 3.0)
+    cx = lerp(-14.0, 22.0, smoothstep(tl / 4.0))
+    z = 2.28 + 0.12 * smoothstep((tl - 3.0) / 3.0)
     cam = (cx, -190.0, z)
     gym_bg(ctx, t, cam)
     begin(ctx, cam)
