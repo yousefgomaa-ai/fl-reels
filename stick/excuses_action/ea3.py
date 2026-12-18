@@ -21,6 +21,21 @@ from ea import (W, H, FPS, HERE, WHITE, GOLD, RED, GREY, CREAM, SAND, INK, clamp
                 hn, ik2, draw_char, radial, col, text, text_w, rrect, light_cone, disc, HIP_H)
 
 CH = 12.0
+CH_LENS = [12.0, 12.0, 12.0]                 # chapter lengths (ea4 shortens the first two)
+HDR_OLD = None                                # [(line 1, line 2), ...] per chapter: the old-system serif header (cream line, gold line) instead of the marker words
+END_CARD = None                               # (line 1, line 2): the old-system black end card (cream line, gold line) replaces the win text
+END_GOLD = (232, 190, 86)
+HDR_APPEAR = 0.7                              # when the chapter header shows up, after the top is reached
+
+
+def ch_starts():
+    return [0.0, CH_LENS[0], CH_LENS[0] + CH_LENS[1], CH_LENS[0] + CH_LENS[1] + CH_LENS[2]]
+
+
+def chapter_of(t):
+    st = ch_starts()
+    idx = 0 if t < st[1] else (1 if t < st[2] else 2)
+    return idx, t - st[idx]
 DUR = 36.0
 NF = int(DUR * FPS)
 WATERMARK = ea.WATERMARK
@@ -705,6 +720,22 @@ def marker_words(ctx, words, red, cx, y, size, k, face="serif"):
         x += ws[i] + gap
 
 
+def old_lines(ctx, l1, l2, k1, k2):
+    shade = cairo.LinearGradient(0, 300, 0, 640)
+    shade.add_color_stop_rgba(0, 0, 0, 0, 0.0)
+    shade.add_color_stop_rgba(0.35, 0, 0, 0, 0.55 * max(k1, k2))
+    shade.add_color_stop_rgba(1, 0, 0, 0, 0.0)
+    ctx.set_source(shade)
+    ctx.rectangle(0, 300, W, 340)
+    ctx.fill()
+    for line, y, colr, kk in ((l1, 420, CREAM, k1), (l2, 512, END_GOLD, k2)):
+        size = 74.0
+        w_ = text_w(ctx, line, size, "serif")
+        if w_ > 960:
+            size *= 960.0 / w_
+        text(ctx, line, W / 2, y + 12 * (1 - kk), size, colr, kk, face="serif", stroke=False)
+
+
 def ui(ctx, ch, u, cam, pe, pa, idx):
     lab, val = ch.counter(u)
     a = smoothstep(prog(u, 0.2, 0.7))
@@ -727,11 +758,16 @@ def ui(ctx, ch, u, cam, pe, pa, idx):
                 text(ctx, nm, p[0] + 8, p[1], 30, CREAM, kk, face="mono", track=6)
     for b in ch.bubbles:
         ea.bubble(ctx, *b, u, cam, pe, pa)
-    if u > ch.t_top + 0.7:
-        k = ease_out_cubic(prog(u, ch.t_top + 0.7, ch.t_top + 1.2)) * ((1 - smoothstep(prog(u, 11.55, 11.9))) if idx < 2 else 1.0)
-        if idx < 2:
+    if u > ch.t_top + HDR_APPEAR:
+        Lc = CH_LENS[idx]
+        k = ease_out_cubic(prog(u, ch.t_top + HDR_APPEAR, ch.t_top + HDR_APPEAR + 0.5)) * ((1 - smoothstep(prog(u, Lc - 0.45, Lc - 0.1))) if idx < 2 else 1.0)
+        if idx < 2 and HDR_OLD is not None:
+            fo = 1.0 - smoothstep(prog(u, Lc - 0.45, Lc - 0.1))
+            old_lines(ctx, HDR_OLD[idx][0], HDR_OLD[idx][1], ease_out_cubic(prog(u, ch.t_top + HDR_APPEAR, ch.t_top + HDR_APPEAR + 0.4)) * fo,
+                      ease_out_cubic(prog(u, ch.t_top + HDR_APPEAR + 0.25, ch.t_top + HDR_APPEAR + 0.65)) * fo)
+        elif idx < 2:
             marker_words(ctx, ch.header[0], ch.header[1], W / 2, 400, 74, k)
-        else:
+        elif END_CARD is None:
             marker_words(ctx, list(WIN_WORDS), 1, W / 2, 420, 132, k)
             if u > ch.t_top + 1.4:
                 text(ctx, "FOLLOW FOR MORE", W / 2, 520, 38, CREAM, smoothstep(prog(u, ch.t_top + 1.4, ch.t_top + 1.9)), face="mono", track=10)
@@ -740,8 +776,7 @@ def ui(ctx, ch, u, cam, pe, pa, idx):
 
 def render_frame(t):
     """PURE: a function of the time only. returns BGR uint8 (H, W, 3)"""
-    idx = min(2, int(t // CH))
-    u = t - idx * CH
+    idx, u = chapter_of(t)
     ch = CHS[idx]
     surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, W, H)
     ctx = cairo.Context(surf)
@@ -765,12 +800,35 @@ def render_frame(t):
     s2.flush()
     res = np.ndarray((H, W, 4), np.uint8, s2.get_data())[..., :3].copy()
     k = 1.0                                                          # 0.5 s fade to black between challenges, 0.4 s at the very end
-    for te in (CH, 2 * CH):
+    for te in ch_starts()[1:3]:
         if te - 0.5 < t <= te:
             k = min(k, (te - t) / 0.5)
         if te <= t < te + 0.5:
             k = min(k, (t - te) / 0.5)
     k = min(k, (DUR - t) / 0.4 + 0.0)
+    if END_CARD is not None and idx == 2 and u >= ch.t_top + 0.2:
+        # the old-system two serif lines (cream, then gold) sit over the last scene: no extra running time
+        bg = np.ascontiguousarray(np.dstack([res, np.full((H, W), 255, np.uint8)]))
+        s3 = cairo.ImageSurface.create_for_data(bg, cairo.FORMAT_ARGB32, W, H, W * 4)
+        c3 = cairo.Context(s3)
+        c3.set_antialias(cairo.ANTIALIAS_BEST)
+        k0 = ease_out_cubic(prog(u, ch.t_top + 0.2, ch.t_top + 0.8))
+        shade = cairo.LinearGradient(0, 300, 0, 640)
+        shade.add_color_stop_rgba(0, 0, 0, 0, 0.0)
+        shade.add_color_stop_rgba(0.35, 0, 0, 0, 0.55 * k0)
+        shade.add_color_stop_rgba(1, 0, 0, 0, 0.0)
+        c3.set_source(shade)
+        c3.rectangle(0, 300, W, 340)
+        c3.fill()
+        for j, (line, y, colr) in enumerate(((END_CARD[0], 420, CREAM), (END_CARD[1], 512, END_GOLD))):
+            kk = ease_out_cubic(prog(u, ch.t_top + 0.3 + 0.7 * j, ch.t_top + 0.9 + 0.7 * j))
+            size = 74.0
+            w_ = text_w(c3, line, size, "serif")
+            if w_ > 960:
+                size *= 960.0 / w_
+            text(c3, line, W / 2, y + 12 * (1 - kk), size, colr, kk, face="serif", stroke=False)
+        s3.flush()
+        res = np.ndarray((H, W, 4), np.uint8, s3.get_data())[..., :3].copy()
     return (res * clamp(k)).astype(np.uint8) if k < 0.999 else res
 
 
@@ -816,9 +874,9 @@ def motion_report():
     pc = None
     for f in range(NF):
         t = f / FPS
-        idx = min(2, int(t // CH))
-        c = CHS[idx].cam(t - idx * CH)
-        if pc and int(t // CH) == int((t - 1 / FPS) // CH):
+        idx, u_ = chapter_of(t)
+        c = CHS[idx].cam(u_)
+        if pc and idx == chapter_of(t - 1 / FPS)[0]:
             mx = max(mx, abs(c[0] - pc[0]) * c[2], abs(c[1] - pc[1]) * c[2])
         pc = c
     out.append(f"camera: max per-frame pan {mx:.1f}px")

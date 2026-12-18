@@ -21,6 +21,12 @@ from ea3 import cam_from, with_shake, begin_world, particles_generic, aura_draw,
 ea3.NAME_E, ea3.NAME_A = "COMFORT", "GROWTH"
 ea3.WIN_WORDS = ("GROWTH", "WINS")
 ea3.OUT_NAME = "comfort_growth_60fps.mp4"
+ea3.CH_LENS = [11.4, 11.0, 12.0]               # shorter celebrations after the first two challenges
+ea3.END_CARD = ("COMFORT IS EASY.", "GROWTH IS WORTH IT.")
+ea3.HDR_OLD = [("GROW WHERE", "IT'S HARD."), ("FEAR FADES", "AS YOU WALK.")]
+ea3.HDR_APPEAR = -0.8                          # the lesson shows while he is still finishing the climb
+ea3.DUR = sum(ea3.CH_LENS)
+ea3.NF = int(ea3.DUR * ea3.FPS)
 ea3.WATERMARK = ea.WATERMARK
 
 
@@ -1085,7 +1091,7 @@ def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else "stills"
     if mode == "stills":
         os.makedirs(os.path.join(HERE, "qa4"), exist_ok=True)
-        ts = [float(x) for x in sys.argv[2:]] or [0.3, 1.8, 4.0, 6.5, 8.5, 10.4, 12.3, 14.0, 16.0, 18.5, 20.8, 22.5, 24.3, 26.0, 28.5, 30.5, 33.0, 35.0]
+        ts = [float(x) for x in sys.argv[2:]] or [9.4, 9.9, 10.2, 10.7, 20.0, 20.6, 21.0, 21.4, 32.2, 33.0, 34.0]
         with Pool(4) as pool:
             frs = pool.map(render_frame, ts)
         cw, ch_, cols = 360, 640, 6
