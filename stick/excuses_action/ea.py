@@ -465,7 +465,7 @@ def draw_char(ctx, r, who, t, tint=0.0, flat=None):
         ctx.paint()
         ctx.restore()
     if who == "A":                                                 # the hero's red scarf: a knot at the neck and a tail that flutters behind him
-        sc_col = (226, 50, 52)
+        sc_col = flat or (226, 50, 52)
         base_pts = [(N[0] - 2, N[1] + 3)]
         for i in range(1, 8):
             f = i / 7.0
@@ -503,7 +503,7 @@ def draw_char(ctx, r, who, t, tint=0.0, flat=None):
     capsule(ctx, aR, (aR[0] + 11, aR[1] + 1), 4.0, 3.2, body)
     capsule(ctx, sh, eN, 4.8 * wide, 3.8 * wide, body)
     capsule(ctx, eN, hN, 3.8 * wide, 3.2 * wide, body)
-    if who == "A":                                                 # gold wristbands
+    if False:                                                      # (wristbands removed: the hero's only accessory is the red scarf)
         for e_, h_ in ((eN, hN), (eF, hF)):
             d = math.hypot(h_[0] - e_[0], h_[1] - e_[1]) or 1
             p0 = (h_[0] - (h_[0] - e_[0]) / d * 7, h_[1] - (h_[1] - e_[1]) / d * 7)
