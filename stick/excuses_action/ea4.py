@@ -628,65 +628,166 @@ def sky_bridge(ctx, t, cam):
 
 
 def sky_gap(ctx, t, cam):
-    """a volcanic night: a huge volcano with a glowing crater and lava rivers, ash smoke, jagged black ridges"""
-    g = cairo.LinearGradient(0, 0, 0, H)
+    """ASHFALL: a black eclipse with a burning ring, a giant erupting volcano throwing lava bombs, volcanic lightning in the ash,
+    floating obsidian isles streaming lava falls, a glowing lava sea"""
     dawn = smoothstep((t - 9.0) / 2.5)
-    g.add_color_stop_rgb(0, *[lerp(a, b, dawn) / 255 for a, b in zip((6, 5, 6), (44, 28, 26))])
-    g.add_color_stop_rgb(0.6, *[lerp(a, b, dawn) / 255 for a, b in zip((24, 14, 14), (110, 64, 50))])
-    g.add_color_stop_rgb(1, *[lerp(a, b, dawn) / 255 for a, b in zip((52, 26, 18), (190, 120, 80))])
+    g = cairo.LinearGradient(0, 0, 0, H)
+    stops = ((0.0, (10, 6, 24), (60, 40, 84)), (0.34, (44, 12, 44), (130, 60, 96)), (0.60, (120, 30, 36), (230, 110, 90)),
+             (0.80, (236, 100, 38), (255, 170, 100)), (1.0, (255, 176, 72), (255, 214, 140)))
+    for pos, a, b in stops:
+        g.add_color_stop_rgb(pos, *[lerp(x, y, dawn * 0.8) / 255 for x, y in zip(a, b)])
     ctx.set_source(g)
     ctx.paint()
-    vx, vy = W * 0.68 - cam[0] * 0.04, H * 0.30 - cam[1] * cam[2] * 0.02       # the volcano
-    ctx.set_source_rgb(0.06, 0.02, 0.04)
-    ctx.move_to(vx - 620, H * 0.74)
-    ctx.line_to(vx - 90, vy + 40)
-    ctx.line_to(vx - 50, vy)
-    ctx.line_to(vx + 50, vy + 6)
-    ctx.line_to(vx + 100, vy + 42)
-    ctx.line_to(vx + 640, H * 0.74)
+    cx, cy, z = cam[0], cam[1], cam[2]
+    # stars in the upper dark
+    for i in range(60):
+        ctx.set_source_rgba(1.0, 0.9, 0.85, (0.15 + 0.5 * hn(i + 5)) * (0.5 + 0.5 * math.sin(t * 2 + i)) * (1 - dawn))
+        ctx.arc(hn(i) * W, hn(i + 50) * H * 0.40, 0.8 + 1.1 * hn(i + 9), 0, 2 * math.pi)
+        ctx.fill()
+    # the eclipse: a black disc, a burning ring, a diamond flare
+    ex, ey = W * 0.76 - cx * 0.01, H * 0.13 - cy * z * 0.01
+    radial(ctx, (ex, ey), 560, (255, 120, 50), 0.40)
+    radial(ctx, (ex, ey), 260, (255, 190, 110), 0.45)
+    ctx.set_source_rgb(0.015, 0.008, 0.02)
+    ctx.arc(ex, ey, 128, 0, 2 * math.pi)
+    ctx.fill()
+    ctx.set_source_rgba(1.0, 0.82, 0.5, 0.95)
+    ctx.set_line_width(6)
+    ctx.arc(ex, ey, 130, 0, 2 * math.pi)
+    ctx.stroke()
+    ctx.set_source_rgba(1.0, 0.55, 0.2, 0.45)
+    ctx.set_line_width(20)
+    ctx.arc(ex, ey, 136, 0, 2 * math.pi)
+    ctx.stroke()
+    fa = 0.6 + 0.2 * t
+    radial(ctx, (ex + 130 * math.cos(fa), ey + 130 * math.sin(fa)), 80, (255, 245, 220), 0.95)
+    # the volcano and its eruption
+    vx, vy = W * 0.30 - cx * 0.04, H * 0.38 - cy * z * 0.02
+    ctx.set_source_rgb(0.05, 0.015, 0.05)
+    ctx.move_to(vx - 760, H * 0.80)
+    ctx.line_to(vx - 120, vy + 70)
+    ctx.line_to(vx - 56, vy)
+    ctx.line_to(vx + 60, vy + 8)
+    ctx.line_to(vx + 130, vy + 76)
+    ctx.line_to(vx + 780, H * 0.80)
     ctx.close_path()
     ctx.fill()
-    radial(ctx, (vx, vy - 10), 300, (255, 110, 40), 0.34)
-    ctx.set_source_rgba(1.0, 0.62, 0.2, 0.95)
-    ctx.move_to(vx - 52, vy + 2)
-    ctx.line_to(vx + 52, vy + 8)
-    ctx.line_to(vx + 30, vy + 20)
-    ctx.line_to(vx - 36, vy + 16)
+    for k, (ox, bx, cw_) in enumerate(((-40, -330, 0.9), (-12, -120, 0.6), (18, 70, 1.0), (44, 330, 0.7))):   # four uneven lava rivers, glowing wide and hot narrow
+        path = ((vx + ox, vy + 16), (vx + ox + bx * 0.25, vy + 150), (vx + ox + bx * 0.9 + 60 * hn(k), vy + 300), (vx + bx, H * 0.80))
+        for wdt, alp, rgb in ((16 * cw_, 0.25, (1.0, 0.35, 0.1)), (7 * cw_, 0.85, (1.0, 0.55, 0.14)), (2.6 * cw_, 1.0, (1.0, 0.9, 0.5))):
+            ctx.set_source_rgba(*rgb, alp)
+            ctx.set_line_width(wdt)
+            ctx.move_to(*path[0])
+            ctx.curve_to(*path[1], *path[2], *path[3])
+            ctx.stroke()
+    radial(ctx, (vx, vy + 10), 420, (255, 120, 40), 0.55)
+    ctx.set_source_rgba(1.0, 0.78, 0.35, 1.0)
+    ctx.move_to(vx - 58, vy + 2)
+    ctx.line_to(vx + 58, vy + 10)
+    ctx.line_to(vx + 32, vy + 24)
+    ctx.line_to(vx - 38, vy + 20)
     ctx.close_path()
     ctx.fill()
-    for k in range(5):                                                # lava streams down the flank
-        sx = vx + (k - 2) * 26
-        ctx.set_source_rgba(1.0, 0.45 + 0.1 * k, 0.12, 0.85)
-        ctx.set_line_width(5 - k * 0.5)
-        ctx.move_to(sx, vy + 14)
-        ctx.curve_to(sx + 30 * (k - 2), vy + 120, sx - 40 * (k - 2), vy + 260, sx + 80 * (k - 2), H * 0.74)
+    for i in range(16):                                               # towering ash plume, lit orange from below
+        ph = (t * 0.10 + hn(i)) % 1.0
+        px, py, pr = vx + 60 * math.sin(i * 2 + t * 0.3) + ph * 160, vy - ph * 700, 50 + ph * 150
+        ctx.set_source_rgba(0.09, 0.04, 0.07, 0.62 * (1 - ph))
+        ctx.arc(px, py, pr, 0, 2 * math.pi)
+        ctx.fill()
+        radial(ctx, (px, py + pr * 0.4), pr * 1.1, (255, 110, 40), 0.20 * (1 - ph))
+    fl = int(t * 1.3)
+    if hn(fl + 7) > 0.45 and (t * 1.3) % 1.0 < 0.16:                  # volcanic lightning in the ash
+        r_ = hn(fl + 3)
+        x, y = vx + 40 + 120 * r_, vy - 380
+        ctx.save()
+        ctx.set_operator(cairo.OPERATOR_ADD)
+        ctx.set_source_rgba(0.85, 0.82, 1.0, 0.95)
+        ctx.set_line_width(4)
+        ctx.move_to(x, y)
+        for j in range(9):
+            x += (hn(fl * 9 + j) - 0.5) * 90 + 10
+            y += 62
+            ctx.line_to(x, y)
         ctx.stroke()
-    for i in range(14):                                               # ash plume
-        ph = (t * 0.12 + hn(i)) % 1.0
-        ctx.set_source_rgba(0.10, 0.05, 0.06, 0.55 * (1 - ph))
-        ctx.arc(vx + 40 * math.sin(i * 2 + t * 0.3) + ph * 120, vy - ph * 520, 40 + ph * 110, 0, 2 * math.pi)
+        radial(ctx, (vx + 60, vy - 340), 380, (190, 170, 255), 0.30)
+        ctx.restore()
+    for i in range(34):                                               # lava bombs on glowing arcs
+        ph = (t * 0.42 + hn(i + 20)) % 1.0
+        V, Gg = 900.0 * (0.6 + 0.4 * hn(i + 31)), 1150.0
+        bx0 = (hn(i + 40) - 0.5) * 760.0
+        for tr in range(5):
+            p2 = ph - tr * 0.018
+            if p2 < 0:
+                continue
+            x = vx + bx0 * p2
+            y = vy - V * p2 + Gg * p2 * p2
+            if y > H * 0.78:
+                continue
+            ctx.save()
+            ctx.set_operator(cairo.OPERATOR_ADD)
+            ctx.set_source_rgba(1.0, 0.62 - 0.07 * tr, 0.2, (1.0 - tr * 0.2) * (1 - ph) * 0.9)
+            ctx.arc(x, y, 4.2 - 0.6 * tr, 0, 2 * math.pi)
+            ctx.fill()
+            ctx.restore()
+    # floating obsidian isles on two depths, with lava falls
+    for layer, (par, ybase, sz, shade) in enumerate(((0.10, 0.46, 0.7, 0.0), (0.22, 0.56, 1.0, 0.3))):
+        off = cx * z * par
+        step = 760.0
+        k0 = int(off // step) - 1
+        for j in range(4):
+            gi = k0 + j
+            x0 = gi * step - off + 200 * hn(gi * 5 + layer)
+            y0 = H * (ybase + 0.10 * hn(gi * 3 + layer * 7)) - cy * z * par * 0.5
+            w_ = (300 + 220 * hn(gi * 7 + layer)) * sz
+            d_ = (200 + 160 * hn(gi * 11 + layer)) * sz
+            ctx.set_source_rgb(0.07 + 0.06 * shade, 0.04 + 0.02 * shade, 0.09 + 0.05 * shade)
+            ctx.move_to(x0, y0)
+            ctx.line_to(x0 + w_, y0)
+            ctx.line_to(x0 + w_ * 0.78, y0 + d_ * 0.55)
+            ctx.line_to(x0 + w_ * 0.52, y0 + d_)
+            ctx.line_to(x0 + w_ * 0.30, y0 + d_ * 0.50)
+            ctx.close_path()
+            ctx.fill()
+            ctx.set_source_rgba(1.0, 0.55, 0.22, 0.85)
+            ctx.set_line_width(3 * sz)
+            ctx.move_to(x0, y0)
+            ctx.line_to(x0 + w_, y0)
+            ctx.stroke()
+            lx = x0 + w_ * 0.52
+            ctx.save()
+            ctx.set_operator(cairo.OPERATOR_ADD)
+            for q in range(12):                                       # a thin lava fall pouring off the tip
+                qq = (q / 12.0 + t * 0.9) % 1.0
+                ctx.set_source_rgba(1.0, 0.6, 0.22, 0.85 * (1 - qq))
+                ctx.arc(lx + 3 * math.sin(q), y0 + d_ + qq * H * 0.35, 2.2 * sz, 0, 2 * math.pi)
+                ctx.fill()
+            ctx.restore()
+    # the lava sea at the bottom: waves of light and the eclipse's reflection
+    ys = H * 0.80
+    ls = cairo.LinearGradient(0, ys, 0, H)
+    ls.add_color_stop_rgb(0, 1.0, 0.50, 0.14)
+    ls.add_color_stop_rgb(0.4, 0.62, 0.16, 0.08)
+    ls.add_color_stop_rgb(1, 0.18, 0.04, 0.05)
+    ctx.set_source(ls)
+    ctx.rectangle(0, ys, W, H - ys)
+    ctx.fill()
+    for i in range(26):
+        y = ys + 8 + i * (H - ys) / 26.0 + 4 * math.sin(t * 1.1 + i)
+        ctx.set_source_rgba(1.0, 0.82 - 0.012 * i, 0.32, 0.55 * (1 - i / 30.0))
+        ctx.set_line_width(2 + i * 0.25)
+        ctx.move_to(0, y)
+        for xx in range(0, W + 40, 40):
+            ctx.line_to(xx, y + 5 * math.sin(xx * 0.02 + t * 1.6 + i))
+        ctx.stroke()
+    for i in range(20):                                               # reflection glitter under the eclipse
+        ctx.set_source_rgba(1.0, 0.85, 0.5, 0.18 + 0.3 * hn(i + int(t * 3)))
+        ctx.rectangle(ex - 130 + hn(i) * 260, ys + 6 + (i * 37) % (H - ys), 2 + 8 * hn(i + 4), 2)
         ctx.fill()
-    for layer, (par, base, c0, spike) in enumerate(((0.07, 0.70, (36, 10, 14), 220), (0.18, 0.78, (18, 5, 8), 300))):     # jagged black ridges
-        ctx.set_source_rgb(*[v / 255 for v in c0])
-        off = cam[0] * cam[2] * par
-        k0 = int(off // 140)
-        x = -(off % 140) - 140
-        ctx.move_to(x, H)
-        k = 0
-        while x < W + 280:
-            ctx.line_to(x, H * base - spike * hn(k0 + k + layer * 9) * 0.7 - cam[1] * cam[2] * par * 0.6)
-            ctx.line_to(x + 70, H * base - spike * (0.15 + 0.6 * hn(k0 + k * 7 + layer)) - cam[1] * cam[2] * par * 0.6)
-            x += 140
-            k += 1
-        ctx.line_to(W + 300, H)
-        ctx.close_path()
+    for i in range(80):                                               # embers rising across the whole sky
+        ph = (t * (0.10 + 0.12 * hn(i)) + hn(i + 4)) % 1.0
+        ctx.set_source_rgba(1.0, 0.6, 0.2, 0.7 * (1 - ph) * (0.5 + 0.5 * math.sin(t * 5 + i)))
+        ctx.arc((hn(i + 7) * W + ph * 80 + 30 * math.sin(t + i)) % W, H * 0.95 - ph * H * 0.95, 1.5 + 2.0 * hn(i + 9), 0, 2 * math.pi)
         ctx.fill()
-    for i in range(70):                                               # embers drifting in the sky
-        ph = (t * (0.08 + 0.1 * hn(i)) + hn(i + 4)) % 1.0
-        ctx.set_source_rgba(1.0, 0.55, 0.2, 0.5 * (1 - ph) * (0.5 + 0.5 * math.sin(t * 5 + i)))
-        ctx.arc((hn(i + 7) * W + ph * 60) % W, H * 0.9 - ph * H * 0.8, 1.5 + 1.5 * hn(i + 9), 0, 2 * math.pi)
-        ctx.fill()
-
 
 
 def draw_bridge(ctx, t, cam):
@@ -923,91 +1024,168 @@ def g_aura(t):
     return lerp(a, 1.0, smoothstep((t - G_TOP) / 0.8)) if t >= G_TOP else a
 
 
-def draw_gap(ctx, t, cam):
-    begin_world(ctx, cam)
-    rE, rA = rig_E_gap(t), rig_A_gap(t)
-    # the lava field in the gaps, then the basalt columns the runners stand on
-    gl = cairo.LinearGradient(0, GY_E + 20, 0, 900)
-    gl.add_color_stop_rgb(0, 0.40, 0.13, 0.04)
-    gl.add_color_stop_rgb(0.25, 0.20, 0.05, 0.02)
-    gl.add_color_stop_rgb(1, 0.10, 0.02, 0.02)
-    ctx.set_source(gl)
-    ctx.rectangle(-1700, GY_E + 20, 4600, 1400)
+def gap_slab(ctx, t, x0, x1, y, lit, seed):
+    """a floating obsidian slab: a bevelled top, a runic front, a jagged faceted underside with lava drips"""
+    w_ = x1 - x0
+    ctx.set_source_rgb(0.12, 0.07, 0.14)
+    ctx.rectangle(x0, y, w_, 46)
     ctx.fill()
-    for i in range(40):                                               # slow lava crust, bright cracks
-        y = GY_E + 40 + i * 26 + 6 * math.sin(t * 0.8 + i)
-        ctx.set_source_rgba(1.0, 0.7 + 0.2 * hn(i), 0.25, 0.22 + 0.2 * hn(i + 3))
-        x0 = -1700 + (hn(i + 9) * 3000 + t * (10 + 12 * hn(i))) % 3000
-        ctx.rectangle(x0, y, 120 + 220 * hn(i + 5), 3)
+    ctx.set_source_rgb(0.20, 0.11, 0.20)
+    ctx.move_to(x0, y)
+    ctx.line_to(x1, y)
+    ctx.line_to(x1 - 14, y + 12)
+    ctx.line_to(x0 + 14, y + 12)
+    ctx.close_path()
+    ctx.fill()
+    n = max(3, int(w_ // 70))
+    depth = 170 + 110 * hn(seed)
+    hub = (x0 + w_ / 2, y + 46)
+    prev = (x0, y + 46)
+    for j in range(1, n + 1):
+        px = x0 + w_ * j / n
+        py = y + 46 + (depth * (0.35 + 0.65 * (1 - abs(2.0 * j / n - 1.0)))) * (0.75 + 0.25 * hn(seed * 7 + j))
+        if j == n:
+            py = y + 46
+        k = 0.45 + 0.45 * hn(seed * 13 + j)
+        ctx.set_source_rgb(0.06 + 0.10 * k, 0.035 + 0.05 * k, 0.08 + 0.09 * k)
+        ctx.move_to(*hub)
+        ctx.line_to(*prev)
+        ctx.line_to(px, py)
+        ctx.close_path()
         ctx.fill()
-    radial(ctx, (400, GY_A + 200), 900, (255, 100, 30), 0.07)
-    for q in range(26):                                               # bubbles and sparks leaping out of the lava
+        prev = (px, py)
+    ctx.set_source_rgba(0.0, 0.0, 0.0, 0.5)                          # the glowing seam where slab and rock meet
+    ctx.rectangle(x0, y + 44, w_, 3)
+    ctx.fill()
+    rc = (0.47, 1.0, 0.78) if lit else (1.0, 0.45, 0.2)
+    pul = 0.65 + 0.35 * math.sin(t * 3.0 + seed)
+    ctx.save()
+    ctx.set_operator(cairo.OPERATOR_ADD)
+    ctx.set_source_rgba(*rc, 0.95 if lit else 0.55)
+    ctx.set_line_width(4)
+    ctx.move_to(x0, y - 1)
+    ctx.line_to(x1, y - 1)
+    ctx.stroke()
+    ctx.set_source_rgba(*rc, 0.55 * pul)                             # runes along the front face
+    ctx.set_line_width(2.4)
+    for j in range(int(w_ // 38)):
+        rx = x0 + 22 + j * 38
+        ctx.move_to(rx, y + 14)
+        ctx.line_to(rx + 10 * (1 if hn(seed + j) > 0.5 else -1), y + 24)
+        ctx.line_to(rx, y + 34)
+        ctx.stroke()
+    gh = cairo.LinearGradient(0, y + 40, 0, y + depth + 60)          # the lava sea lights the belly of the rock
+    gh.add_color_stop_rgba(0, 1.0, 0.4, 0.1, 0.0)
+    gh.add_color_stop_rgba(1, 1.0, 0.45, 0.12, 0.38)
+    ctx.set_source(gh)
+    ctx.rectangle(x0, y + 40, w_, depth + 20)
+    ctx.fill()
+    for j in range(max(2, int(w_ // 160))):                          # drips falling into the sea
+        dx = x0 + w_ * (0.15 + 0.7 * hn(seed * 3 + j))
+        for q in range(3):
+            qq = (t * 0.7 + hn(j * 5 + q) + q / 3.0) % 1.0
+            ctx.set_source_rgba(1.0, 0.65, 0.25, 0.9 * (1 - qq))
+            ctx.arc(dx, y + 60 + depth * 0.5 + qq * 380, 2.6, 0, 2 * math.pi)
+            ctx.fill()
+    ctx.restore()
+
+
+def gap_gate(ctx, t, gx, gy):
+    """the goal: a towering obsidian arch with a golden portal and a beam to the sky"""
+    pa = smoothstep(t / 9.0)
+    ctx.save()
+    ctx.set_operator(cairo.OPERATOR_ADD)
+    bm = cairo.LinearGradient(0, gy - 1000, 0, gy - 100)
+    bm.add_color_stop_rgba(0, 1.0, 0.85, 0.45, 0.0)
+    bm.add_color_stop_rgba(1, 1.0, 0.85, 0.45, 0.20 + 0.25 * pa)
+    ctx.set_source(bm)
+    ctx.move_to(gx - 60, gy - 100)
+    ctx.line_to(gx + 60, gy - 100)
+    ctx.line_to(gx + 170, gy - 1000)
+    ctx.line_to(gx - 170, gy - 1000)
+    ctx.close_path()
+    ctx.fill()
+    ctx.restore()
+    for sg in (-1, 1):
+        ctx.set_source_rgb(0.04, 0.02, 0.06)
+        ctx.move_to(gx + sg * 96 - 26, gy)
+        ctx.line_to(gx + sg * 96 + 26, gy)
+        ctx.line_to(gx + sg * 82 + 16, gy - 300)
+        ctx.line_to(gx + sg * 82 - 18, gy - 318)
+        ctx.close_path()
+        ctx.fill()
+        ctx.set_source_rgba(1.0, 0.8, 0.4, 0.8)
+        ctx.set_line_width(3)
+        ctx.move_to(gx + sg * 82 - sg * 16, gy - 20)
+        ctx.line_to(gx + sg * 82 - sg * 12, gy - 300)
+        ctx.stroke()
+    ctx.set_source_rgb(0.04, 0.02, 0.06)
+    ctx.move_to(gx - 150, gy - 296)
+    ctx.line_to(gx + 150, gy - 296)
+    ctx.line_to(gx + 112, gy - 356)
+    ctx.line_to(gx - 112, gy - 356)
+    ctx.close_path()
+    ctx.fill()
+    ctx.save()
+    ctx.set_operator(cairo.OPERATOR_ADD)
+    pg = cairo.RadialGradient(gx, gy - 150, 0, gx, gy - 150, 150)
+    pg.add_color_stop_rgba(0, 1.0, 0.96, 0.78, 0.95 * (0.3 + 0.7 * pa))
+    pg.add_color_stop_rgba(1, 1.0, 0.6, 0.2, 0.0)
+    ctx.set_source(pg)
+    ctx.rectangle(gx - 90, gy - 296, 180, 296)
+    ctx.fill()
+    for r_i in range(4):                                             # swirling portal rings
+        ctx.set_source_rgba(1.0, 0.9, 0.6, 0.55 * pa)
+        ctx.set_line_width(3)
+        a0 = t * (1.4 - 0.3 * r_i) + r_i
+        ctx.save()
+        ctx.translate(gx, gy - 150)
+        ctx.scale(0.55, 1.0)
+        ctx.arc(0, 0, 30 + 28 * r_i, a0, a0 + 3.2)
+        ctx.stroke()
+        ctx.restore()
+    ctx.restore()
+    radial(ctx, (gx, gy - 150), 380, (255, 200, 100), 0.30 + 0.3 * pa)
+
+
+def gap_env(ctx, t, rA):
+    # the world behind the runners: the lava sea far below, heat glow, and the slabs
+    ls = cairo.LinearGradient(0, GY_A + 330, 0, GY_A + 1000)
+    ls.add_color_stop_rgb(0, 1.0, 0.50, 0.16)
+    ls.add_color_stop_rgb(0.3, 0.55, 0.14, 0.08)
+    ls.add_color_stop_rgb(1, 0.14, 0.03, 0.05)
+    ctx.set_source(ls)
+    ctx.rectangle(-1700, GY_A + 330, 4600, 900)
+    ctx.fill()
+    for i in range(34):
+        y = GY_A + 346 + i * 18 + 5 * math.sin(t * 1.2 + i)
+        ctx.set_source_rgba(1.0, 0.82, 0.35, 0.5 * (1 - i / 38.0))
+        ctx.set_line_width(2 + i * 0.12)
+        ctx.move_to(-1700, y)
+        for xx in range(-1700, 2900, 60):
+            ctx.line_to(xx, y + 6 * math.sin(xx * 0.02 + t * 1.8 + i))
+        ctx.stroke()
+    for q in range(34):                                               # lava bursts leaping out of the gaps
         ph = (t * (0.5 + 0.5 * hn(q)) + hn(q + 3)) % 1.0
         qx = -400 + hn(q + 11) * 1800
         ctx.save()
         ctx.set_operator(cairo.OPERATOR_ADD)
-        ctx.set_source_rgba(1.0, 0.6, 0.2, 0.9 * (1 - ph))
-        ctx.arc(qx + 20 * math.sin(q + t), GY_A + 60 - ph * 220 + 220 * ph * ph, 2.5, 0, 2 * math.pi)
+        ctx.set_source_rgba(1.0, 0.65, 0.22, 0.95 * (1 - ph))
+        ctx.arc(qx + 24 * math.sin(q + t), GY_A + 340 - ph * 500 + 520 * ph * ph, 3.0, 0, 2 * math.pi)
         ctx.fill()
         ctx.restore()
     for lane, y in (("E", GY_E), ("A", GY_A)):
         plats = PLATS if lane == "A" else PLATS[:1]
         for pi_, (x0, x1) in enumerate(plats):
-            ncol = int(max(1, (x1 - x0) // 46))
-            cw = (x1 - x0) / ncol
-            for c in range(ncol):                                     # one hexagonal basalt column per slice, each a different length
-                cx_ = x0 + c * cw
-                depth = 120 + 330 * hn(c * 3 + pi_ * 17 + (0 if lane == "A" else 50))
-                k = 0.30 + 0.12 * (c % 3)
-                gc = cairo.LinearGradient(cx_, y, cx_ + cw, y)
-                gc.add_color_stop_rgb(0, 0.12 + k * 0.4, 0.09 + k * 0.25, 0.12 + k * 0.3)
-                gc.add_color_stop_rgb(1, 0.05, 0.03, 0.06)
-                ctx.set_source(gc)
-                ctx.move_to(cx_, y)
-                ctx.line_to(cx_ + cw, y)
-                ctx.line_to(cx_ + cw, y + depth)
-                ctx.line_to(cx_ + cw / 2, y + depth + 22)
-                ctx.line_to(cx_, y + depth)
-                ctx.close_path()
-                ctx.fill()
-                ctx.set_source_rgba(0.0, 0.0, 0.0, 0.55)
-                ctx.set_line_width(2)
-                ctx.move_to(cx_, y)
-                ctx.line_to(cx_, y + depth)
-                ctx.stroke()
             lit = lane == "A" and (rA["pelvis"][0] > x0 + 20 or t > G_LAND)
-            ctx.set_source_rgba(*((0.47, 1.0, 0.78, 0.95) if lit else (1.0, 0.50, 0.25, 0.65)))
-            ctx.set_line_width(4)
-            ctx.move_to(x0, y - 2)
-            ctx.line_to(x1, y - 2)
-            ctx.stroke()
-            ctx.save()
-            ctx.set_operator(cairo.OPERATOR_ADD)
-            gh = cairo.LinearGradient(0, y + 20, 0, y + 200)           # the lava lights the foot of the columns
-            gh.add_color_stop_rgba(0, 1.0, 0.4, 0.1, 0.0)
-            gh.add_color_stop_rgba(1, 1.0, 0.4, 0.1, 0.30)
-            ctx.set_source(gh)
-            ctx.rectangle(x0, y + 20, x1 - x0, 180)
-            ctx.fill()
-            ctx.restore()
-    # the goal: a glowing obsidian gate on the last column
-    gx, gy = 1560.0, GY_A - 2
-    for sg in (-1, 1):
-        ctx.set_source_rgb(0.05, 0.03, 0.06)
-        ctx.move_to(gx + sg * 70 - 16, gy)
-        ctx.line_to(gx + sg * 70 + 16, gy)
-        ctx.line_to(gx + sg * 62 + 10, gy - 230)
-        ctx.line_to(gx + sg * 62 - 10, gy - 238)
-        ctx.close_path()
-        ctx.fill()
-    ctx.set_source_rgb(0.05, 0.03, 0.06)
-    ctx.move_to(gx - 100, gy - 232)
-    ctx.line_to(gx + 100, gy - 232)
-    ctx.line_to(gx + 80, gy - 262)
-    ctx.line_to(gx - 80, gy - 262)
-    ctx.close_path()
-    ctx.fill()
-    radial(ctx, (gx, gy - 120), 260, GOLD, 0.25 + 0.4 * smoothstep(t / 9))
+            gap_slab(ctx, t, x0, x1, y, lit, pi_ * 5 + (0 if lane == "A" else 3))
+    gap_gate(ctx, t, 1560.0, GY_A - 2)
+
+
+def draw_gap(ctx, t, cam):
+    begin_world(ctx, cam)
+    rE, rA = rig_E_gap(t), rig_A_gap(t)
+    gap_env(ctx, t, rA)
 
     light_cone(ctx, "E", rE, 1.0 if t < 5.6 else 0.0 if t > 8.2 else lerp(1.0, 0.2, prog(t, 5.6, 8.2)) * (0.55 + 0.45 * (0.5 + 0.5 * math.sin(t * 31) * math.sin(t * 17))))
     pe = draw_char(ctx, rE, "E", t, tint=smoothstep((t - 5.6) / 2.6))
