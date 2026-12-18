@@ -141,7 +141,7 @@ def concrete(seed, dark=0.10):
 
 
 # ===================================================================================================== the set
-def build_scene(t, cam):
+def build_scene(t, cam, dT=3000.0):
     S = Scene(cam)
     # floor: a big blue-grey carpet
     S.poly([(-1500, -1300, 0), (2600, -1300, 0), (2600, 1300, 0), (-1500, 1300, 0)], (0.13, 0.165, 0.27), depth=9000.0)
@@ -187,30 +187,75 @@ def build_scene(t, cam):
         def num(ctx, q=q, sc=sc, k=k, a=a):
             text(ctx, str(k), q[0] + 12 * sc, q[1], 14 * sc * 1.2, (60, 42, 28), 0.85 * a, face="mono", stroke=False)
         S.items.append((q[2] - 0.5, num))
-    # ------------------------------------------------------------------ the escalator (FAR lane)
+    # ------------------------------------------------------------------ the escalator (FAR lane): a real one
     e0, e1 = V_TAL - ES_W, V_TAL + ES_W
     red = ea12.esc_state(t)
     off = ea12.esc_x(t) + DELTA
-    S.poly([(0, e0, 0), (XE, e0, -TOP), (XE, e0, -TOP - 74), (113, e0, 0)], (0.07, 0.075, 0.09))
-    S.poly([(0, e1, 0), (XE, e1, -TOP), (XE, e1, -TOP - 74), (113, e1, 0)], (0.05, 0.055, 0.07), depth=cam.proj((XE / 2, e1, 200))[2] + 5)
+    st = (1.0, 0.18, 0.12) if red else (0.30, 1.0, 0.55)
+    blink = (0.55 + 0.45 * math.sin(t * 9.0)) if red and t < 10.0 else 1.0
+    dFAR, dNEAR = dT + 14.0, dT - 14.0                                                # far parts behind TALENT, near parts in front of him
+    TH = 78.0                                                                         # truss depth under the treads
+    SK = 34.0                                                                         # black skirt beside the treads
+    GL = 98.0                                                                         # glass balustrade height
+
+    def slope(u):
+        return u * M
+
+    # the truss body (near side), a glossy black steel box with a thin light line
+    S.poly([(0, e0, 0), (XE, e0, -TOP), (XE, e0, -TOP - TH), (TH / M * 0 + 119, e0, 0)], (0.06, 0.065, 0.08), depth=dNEAR + 2.0)
+    S.line((0, e0, -4), (XE, e0, -TOP - 4), (0.55, 0.62, 0.72), 1.6, 0.55)
+    # the far side body, behind the treads
+    S.poly([(0, e1, 0), (XE, e1, -TOP), (XE, e1, -TOP - TH), (119, e1, 0)], (0.04, 0.045, 0.06), depth=dFAR + 6.0)
+    # comb plates (yellow) at the foot and at the head, flat landings
+    S.poly([(-70, e0, 1), (0, e0, 1), (0, e1, 1), (-70, e1, 1)], (0.34, 0.31, 0.22), depth=dFAR + 4.0)
+    S.poly([(XE, e0, -TOP + 1), (XE + 70, e0, -TOP + 1), (XE + 70, e1, -TOP + 1), (XE, e1, -TOP + 1)], (0.34, 0.31, 0.22), depth=dFAR + 4.0)
+    for (ua, hh) in ((-6, 2.0), (XE + 6, -TOP + 2.0)):
+        S.line((ua, e0, hh), (ua, e1, hh), (1.0, 0.82, 0.25), 4.0, 0.95)
+    # the treads travelling with the belt: ridged tops, a dark riser lip and the yellow edge
     ph = off % DX
     for k in range(-1, int(XE / DX) + 2):
         ua = k * DX + ph
-        ub = ua + DX - 4
+        ub = ua + DX - 5
         if ua < 0 or ub > XE:
             continue
-        lt = 0.30 if k % 2 == 0 else 0.22
-        S.poly([(ua, e0, ua * M), (ub, e0, ub * M), (ub, e1, ub * M), (ua, e1, ua * M)], (lt, lt * 1.05, lt * 1.15))
-        S.line((ua, e0, ua * M), (ua, e1, ua * M), (1.0, 0.82, 0.25), 3.2, 0.95)
-    st = (1.0, 0.18, 0.12) if red else (0.30, 1.0, 0.55)
-    blink = (0.55 + 0.45 * math.sin(t * 9.0)) if red and t < 10.0 else 1.0
-    S.poly([(0, e0, 0), (XE, e0, -TOP), (XE, e0, -TOP + 92), (0, e0, 92)], (0.5, 0.75, 0.85), alpha=0.10)
-    S.line((0, e0, 28), (XE, e0, -TOP + 28), st, 3.6, 0.95 * blink, add=True)
-    for (vv, wd) in ((e0, 7.0), (e1, 7.0)):
-        S.line((0, vv, 92), (XE, vv, -TOP + 92), (0.02, 0.02, 0.03), wd, 1.0)
-    S.glow((-20, V_TAL, 12), 220, tuple(int(c * 255) for c in st), (0.55 if red else 0.40) * (0.7 + 0.3 * blink))
+        lt = 0.34 if k % 2 == 0 else 0.26
+        S.poly([(ua, e0 + 8, slope(ua)), (ub, e0 + 8, slope(ub)), (ub, e1 - 8, slope(ub)), (ua, e1 - 8, slope(ua))], (lt, lt * 1.04, lt * 1.12), depth=dFAR)
+        S.poly([(ua, e0 + 8, slope(ua) - 14), (ua, e1 - 8, slope(ua) - 14), (ua, e1 - 8, slope(ua)), (ua, e0 + 8, slope(ua))], (0.07, 0.07, 0.09), depth=dFAR - 0.5)
+        S.line((ua, e0 + 8, slope(ua)), (ua, e1 - 8, slope(ua)), (1.0, 0.82, 0.25), 3.4, 0.95)
+        for gi in range(1, 6):                                                        # grooves along the travel direction
+            vv = e0 + 8 + (e1 - e0 - 16) * gi / 6.0
+            S.line((ua + 4, vv, slope(ua + 4)), (ub - 2, vv, slope(ub - 2)), (0.05, 0.05, 0.07), 1.4, 0.7)
+    # the glass balustrades with their frames (far one behind TALENT, near one in front of him)
+    for (vv, dd, a_) in ((e1, dFAR - 1.0, 0.12), (e0, dNEAR, 0.16)):
+        S.poly([(0, vv, 0), (XE, vv, -TOP), (XE, vv, -TOP + GL), (0, vv, GL)], (0.55, 0.75, 0.92), alpha=a_, depth=dd)
+        for pu in range(0, int(XE) + 1, 104):
+            S.line((pu, vv, slope(pu)), (pu, vv, slope(pu) + GL), (0.62, 0.7, 0.8), 1.6, 0.55 if vv == e0 else 0.35)
+        S.line((0, vv, slope(0) + SK), (XE, vv, slope(XE) + SK), (0.05, 0.05, 0.06), 6.0, 1.0)
+        S.line((0, vv, slope(0) + 1), (XE, vv, slope(XE) + 1), (0.02, 0.02, 0.03), 3.0, 1.0)
+    # the status light strip on the near skirt (green while it runs, red when it fails)
+    S.line((0, e0, slope(0) + 16), (XE, e0, slope(XE) + 16), st, 4.2, 0.95 * blink, add=True)
+    S.line((0, e0, slope(0) + 16), (XE, e0, slope(XE) + 16), st, 12.0, 0.14 * blink, add=True)
+    # the handrails: thick rubber, curling down at both ends, with a highlight sliding along them
+    for (vv, dd) in ((e1, dFAR - 2.0), (e0, dNEAR - 1.0)):
+        pts = []
+        for k_ in range(0, 9):                                                         # the foot curl
+            uu = -64.0 + k_ * 8.0
+            pts.append((uu, vv, GL + 6 - 0.9 * max(0.0, -uu) * 0.7 - (64.0 + uu) * -0.0 * 0))
+        pts = [(-64.0 + 8.0 * k_, vv, slope(0) + GL - 38.0 * (1 - (k_ / 8.0)) ** 2) for k_ in range(0, 9)]
+        pts += [(u_, vv, slope(u_) + GL) for u_ in range(8, int(XE), 64)]
+        pts += [(XE + 8.0 * k_, vv, slope(XE) + GL - 38.0 * (k_ / 8.0) ** 2) for k_ in range(0, 9)]
+        for p0_, p1_ in zip(pts, pts[1:]):
+            S.line(p0_, p1_, (0.02, 0.02, 0.03), 11.0, 1.0)
+        for p0_, p1_ in zip(pts, pts[1:]):
+            S.line((p0_[0], p0_[1], p0_[2] + 3), (p1_[0], p1_[1], p1_[2] + 3), (0.4, 0.45, 0.52), 1.8, 0.5)
+        for q_ in range(7):
+            ua = ((q_ * 140.0 + off) % XE)
+            S.line((ua, vv, slope(ua) + GL + 3), (ua + 26, vv, slope(ua + 26) + GL + 3), (0.9, 0.95, 1.0), 2.4, 0.6)
+    # a pillar holding the middle of it, and the lights at its foot and head
+    S.box(XE * 0.5 - 22, XE * 0.5 + 22, V_TAL - 26, V_TAL + 26, 0, slope(XE * 0.5) - TH, (0.07, 0.07, 0.09), faces=("n", "e"))
+    S.glow((-30, V_TAL, 12), 230, tuple(int(c * 255) for c in st), (0.55 if red else 0.40) * (0.7 + 0.3 * blink))
     if red and t < 15.0:
-        S.glow((XE + 10, V_TAL, -TOP + 100), 160, (255, 40, 30), 0.55 * (0.5 + 0.5 * math.sin(t * 8.0)))
+        S.glow((XE + 20, V_TAL, -TOP + 110), 170, (255, 40, 30), 0.55 * (0.5 + 0.5 * math.sin(t * 8.0)))
     S.glow((300, V_HW - 200, 2), 520, (120, 160, 255), 0.16)
     S.glow((XE * 0.6, V_TAL, 2), 500, (120, 160, 255), 0.10)
     # warm light from above on the wall + the stairs
@@ -386,7 +431,8 @@ def render_frame(t):
     g.add_color_stop_rgb(1, 0.05, 0.06, 0.09)
     ctx.set_source(g)
     ctx.paint()
-    S = build_scene(t, cam)
+    dT = cam.proj(world_of(pt, DELTA, V_TAL))[2]
+    S = build_scene(t, cam, dT)
     info_t = add_character(S, None, pt, "E", DELTA, V_TAL, t)
     info_a = add_character(S, None, pa, "A", 0.0, V_HW, t, grip=grip)
     debris3d(S, t)
