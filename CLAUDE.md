@@ -23,6 +23,7 @@ Also read: `stick/WORKFLOW.md` (the owner's full rule book + channel data) and `
   faster with `warp(u, k)` (k about 4, distance-driven strides so the feet never slide), a DAY counter climbing, impact
   sparks, a camera that tracks the hero and finally pulls back for the reveal. Keep the cycle rate under about 4 Hz on screen
   (a faster cycle strobes). Mountain look for that story (`stick/steadywins.py`): faceted low-poly rock, snow peaks, far ranges.
+- **The DAY / counter indicator must look different in every video (owner, Dec 19).** Change its shape, font colour and position per video (e.g. THE MINE uses a gold coin medal top-right). Never reuse the red-bar + mono number block at top-left.
 - Ideas from other channels are fine, but **never a scene-for-scene copy**. Use our own design.
 
 ## THE CONSTITUTION (from our best videos: "Fail Faster" and the track race)

@@ -524,6 +524,93 @@ def vault(ctx, t, cam):
 
 
 
+GEM_COLS = [((235, 40, 70), (255, 140, 160)), ((40, 200, 110), (150, 255, 190)), ((60, 120, 255), (170, 205, 255)), ((250, 250, 255), (255, 255, 255)),
+            ((255, 170, 30), (255, 225, 140)), ((190, 70, 240), (230, 170, 255))]
+N_GEMS = 44
+T_GEMS = 21.45
+
+
+def draw_gem(ctx, x, y, size, idx, t, spin=0.0, glow=1.0):
+    base, light = GEM_COLS[idx % len(GEM_COLS)]
+    ctx.save()
+    ctx.translate(x, y)
+    ctx.rotate(spin)
+    pts = [(0, -size), (size * 0.85, -size * 0.35), (size * 0.6, size * 0.75), (-size * 0.6, size * 0.75), (-size * 0.85, -size * 0.35)]
+    ctx.set_source_rgb(base[0] / 255, base[1] / 255, base[2] / 255)
+    ctx.move_to(*pts[0])
+    for p_ in pts[1:]:
+        ctx.line_to(*p_)
+    ctx.close_path()
+    ctx.fill_preserve()
+    ctx.set_source_rgba(0.05, 0.03, 0.08, 0.9)
+    ctx.set_line_width(2)
+    ctx.stroke()
+    ctx.set_source_rgba(light[0] / 255, light[1] / 255, light[2] / 255, 0.95)           # the lit facets
+    ctx.move_to(*pts[0])
+    ctx.line_to(*pts[1])
+    ctx.line_to(0, size * 0.1)
+    ctx.close_path()
+    ctx.fill()
+    ctx.set_source_rgba(1, 1, 1, 0.35)
+    ctx.move_to(-size * 0.85, -size * 0.35)
+    ctx.line_to(0, -size)
+    ctx.line_to(-size * 0.2, -size * 0.2)
+    ctx.close_path()
+    ctx.fill()
+    ctx.restore()
+    tw = max(0.0, math.sin(t * 5.0 + idx * 1.7)) ** 6                                  # a star glint
+    if tw > 0.05 and glow > 0:
+        ctx.save()
+        ctx.set_operator(cairo.OPERATOR_ADD)
+        ctx.set_source_rgba(1, 1, 1, 0.9 * tw * glow)
+        ctx.set_line_width(2.2)
+        L = size * (1.1 + 1.4 * tw)
+        ctx.move_to(x - L, y - size * 0.5)
+        ctx.line_to(x + L, y - size * 0.5)
+        ctx.move_to(x, y - size * 0.5 - L)
+        ctx.line_to(x, y - size * 0.5 + L)
+        ctx.stroke()
+        radial(ctx, (x, y - size * 0.4), size * 2.6, (light[0], light[1], light[2]), 0.35 * glow)
+        ctx.restore()
+
+
+def gem_path(i):
+    """launch velocity and the landing point of jewel i out of the chest"""
+    ang = math.radians(-60 - 60 * hn(i + 3))
+    sp = 260.0 + 380.0 * hn(i + 11)
+    vx, vy = math.cos(ang) * sp * 0.9 + (hn(i + 5) - 0.5) * 140, math.sin(ang) * sp
+    g = 1500.0
+    y0 = FLOOR[3] - 66.0
+    yl = FLOOR[3] - 12.0 - 8.0 * hn(i + 8)
+    a, b, c = 0.5 * g, vy, y0 - yl
+    dl = (-b + math.sqrt(max(b * b - 4 * a * c, 0.0))) / (2 * a)
+    return vx, vy, g, y0, yl, dl
+
+
+def gem_fountain(ctx, t):
+    if t < T_GEMS:
+        return
+    x = CHEST_X
+    for i in range(N_GEMS):
+        t0 = T_GEMS + 0.04 * i
+        dt = t - t0
+        if dt < 0:
+            continue
+        vx, vy, g, y0, yl, dl = gem_path(i)
+        size = 11.0 + 9.0 * hn(i + 2)
+        if dt < dl:
+            px, py = x + vx * dt, y0 + vy * dt + 0.5 * g * dt * dt
+            draw_gem(ctx, px, py, size, i, t, spin=dt * (6 + 8 * hn(i)))
+        else:
+            land = x + vx * dl
+            bounce = 14.0 * max(0.0, 1.0 - (dt - dl) / 0.35) * abs(math.sin((dt - dl) * 14))
+            draw_gem(ctx, land, yl - bounce - size * 0.2, size, i, t, spin=0.4 * (hn(i) - 0.5))
+
+
+def gem_total(t):
+    return int(128 * smoothstep((t - T_GEMS) / 1.2))
+
+
 def chest_open(t):
     return smoothstep((t - 21.25) / 0.55)
 
@@ -546,6 +633,16 @@ def draw_chest(ctx, t):
     ctx.fill()
     ctx.rectangle(x - 6, f - 48, 12, 22)
     ctx.fill()
+    if lid > 0.1:                                                                           # the heap of gold inside
+        ctx.set_source_rgb(0.97, 0.76, 0.22)
+        ctx.move_to(x - 48, f - 62)
+        ctx.curve_to(x - 34, f - 62 - 30 * lid, x + 34, f - 62 - 30 * lid, x + 48, f - 62)
+        ctx.close_path()
+        ctx.fill()
+        for q in range(14):
+            ctx.set_source_rgba(1.0, 0.96, 0.62, 0.95)
+            ctx.arc(x - 40 + 80 * hn(q + 6), f - 64 - 22 * lid * hn(q + 9), 3.2, 0, 2 * math.pi)
+            ctx.fill()
     ctx.save()                                                                              # the lid swings up on a back hinge
     ctx.translate(x + 52, f - 62)
     ctx.rotate(-lid * 1.9)
@@ -571,6 +668,7 @@ def draw_chest(ctx, t):
         ctx.stroke()
         text(ctx, "DAY 1", 0, 8, 34, (60, 40, 25), u, "c", False, "serif")
         ctx.restore()
+    gem_fountain(ctx, t)
 
 
 # ----------------------------------------------------------------------------------------------------------- effects around the miners
@@ -781,7 +879,8 @@ def cam_of(t):
         return tuple(lerp(a, b, k) for a, b in zip(base, tgt))
     base = shot(3, t)
     if t < 22.7:
-        base = (lerp(base[0], CHEST_X - 60, smoothstep((t - 21.1) / 0.6)), FLOOR[3] - 175, lerp(2.15, 2.0, smoothstep((t - 21.1) / 0.6)))
+        zc = 2.05 + 0.65 * smoothstep((t - 21.4) / 0.5) * (1.0 - smoothstep((t - 22.15) / 0.5))
+        base = (lerp(base[0], CHEST_X - 70, smoothstep((t - 21.1) / 0.6)), FLOOR[3] - lerp(175, 130, smoothstep((t - 21.4) / 0.5) * (1.0 - smoothstep((t - 22.15) / 0.5))), zc)
         return base
     return (lerp(CHEST_X - 60, pe[3] + 160, smoothstep((t - 22.7) / 0.5)), FLOOR[3] - 175, 2.0)
 
@@ -823,6 +922,46 @@ def draw_miner(ctx, lane, t):
     elif lane == 3 and 20.5 < t < 21.0:
         draw_carried_pick(ctx, p)
     return p
+
+
+def day_medal(c2, t, d, a):
+    """the DAY counter: a gold coin medal hanging top-right (navy face, gold ring, studded with tiny gems)"""
+    cx_, cy_, r = 900.0, 232.0, 92.0
+    pulse = 1.0 + 0.12 * max(0.0, 1.0 - abs(t - 21.95) / 0.35) if abs(t - 21.95) < 0.35 else 1.0
+    c2.save()
+    c2.translate(cx_, cy_)
+    c2.scale(pulse, pulse)
+    c2.set_source_rgba(0, 0, 0, 0.35 * a)                                              # soft shadow
+    c2.arc(5, 8, r + 4, 0, 2 * math.pi)
+    c2.fill()
+    g = cairo.LinearGradient(-r, -r, r, r)
+    g.add_color_stop_rgba(0, 1.0, 0.90, 0.55, a)
+    g.add_color_stop_rgba(0.5, 0.90, 0.64, 0.20, a)
+    g.add_color_stop_rgba(1, 0.60, 0.38, 0.10, a)
+    c2.set_source(g)
+    c2.arc(0, 0, r, 0, 2 * math.pi)
+    c2.fill()
+    gi = cairo.RadialGradient(-20, -26, 10, 0, 0, r - 12)
+    gi.add_color_stop_rgba(0, 0.16, 0.24, 0.46, a)
+    gi.add_color_stop_rgba(1, 0.05, 0.08, 0.20, a)
+    c2.set_source(gi)
+    c2.arc(0, 0, r - 12, 0, 2 * math.pi)
+    c2.fill()
+    for k in range(12):                                                                 # gem studs round the rim
+        ang = 2 * math.pi * k / 12
+        base, light = GEM_COLS[k % len(GEM_COLS)]
+        c2.set_source_rgba(base[0] / 255, base[1] / 255, base[2] / 255, a)
+        c2.arc((r - 6) * math.cos(ang), (r - 6) * math.sin(ang), 4.2, 0, 2 * math.pi)
+        c2.fill()
+    sa = (t * 1.2) % 1.0                                                               # a shine sweeping round the ring
+    c2.set_source_rgba(1, 1, 1, 0.55 * a)
+    c2.set_line_width(5)
+    c2.arc(0, 0, r - 2, 2 * math.pi * sa, 2 * math.pi * sa + 0.45)
+    c2.stroke()
+    text(c2, "DAY", 0, -34, 24, (255, 238, 200), 0.95 * a, anchor="c", face="cond", track=6, stroke=False)
+    colr = (255, 214, 110) if t < T_BREAK else (255, 255, 255)
+    text(c2, f"{d}", 0, 34, 76 if d < 100 else 66, colr, a, anchor="c", face="cond")
+    c2.restore()
 
 
 def render_frame(t):
@@ -906,25 +1045,37 @@ def render_frame(t):
     c2 = cairo.Context(s2)
     c2.set_antialias(cairo.ANTIALIAS_BEST)
     a = smoothstep(prog(t, 0.1, 0.5))
-    c2.set_source_rgba(*col(RED, a))
-    c2.rectangle(60, 140, 7, 112)
-    c2.fill()
-    text(c2, "DAY", 86, 168, 30, SAND, 0.95 * a, anchor="l", face="mono", track=7, stroke=False)
     d = day_of(t)
-    text(c2, f"{d}", 84, 242, 84, RED if t < T_BREAK else CREAM, a, anchor="l", face="mono")
-    # the race board: how deep each miner is
+    day_medal(c2, t, d, a)
+    # the race board: how deep each miner is (left, under the channel name)
     for i in range(4):
-        by = 292 + 38 * i
+        by = 150 + 38 * i
         frac = clamp(face_x(i, t) / X_T)
         c2.set_source_rgba(1, 1, 1, 0.14 * a)
-        ea.rrect(c2, 86, by, 330, 16, 8)
+        ea.rrect(c2, 60, by, 330, 16, 8)
         c2.fill()
         cc = LAMP[i]
         alive = not (i == 0 and t > T_QUIT[0] + 0.3) and not (i == 1 and t > T_GOLD + 3.0) and not (i == 2 and t > T_COLLAPSE)
         c2.set_source_rgba(cc[0] / 255, cc[1] / 255, cc[2] / 255, (0.95 if alive else 0.35) * a)
-        ea.rrect(c2, 86, by, max(16.0, 330 * frac), 16, 8)
+        ea.rrect(c2, 60, by, max(16.0, 330 * frac), 16, 8)
         c2.fill()
-        text(c2, NAMES[i], 428, by + 14, 25, CREAM, (0.9 if alive else 0.4) * a, anchor="l", face="mono", track=2, stroke=False)
+        text(c2, NAMES[i], 402, by + 14, 25, CREAM, (0.9 if alive else 0.4) * a, anchor="l", face="mono", track=2, stroke=False)
+    if t > T_GEMS:                                                                       # the loot
+        la = smoothstep((t - T_GEMS) / 0.3)
+        n = gem_total(t)
+        bx, by = 900, 346
+        c2.set_source_rgba(0.04, 0.08, 0.16, 0.75 * la)
+        ea.rrect(c2, bx - 120, by - 30, 240, 62, 31)
+        c2.fill()
+        c2.set_source_rgba(0.95, 0.72, 0.25, 0.95 * la)
+        c2.set_line_width(3)
+        ea.rrect(c2, bx - 120, by - 30, 240, 62, 31)
+        c2.stroke()
+        c2.save()
+        draw_gem(c2, bx - 84, by + 2, 15, 0, 0.0, glow=0.0)
+        draw_gem(c2, bx - 62, by + 6, 11, 1, 0.0, glow=0.0)
+        c2.restore()
+        text(c2, f"{n}", bx + 36, by + 16, 52, (255, 222, 130), la, anchor="c", face="cond")
     text(c2, ea.WATERMARK, W / 2, 74, 30, CREAM, 0.80, face="mono", track=5)
     if t > 23.55:
         sh_ = cairo.LinearGradient(0, 300, 0, 640)
