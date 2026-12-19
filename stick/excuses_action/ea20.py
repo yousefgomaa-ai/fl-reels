@@ -618,43 +618,60 @@ def scene_phone(ctx, tl):
             ctx.stroke()
             bubble(ctx, 1090.0, DESK_TOP - 250.0, "JUST ONE VIDEO...", 16.8, 19.8, tl, tail=(90.0, 40.0), size=30)
     else:
-        # --- 20.6-24.4: he gets up, wrestles the phone off the desk, carries it to the box.  The phone is held in BOTH hands in front of him
-        u = clamp((tl - 20.6) / 3.8)
-        x = lerp(930.0, BOXX + 110.0, smoothstep(u))
-        if tl < 21.4:
-            k = smoothstep((tl - 20.6) / 0.8)
-            a = seat_pose(930.0, tl, lean=0.0)
-            b = walker(900.0, tl, hip=60.0, lean=-0.10, off=0.0)
-            p = blend_pose(a, b, k)
-        else:
-            p = walker(x, tl, hip=59.0, lean=-0.12, off=0.0)
-        sh = (p["pelvis"][0] + math.sin(p["lean"]) * 50, p["pelvis"][1] - math.cos(p["lean"]) * 50)
-        P_ = (sh[0] + 32.0, sh[1] + 6.0)
-        p = dict(p)
-        p["arms"] = "given"
-        p["hN"] = (P_[0] - 8.0, P_[1] + 18.0)
-        p["hF"] = (P_[0] + 12.0, P_[1] + 4.0)
-        if tl < 24.4:
+        # --- 20.6-24.4: he stands, TURNS to face the box (it is on his left), and carries the phone there in both hands, walking forward (mirrored)
+        xw = lerp(930.0, BOXX + 118.0, smoothstep(clamp((tl - 21.05) / 3.3)))
+        if tl < 21.05:
+            k = smoothstep((tl - 20.6) / 0.35)
+            p = blend_pose(seat_pose(930.0, tl, lean=0.0), standing(930.0, tl, lean=0.0, arms="hang"), k)
+            f = 1.0 if tl < 20.8 else math.cos(math.pi * smoothstep((tl - 20.8) / 0.25))
+            ctx.save()
+            ctx.translate(930.0, 0.0)
+            ctx.scale(f, 1.0)
+            ctx.translate(-930.0, 0.0)
             hero(ctx, p, tl, "angry")
-            phone(ctx, P_[0] + 6, P_[1] - 6, 0.50, tl, rage=1.0, shake=2.5)
-            badges(ctx, P_[0] + 6, P_[1] - 40, tl, n=4, spread=90.0)
+            ctx.restore()
+            phone(ctx, 1360, DESK_TOP - 112, 1.35, tl, rage=1.0, shake=2.0)
+            badges(ctx, 1360, DESK_TOP - 150, tl, amp=1.2)
+        else:
+            xd = -xw
+            p = walker(xd, tl, hip=59.0, lean=-0.10, off=0.0)
+            sh = (p["pelvis"][0] + math.sin(p["lean"]) * 50, p["pelvis"][1] - math.cos(p["lean"]) * 50)
+            P_ = (sh[0] + 32.0, sh[1] + 6.0)
+            p = dict(p)
+            p["arms"] = "given"
+            p["hN"] = (P_[0] - 8.0, P_[1] + 18.0)
+            p["hF"] = (P_[0] + 12.0, P_[1] + 4.0)
+            if tl < 24.4:
+                ctx.save()
+                ctx.scale(-1.0, 1.0)
+                hero(ctx, p, tl, "angry")
+                ctx.restore()
+                phone(ctx, -(P_[0] + 6), P_[1] - 6, 0.50, tl, rage=1.0, shake=2.5)
+                badges(ctx, -(P_[0] + 6), P_[1] - 40, tl, n=4, spread=90.0)
     # --- 24.4-27: he lifts it over the open box, lets go; it drops in; he slams the lid; the padlock clicks
     if tl >= 24.4:
-        x = BOXX + 118.0
-        p = standing(x, tl, lean=0.10, arms="given")
+        xd = -(BOXX + 118.0)
+        p = standing(xd, tl, lean=0.10, arms="given")
         sh = (p["pelvis"][0] + math.sin(0.10) * 50, p["pelvis"][1] - math.cos(0.10) * 50)
         t_drop, t_lid = 25.2, 25.9
         if tl < t_drop:
             P_ = (BOXX + 40.0, FLOOR - 190.0 + 20.0 * math.sin(tl * 40))
-            p["hN"] = (P_[0] + 26.0, P_[1] + 14.0)
-            p["hF"] = (P_[0] + 40.0, P_[1] - 4.0)
+            p["hN"] = (-(P_[0] + 26.0), P_[1] + 14.0)
+            p["hF"] = (-(P_[0] + 40.0), P_[1] - 4.0)
         elif tl < t_lid:
-            p["hN"] = (BOXX + 70.0, FLOOR - 170.0 + 40.0 * smoothstep((tl - t_drop) / 0.4))
-            p["hF"] = (BOXX + 84.0, FLOOR - 160.0)
-        else:
+            p["hN"] = (-(BOXX + 70.0), FLOOR - 170.0 + 40.0 * smoothstep((tl - t_drop) / 0.4))
+            p["hF"] = (-(BOXX + 84.0), FLOOR - 160.0)
+        elif tl < 28.2:
             k = smoothstep((tl - t_lid) / 0.25)
-            p["hN"] = (BOXX + lerp(80.0, 50.0, k), FLOOR - lerp(130.0, 90.0, k))
-            p["hF"] = (BOXX + lerp(94.0, 70.0, k), FLOOR - lerp(120.0, 86.0, k))
+            p["hN"] = (-(BOXX + lerp(80.0, 50.0, k)), FLOOR - lerp(130.0, 90.0, k))
+            p["hF"] = (-(BOXX + lerp(94.0, 70.0, k)), FLOOR - lerp(120.0, 86.0, k))
+        elif tl < 30.2:                                                                  # he tosses the key to his sister (the hand points at her)
+            k = smoothstep((tl - 28.2) / 0.4)
+            p["hN"] = (sh[0] + lerp(10.0, 52.0, k), sh[1] + lerp(40.0, 4.0, k))
+            p["hF"] = (sh[0] + 8.0, sh[1] + 30.0)
+        else:
+            p["hN"] = (sh[0] + 6.0, sh[1] + 48.0)
+            p["hF"] = (sh[0] + 2.0, sh[1] + 50.0)
         # the box (back), the phone, then the front plank so the phone sinks INTO the box
         box2(ctx, BOXX, FLOOR, 0.0)
         if tl < t_lid:
@@ -683,7 +700,10 @@ def scene_phone(ctx, tl):
             u2 = tl - t_lid - 0.35
             radial(ctx, (BOXX, FLOOR - 76), 100 * max(0.0, 1.0 - u2 / 0.5), (255, 220, 120), 0.9)
             ctx.restore()
+        ctx.save()
+        ctx.scale(-1.0, 1.0)
         hero(ctx, p, tl, "determined" if tl < t_lid + 0.4 else "happy")
+        ctx.restore()
     # --- 27.2-33: the sister waits at the door; he gives her the key; she hides it; a tick
     if tl > 26.6:
         s = standing(150.0, tl, arms="swing")
