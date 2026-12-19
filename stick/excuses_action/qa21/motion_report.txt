@@ -1,0 +1,2 @@
+HIM: planted-foot drift max 2.20px/frame (at 22.95s) | pelvis jumps >14px/frame: [] | max foot reach 78 at 23.50s (limit 80)
+HIM: farthest shoulder-to-handle 61.2 at 16.90s (arm reach 58)
