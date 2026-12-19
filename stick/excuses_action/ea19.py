@@ -28,7 +28,7 @@ W, H, FPS = 1920, 1080, 30
 DUR = 180.0
 NF = int(DUR * FPS)
 HERE = ea.HERE
-OUT_NAME = "ninety_days.mp4"
+OUT_NAME = "ninety_days_silent.mp4"
 QA = "qa19"
 PARTS = "parts19"
 FLOOR = 820.0
@@ -102,6 +102,16 @@ def lying_bed(x, y, t):
     N = (pel[0] + 55.0, pel[1] - 2.0)
     p["hN"] = (N[0] - 14.0, N[1] + 12.0)
     p["hF"] = (N[0] - 32.0, N[1] + 14.0)
+    return p
+
+
+def lying(x, t, floor=FLOOR):
+    pel = (x, floor - 17.0)
+    p = dict(pelvis=pel, fL=(x - 66.0, floor - 8.0), fR=(x - 60.0, floor - 6.0), plL=False, plR=False, lean=math.pi / 2 - 0.04, swing=0.0, c=0.0, kind="stand", arms="given", slump=0.0,
+             breath=math.sin(t * 9))
+    N = (pel[0] + 55.0, pel[1] - 4.0)
+    p["hN"] = (N[0] + 34.0, N[1] + 8.0)
+    p["hF"] = (N[0] + 26.0, N[1] + 16.0)
     return p
 
 
@@ -445,15 +455,40 @@ def cam_apply(ctx, cx, cy, z):
     ctx.translate(-cx, -cy)
 
 
+CUTS = []
+
+
+def shot_cam(tl, sched):
+    """hard-cut camera: sched = [(t0, cx0, cy0, z0, cx1, cy1, z1), ...]; the camera drifts inside each shot (a slow push)"""
+    i = 0
+    while i + 1 < len(sched) and tl >= sched[i + 1][0]:
+        i += 1
+    t0, cx0, cy0, z0, cx1, cy1, z1 = sched[i]
+    t1 = sched[i + 1][0] if i + 1 < len(sched) else t0 + 4.0
+    u = ease_in_out_sine(clamp((tl - t0) / max(0.01, t1 - t0)))
+    return lerp(cx0, cx1, u), lerp(cy0, cy1, u), math.exp(lerp(math.log(z0), math.log(z1), u))
+
+
+def use_cam(ctx, tl, sched):
+    for e in sched:
+        if e[0] not in CUTS:
+            CUTS.append(e[0])
+    cam_apply(ctx, *shot_cam(tl, sched))
+
+
 def scene_hook(ctx, tl):
     """0-12: the exam paper, two FAIL stamps; pull back to the student; the calendar says 90"""
-    z = lerp(2.6, 1.35, ease_in_out_sine(prog(tl, 2.8, 7.5)))
-    cx, cy = lerp(1100, 1120, prog(tl, 0, 12)), lerp(640, 600, smoothstep((tl - 3.0) / 4.0))
-    cam_apply(ctx, cx, cy, z)
+    use_cam(ctx, tl, [(0.0, 1130, 700, 3.0, 1130, 700, 3.4), (2.6, 960, 640, 4.4, 960, 640, 4.9), (4.6, 1130, 640, 2.4, 1130, 560, 2.0), (7.8, 780, 330, 3.0, 780, 330, 3.5),
+                      (9.6, 1100, 640, 2.4, 1030, 640, 2.8)])
     room(ctx, tl, "night", dark=1.0, lamp=True)
     desk_props(ctx, tl, books=2)
-    p = head_in_hands(930.0, tl) if tl > 4.5 else seat_pose(930.0, tl, lean=0.5, hand=(1010.0, DESK_TOP - 6.0))
     p = blend_pose(seat_pose(930.0, tl, lean=0.5, hand=(1010.0, DESK_TOP - 6.0)), head_in_hands(930.0, tl), smoothstep((tl - 4.0) / 1.2)) if tl < 5.5 else head_in_hands(930.0, tl)
+    if tl > 9.8:                                                                         # he stands up, fists clenched: one chance
+        k = smoothstep((tl - 9.8) / 0.7)
+        st = standing(960.0, tl, lean=0.10, arms="victory")
+        p = blend_pose(p, st, k, planted=(k > 0.97))
+        if k > 0.97:
+            p = st
     dc(ctx, p, "A", tl)
     # the paper on the desk, big, with two stamps
     ctx.save()
@@ -506,10 +541,9 @@ def scene_hook(ctx, tl):
 
 def scene_phone(ctx, tl):
     """12-42: the phone monster fights him, he locks it in a box and gives the key to his little sister"""
-    z = 2.0
-    cx = lerp(1150, 900, smoothstep((tl - 22.0) / 6.0))
-    cx = lerp(cx, 520, smoothstep((tl - 30.5) / 4.0))
-    cam_apply(ctx, cx, 640, z)
+    use_cam(ctx, tl, [(12.0, 1150, 670, 2.8, 1150, 670, 3.0), (14.4, 1040, 690, 4.2, 1060, 690, 4.5), (16.0, 1360, 600, 3.6, 1360, 580, 4.0), (18.4, 1150, 650, 2.8, 1150, 650, 3.0),
+                      (21.0, 1000, 650, 4.0, 1000, 650, 4.5), (22.8, 1150, 650, 2.8, 1100, 650, 2.8), (24.5, 1000, 660, 2.8, 700, 660, 2.8), (28.0, 760, 670, 2.8, 520, 670, 2.8),
+                      (31.0, 400, 700, 3.4, 380, 700, 3.8), (34.0, 330, 660, 2.8, 330, 660, 3.0), (37.5, 260, 700, 4.0, 290, 700, 4.2), (39.5, 330, 660, 2.6, 360, 660, 2.4)])
     tod = 0.2 + 0.2 * smoothstep(tl / 30.0)
     room(ctx, tl, "day" if tl < 30 else "dusk", lamp=True)
     desk_props(ctx, tl, books=int(2 + 4 * prog(tl, 14, 40)))
@@ -582,9 +616,14 @@ def scene_phone(ctx, tl):
 
 def scene_friends(ctx, tl):
     """42-72: the friends call him from the street; he closes the curtains; a serious classmate sits down beside him"""
-    cam_apply(ctx, 1180, 560, 1.85)
-    room(ctx, tl, "dusk" if tl < 62 else "day", curtains=smoothstep((tl - 53.0) / 1.0), lamp=True)
-    desk_props(ctx, tl, books=7)
+    use_cam(ctx, tl, [(42.0, 1100, 640, 2.5, 1100, 640, 2.7), (44.0, 1010, 700, 4.0, 1030, 700, 4.3), (46.0, 1400, 420, 2.4, 1420, 440, 2.7), (49.5, 980, 620, 3.4, 980, 620, 3.9),
+                      (52.4, 1290, 420, 2.8, 1290, 430, 3.1), (55.0, 1050, 650, 2.6, 1050, 650, 2.9), (57.8, 500, 650, 2.5, 1100, 650, 2.5), (61.0, 1090, 650, 2.6, 1090, 650, 2.8),
+                      (62.0, 1100, 700, 3.6, 1100, 700, 3.9), (63.4, 1380, 420, 2.6, 1380, 420, 2.9), (64.8, 1380, 640, 3.4, 1380, 600, 3.6), (66.2, 820, 330, 3.0, 820, 330, 3.3),
+                      (67.8, 1110, 650, 3.0, 1110, 650, 3.3), (69.4, 1110, 640, 2.8, 1110, 640, 3.1), (71.0, 1100, 650, 2.5, 1100, 650, 2.4)])
+    mont = 62.0 <= tl < 72.0
+    win = ("day", "dusk", "night")[int(tl / 1.1) % 3] if mont else ("dusk" if tl < 62 else "day")
+    room(ctx, tl, win, curtains=smoothstep((tl - 53.0) / 1.0) * (1.0 if not mont else 0.0), lamp=True)
+    desk_props(ctx, tl, books=(7 if not mont else 7 + int((tl - 62.0) * 0.9)))
     # the friends outside the window (on the sill, drawn small and grey)
     if tl < 55.5:
         for i, tintc in enumerate(FRIEND_TINTS):
@@ -622,63 +661,196 @@ def scene_friends(ctx, tl):
             q["hN"] = (1262.0 + 4 * math.sin(tl * 5), DESK_TOP - 6.0)
         dc(ctx, q, "E", tl, skin=(150, 205, 250))
         glasses(ctx, q)
+    if mont:                                                                             # the study montage: flashcards fly, the calendar flips, they high-five
+        for i in range(10):
+            u = ((tl * 3.0 + i / 10) % 1.0)
+            if 62.0 <= tl < 66.4:
+                x = lerp(1250.0, 980.0, u)
+                y = DESK_TOP - 120.0 - 150.0 * math.sin(math.pi * u)
+                ctx.save()
+                ctx.translate(x, y)
+                ctx.rotate(u * 6.0 * (1 if i % 2 else -1))
+                ctx.set_source_rgb(0.99, 0.97, 0.86)
+                ctx.rectangle(-22, -15, 44, 30)
+                ctx.fill()
+                ctx.set_source_rgba(0.2, 0.2, 0.35, 0.7)
+                ctx.rectangle(-16, -8, 22, 3)
+                ctx.rectangle(-16, 0, 30, 3)
+                ctx.fill()
+                ctx.restore()
+        if 66.0 <= tl < 67.8:                                                            # pages of the calendar fly off
+            for i in range(8):
+                u = ((tl - 66.0) * 4.0 + i * 0.6) % 4.0 / 4.0
+                ctx.save()
+                ctx.translate(820 + 14 * i, 300 + 400 * u * u)
+                ctx.rotate(0.6 * u * (1 if i % 2 else -1))
+                ctx.set_source_rgba(0.98, 0.97, 0.92, 1.0 - u)
+                ctx.rectangle(-60, -75, 120, 150)
+                ctx.fill()
+                ctx.restore()
+            text(ctx, str(day_of(tl)), 820, 340, 90, (255, 255, 255), 0.9, "c", True, "cond")
+        if tl >= 69.4:
+            for who_x, who_a in ((930.0, "A"), (1180.0, "E")):
+                pass
+
+
+WALL_X0 = 1100.0
+WALL_COLS, WALL_ROWS = 6, 6
+BW, BH = 133.0, 130.0
+TOPICS = ["ALGEBRA", "FORCES", "LIMITS", "ENERGY", "VECTORS", "WAVES", "LOGS", "CELLS", "ATOMS", "GRAPHS", "MOLES", "TRIG", "ORBITS", "PROOFS", "RATES", "LAWS", "ACIDS", "STATS"]
+T_CRACK, T_BURST, T_TEACH0, T_CLIMB = 83.0, 85.2, 88.0, 106.0
+STAIR_X0, STAIR_W, STAIR_H, N_STEPS = 1420.0, 50.0, 30.0, 9
+
+
+def stair_y(x):
+    k = int((x - STAIR_X0) // STAIR_W)
+    if x < STAIR_X0:
+        return FLOOR
+    return FLOOR - STAIR_H * min(N_STEPS, k + 1)
+
+
+def brick_pos(i):
+    """where brick i of the wall starts, and where it ends up on the staircase"""
+    r, c = divmod(i, WALL_COLS)
+    start = (WALL_X0 + c * BW + BW / 2, 40.0 + r * BH + BH / 2)
+    step = min(N_STEPS - 1, i // 4)
+    end = (STAIR_X0 + step * STAIR_W + STAIR_W / 2, FLOOR - STAIR_H * (i % 4 + 0.5) * (1.0) / 1.0 if False else FLOOR - STAIR_H * step - 14.0 * (i % 4) - 7.0)
+    return start, end
 
 
 def scene_wall(ctx, tl):
-    """72-112: a wall of formulas blocks the room; he breaks it into bricks and teaches each brick to a rubber duck; the bricks turn green"""
-    z = 1.0 + 0.9 * smoothstep((tl - 90.0) / 5.0)
-    cam_apply(ctx, lerp(1000, 1150, smoothstep((tl - 90.0) / 5.0)), lerp(520, 640, smoothstep((tl - 90.0) / 5.0)), z)
-    room(ctx, tl, "night", dark=0.7, lamp=True)
-    tint(ctx, 0.20)
-    desk_props(ctx, tl, books=8, duck=(tl > 90.0))
-    # the wall: 8 x 4 bricks
-    cols, rows = 8, 4
-    bw, bh = 200.0, 130.0
-    x0, y0 = 300.0, 40.0
-    topics = ["ALGEBRA", "FORCES", "LIMITS", "ENERGY", "VECTORS", "WAVES", "LOGS", "CELLS", "ATOMS", "GRAPHS", "MOLES", "TRIG", "ORBITS", "PROOFS", "RATES", "LAWS"]
-    n_done = int(clamp((tl - 94.0) / 12.0) * cols * rows)
-    shatter = smoothstep((tl - 84.0) / 1.2)
-    for r in range(rows):
-        for c in range(cols):
-            idx = r * cols + c
-            done = idx < n_done
-            bx = x0 + c * bw + (bw * 0.5 if r % 2 else 0.0) * 0.0
-            by = y0 + r * bh
-            # before the break the wall is one dark mass; at the break the bricks drift apart and drop to the floor as steps once done
-            drift = shatter * (14.0 * math.sin(idx * 1.7 + tl * 3.0))
-            if done:
-                u = clamp((tl - (94.0 + 12.0 * idx / (cols * rows))) / 0.9)
-                tx = 1700.0 - (idx % 8) * 0.0
-                dy = lerp(0.0, 0.0, u)
-                ctx.set_source_rgb(0.28, 0.78, 0.45)
-                col_ = (0.28, 0.78, 0.45)
-            else:
-                col_ = (0.22 + 0.06 * hn(idx), 0.16 + 0.04 * hn(idx + 3), 0.20 + 0.06 * hn(idx + 7))
-                ctx.set_source_rgb(*col_)
-            yy = by + (shatter * 8.0 * math.sin(idx + tl * 4.0) if not done else 0.0) + drift * 0.4
-            ea.rrect(ctx, bx + 3 * shatter, yy + 3 * shatter, bw - 6 * (1 + shatter * 0.5), bh - 6 * (1 + shatter * 0.5), 8)
+    """72-112: a wall of formulas blocks the room; he pushes, gets thrown back; the wall bursts into bricks; he teaches each brick to a rubber duck and
+    the bricks pile up green into a staircase; he climbs it into the light"""
+    use_cam(ctx, tl, [(72.0, 1000, 540, 1.0, 1000, 540, 1.12), (74.8, 1060, 620, 2.4, 1060, 620, 2.7), (77.4, 1480, 380, 1.7, 1480, 380, 2.0), (79.4, 1040, 660, 2.6, 1040, 660, 2.9),
+                      (81.4, 1300, 460, 1.9, 1300, 460, 2.2), (83.0, 1400, 480, 1.4, 1400, 480, 1.9), (85.0, 1400, 560, 1.2, 1400, 600, 1.5), (87.0, 1250, 640, 2.0, 1250, 640, 2.4),
+                      (89.4, 1300, 620, 3.4, 1300, 620, 3.6), (91.4, 1150, 660, 2.8, 1150, 660, 3.0), (93.4, 1500, 640, 2.0, 1500, 640, 2.2), (95.4, 1250, 620, 3.2, 1250, 620, 3.5),
+                      (97.4, 1300, 640, 2.2, 1300, 640, 2.4), (99.4, 1400, 640, 2.2, 1450, 640, 2.4), (101.4, 1180, 650, 3.0, 1180, 650, 3.3), (103.4, 1500, 650, 1.9, 1500, 650, 2.1),
+                      (106.0, 1560, 600, 1.6, 1700, 520, 1.8)])
+    room(ctx, tl, "night", dark=0.8, lamp=True)
+    tint(ctx, 0.18)
+    desk_props(ctx, tl, books=8, duck=(tl > 87.0))
+    # --- the wall (solid until it bursts)
+    n = WALL_COLS * WALL_ROWS
+    burst = tl - T_BURST
+    for i in range(n):
+        start, end = brick_pos(i)
+        t_in = T_TEACH0 + (T_CLIMB - 1.5 - T_TEACH0) * i / n                         # this brick is taught
+        if tl < T_BURST:
+            x, y = start
+            jitter = 3.0 * math.sin(tl * 40 + i) * smoothstep((tl - T_CRACK) / 1.0)
+            if 74.5 < tl < 83.0:
+                jitter += 2.0 * math.sin(tl * 25 + i)
+            col_ = (0.20 + 0.06 * hn(i), 0.15 + 0.04 * hn(i + 3), 0.19 + 0.06 * hn(i + 7))
+            ctx.set_source_rgb(*col_)
+            ea.rrect(ctx, x - BW / 2 + 2 + jitter, y - BH / 2 + 2, BW - 4, BH - 4, 6)
             ctx.fill()
-            text(ctx, topics[idx % len(topics)], bx + bw / 2, yy + bh / 2 + 8, 26, (255, 255, 255) if done else (200, 190, 210), 0.9 if shatter > 0.3 else 0.5, "c", False, "cond", 2.0)
-            if tl < 84.0:
-                for q in range(2):
-                    text(ctx, ["∑", "∫", "π", "√", "Δ", "λ", "x²", "d/dx"][(idx + q * 3) % 8], bx + 16 + 60 * q + 18 * hn(idx + q), yy + 30 + 26 * q, 26, (255, 120, 150), 0.7, "c", False, "cond")
-    # the student: stands before the wall, then explains to the duck
-    if tl < 90.0:
-        look = smoothstep((tl - 76.0) / 1.5)
-        p = standing(560.0, tl, lean=lerp(0.05, -0.12, look), arms="given")
-        p["hN"] = (560.0 + 24.0 + 10 * smoothstep((tl - 84.0) / 0.6), 600.0 - 40.0 * smoothstep((tl - 84.0) / 0.6))
-        p["hF"] = (560.0 + 12.0, 640.0)
+            text(ctx, TOPICS[i % len(TOPICS)], x + jitter, y + 8, 24, (200, 190, 215), 0.6, "c", False, "cond", 2.0)
+            if tl < 83.0:
+                text(ctx, ["∑", "∫", "π", "√", "Δ", "λ", "x²", "d/dx"][(i * 3) % 8], x - 30 + jitter + 14 * math.sin(tl * 2 + i), y - 28 + 8 * math.cos(tl * 3 + i), 28, (255, 120, 150), 0.7, "c", False, "cond")
+        else:
+            # after the burst: falls to the floor, waits, then flies (arc) to the duck desk, flashes green and flies to the staircase
+            x0, y0 = start
+            vx = (hn(i + 3) + 0.2) * 300.0
+            vy = -300.0 * hn(i + 9)
+            fall = min(burst, 1.4)
+            gx = clamp(x0 + vx * fall * 0.6, WALL_X0 - 80.0, 1900.0)
+            gy = min(y0 + vy * fall + 0.5 * 1500.0 * fall * fall, FLOOR - 40.0 + 8.0 * hn(i))
+            if tl < t_in:
+                x, y = gx, gy
+                green = 0.0
+            elif tl < t_in + 0.30:
+                u = (tl - t_in) / 0.30
+                x, y = lerp(gx, 1300.0, u), lerp(gy, DESK_TOP - 120.0, u) - 80.0 * math.sin(math.pi * u)
+                green = 0.0
+            elif tl < t_in + 0.55:
+                x, y = 1300.0, DESK_TOP - 120.0
+                green = smoothstep((tl - t_in - 0.30) / 0.2)
+            elif tl < t_in + 0.95:
+                u = (tl - t_in - 0.55) / 0.40
+                x, y = lerp(1300.0, end[0], u), lerp(DESK_TOP - 120.0, end[1], u) - 140.0 * math.sin(math.pi * u)
+                green = 1.0
+            else:
+                x, y = end
+                green = 1.0
+            col_ = (lerp(0.20, 0.28, green), lerp(0.15, 0.78, green), lerp(0.19, 0.45, green))
+            ctx.set_source_rgb(*col_)
+            w_ = BW - 4 if green < 0.5 else STAIR_W - 2
+            h_ = BH - 4 if green < 0.5 else 15.0
+            if tl >= t_in + 0.30:
+                k = smoothstep((tl - t_in - 0.30) / 0.4)
+                w_, h_ = lerp(BW - 4, STAIR_W - 2, k), lerp(BH - 4, 15.0, k)
+            ea.rrect(ctx, x - w_ / 2, y - h_ / 2, w_, h_, 5)
+            ctx.fill()
+            if green > 0 and green < 1.0 or (t_in + 0.3 <= tl < t_in + 0.6):
+                ctx.save()
+                ctx.set_operator(cairo.OPERATOR_ADD)
+                radial(ctx, (x, y), 70, (120, 255, 160), 0.6)
+                ctx.restore()
+    if T_BURST <= tl < T_BURST + 0.6:                                                    # the burst: light and dust
+        u = tl - T_BURST
+        ctx.save()
+        ctx.set_operator(cairo.OPERATOR_ADD)
+        radial(ctx, (1500, 380), 700 * (0.3 + u), (255, 230, 190), 0.8 * (1.0 - u / 0.6))
+        ctx.restore()
+    if T_CRACK <= tl < T_BURST:                                                          # glowing cracks run across the wall
+        u = (tl - T_CRACK) / (T_BURST - T_CRACK)
+        ctx.set_source_rgba(1.0, 0.85, 0.4, 0.95)
+        ctx.set_line_width(5)
+        for q in range(5):
+            ctx.move_to(1500 + 20 * q, 420)
+            ctx.line_to(1500 + 360 * (hn(q) - 0.5) * u * 2, 420 + 400 * (hn(q + 5) - 0.5) * u * 2)
+            ctx.stroke()
+    # the staircase's light: a door at the top
+    if tl > T_CLIMB - 2.0:
+        a_ = smoothstep((tl - (T_CLIMB - 2.0)) / 1.5)
+        ctx.save()
+        ctx.set_operator(cairo.OPERATOR_ADD)
+        radial(ctx, (1880, FLOOR - STAIR_H * N_STEPS - 90), 360, (255, 230, 160), 0.8 * a_)
+        ctx.restore()
+        ctx.set_source_rgba(1.0, 0.96, 0.8, a_)
+        ctx.rectangle(1850, FLOOR - STAIR_H * N_STEPS - 170, 70, 170)
+        ctx.fill()
+    # --- the student
+    if tl < 74.5:
+        p = standing(700.0, tl, lean=0.04, arms="hang")
+        p = blend_pose(seat_pose(930.0, tl, lean=0.3), standing(700.0, tl, lean=0.05, arms="hang"), 1.0) if False else p
+        x = lerp(930.0, 700.0, smoothstep((tl - 72.0) / 2.0))
+        p = standing(x, tl, lean=0.05, arms="hang")
+    elif tl < 83.0:                                                                      # pushes the wall, is thrown back, again
+        cyc = (tl - 74.5) % 3.2
+        if cyc < 2.0:
+            x = 1010.0
+            lean = 0.45 + 0.06 * math.sin(tl * 9.0)
+            p = standing(x, tl, lean=lean, arms="given")
+            p["fL"] = (x - 40.0, FLOOR - 3.0)
+            p["fR"] = (x + 14.0, FLOOR - 3.0)
+            p["pelvis"] = (x, FLOOR - 60.0)
+            p["hN"] = (WALL_X0 - 10.0, FLOOR - 180.0)
+            p["hF"] = (WALL_X0 - 10.0, FLOOR - 150.0)
+        else:
+            u = (cyc - 2.0) / 1.2
+            x = lerp(1010.0, 780.0, 1.0 - (1.0 - clamp(u * 1.6)) ** 2)
+            p = lying(x, tl, FLOOR) if u < 0.65 else standing(x, tl, lean=0.2, arms="hang")
+    elif tl < T_TEACH0:
+        p = standing(900.0, tl, lean=0.05, arms="victory" if tl > 85.5 else "hang")
+    elif tl < T_CLIMB:
+        p = seat_pose(930.0, tl, lean=0.12, hand=(1190.0 + 50.0 * math.sin(tl * 4.0), DESK_TOP - 90.0 + 26.0 * math.sin(tl * 7.0)))
+        p["hF"] = (1090.0, DESK_TOP - 50.0 + 12 * math.sin(tl * 5.0))
     else:
-        p = seat_pose(930.0, tl, lean=0.12, hand=(1180.0 + 40.0 * math.sin(tl * 4.0), DESK_TOP - 70.0 + 20.0 * math.sin(tl * 7.0)))
-        p["hF"] = (1100.0, DESK_TOP - 40.0)
+        x = lerp(1300.0, 1880.0, smoothstep((tl - T_CLIMB) / 5.0))
+        SL = 56.0
+        p = flat_gait(0.0, FLOOR, x / SL, SL, tl, hip=62.0, lift=22.0, lean=0.18, ysw=lambda xx: stair_y(xx) - FLOOR)
+        p["arms"] = "swing"
+        p = clamp_reach(p, 78.0)
     dc(ctx, p, "A", tl)
-    if tl > 90.0:                                                                         # the duck nods
-        pass
 
 
 def scene_night(ctx, tl):
     """112-142: panic cramming at 3 AM; the little sister switches the lamp off; he sleeps; sunrise"""
-    cam_apply(ctx, 1000, 600, 1.85)
+    use_cam(ctx, tl, [(112.0, 1000, 650, 2.6, 1000, 650, 2.8), (114.0, 760, 470, 3.6, 760, 470, 4.0), (116.0, 960, 640, 4.2, 960, 640, 4.7), (118.5, 1100, 640, 2.4, 1100, 600, 2.4),
+                      (121.0, 1150, 660, 3.2, 1150, 660, 3.0), (123.4, 960, 620, 4.4, 960, 620, 4.9), (125.0, 700, 650, 2.6, 1000, 650, 2.6), (127.4, 1130, 650, 2.8, 1130, 650, 3.0),
+                      (129.0, 560, 650, 2.8, 560, 650, 2.8), (131.8, 1430, 320, 2.4, 1430, 320, 2.7), (134.0, 560, 640, 2.8, 560, 640, 3.0), (136.6, 800, 660, 3.2, 800, 660, 3.5),
+                      (138.0, 640, 650, 2.6, 680, 650, 2.6)])
     morning = smoothstep((tl - 133.5) / 3.0)
     room(ctx, tl, "night" if tl < 134.0 else "dusk", dark=1.0 - morning, lamp=(tl < 129.0))
     desk_props(ctx, tl, books=10)
@@ -686,9 +858,38 @@ def scene_night(ctx, tl):
         panic = 0.5 + 0.5 * math.sin(tl * 9.0)
         p = head_in_hands(930.0, tl)
         p["lean"] = 0.5 + 0.15 * math.sin(tl * 13.0) * (1 if tl < 128 else 0)
+        if 118.0 <= tl < 123.5:                                                          # pulling his hair out
+            sh_ = (p["pelvis"][0] + math.sin(0.5) * 50, p["pelvis"][1] - math.cos(0.5) * 50)
+            hd_ = (sh_[0] + math.sin(0.5) * 21, sh_[1] - math.cos(0.5) * 21)
+            p["hN"] = (hd_[0] + 10 + 5 * math.sin(tl * 20), hd_[1] - 16)
+            p["hF"] = (hd_[0] - 6 + 5 * math.sin(tl * 22), hd_[1] - 18)
+        if tl >= 123.5:
+            p = seat_pose(930.0, tl, lean=0.7, hand=(1030.0, DESK_TOP + 2.0), hands2=(1000.0, DESK_TOP + 2.0))
         dc(ctx, p, "A", tl)
+        for i in range(10):                                                              # the books fly off the desk
+            u = tl - 118.5 - 0.12 * i
+            if 0 < u < 1.6:
+                x = 1100.0 + 330.0 * u * (1 if i % 2 else -0.6) * (hn(i) + 0.5)
+                y = DESK_TOP - 30.0 - 520.0 * u + 800.0 * u * u
+                ctx.save()
+                ctx.translate(x, y)
+                ctx.rotate(u * 7.0 * (1 if i % 2 else -1))
+                ctx.set_source_rgb(*[(0.82, 0.30, 0.28), (0.95, 0.74, 0.28), (0.30, 0.62, 0.74), (0.45, 0.70, 0.46)][i % 4])
+                ctx.rectangle(-30, -10, 60, 20)
+                ctx.fill()
+                ctx.restore()
+        if tl > 121.0:                                                                   # coffee cups pile up
+            for i in range(min(6, int((tl - 121.0) * 2.5) + 1)):
+                cx_ = 1060.0 + 46.0 * (i % 3)
+                cy_ = DESK_TOP - 16.0 * (i // 3)
+                ctx.set_source_rgb(0.97, 0.95, 0.90)
+                ctx.rectangle(cx_ - 14, cy_ - 30, 28, 30)
+                ctx.fill()
+                ctx.set_source_rgb(0.34, 0.20, 0.10)
+                ctx.rectangle(cx_ - 14, cy_ - 30, 28, 8)
+                ctx.fill()
         # the clock on the wall
-        cxk, cyk = 700.0, 260.0
+        cxk, cyk = 760.0, 470.0
         ctx.set_source_rgb(0.97, 0.96, 0.90)
         ctx.arc(cxk, cyk, 64, 0, 2 * math.pi)
         ctx.fill()
@@ -726,12 +927,36 @@ def scene_night(ctx, tl):
         ea.rrect(ctx, bx + 120, FLOOR - 118, 100, 38, 14)
         ctx.fill()
         p = lying_bed(bx - 40.0, FLOOR - 96.0, tl)
+        if tl >= 138.0:                                                                      # he jumps up, fists in the air
+            k = smoothstep((tl - 138.0) / 0.7)
+            st = standing(700.0, tl, lean=0.0, arms="victory")
+            p = blend_pose(p, st, k, planted=(k > 0.97))
+            if k > 0.97:
+                p = st
         dc(ctx, p, "A", tl)
         ctx.set_source_rgb(0.30, 0.42, 0.75)                                               # the blanket
         ctx.move_to(bx - 190, FLOOR - 70)
         ctx.curve_to(bx - 150, FLOOR - 140, bx + 80, FLOOR - 140, bx + 100, FLOOR - 70)
         ctx.close_path()
         ctx.fill()
+        if tl >= 136.6:                                                                      # the alarm rings
+            ar = 1.0 if tl < 138.4 else 0.0
+            ax_, ay_ = 830.0, FLOOR - 110.0
+            ctx.save()
+            ctx.translate(ax_ + ar * 3.0 * math.sin(tl * 60), ay_)
+            ctx.set_source_rgb(0.85, 0.2, 0.2)
+            ctx.arc(0, 0, 34, 0, 2 * math.pi)
+            ctx.fill()
+            ctx.set_source_rgb(0.98, 0.97, 0.9)
+            ctx.arc(0, 0, 25, 0, 2 * math.pi)
+            ctx.fill()
+            ctx.restore()
+            if ar:
+                for q in range(3):
+                    ctx.set_source_rgba(1.0, 0.9, 0.3, 0.8 - 0.25 * q)
+                    ctx.set_line_width(5)
+                    ctx.arc(ax_, ay_, 46 + 16 * q + 6 * math.sin(tl * 30), -2.4, -0.7)
+                    ctx.stroke()
         for i in range(3):                                                                  # zzz
             u = ((tl * 0.5 + i / 3) % 1.0)
             text(ctx, "Z", bx + 170 + 30 * i + 20 * u, FLOOR - 170 - 120 * u, 30 + 12 * i, (230, 240, 255), 1.0 - u, "c", False, "cond")
@@ -740,8 +965,9 @@ def scene_night(ctx, tl):
 
 def scene_exam(ctx, tl):
     """142-165: the exam hall; everyone is panicking except him; he finishes first; the board says 94"""
-    hx_ = pw_keys([(142.0, 1000.0), (156.0, 1000.0), (161.0, 1500.0), (165.0, 1500.0)], tl)
-    cam_apply(ctx, hx_, 600, 1.55)
+    use_cam(ctx, tl, [(142.0, 1000, 640, 1.5, 1000, 640, 1.7), (144.4, 960, 170, 3.2, 960, 170, 3.6), (146.0, 520, 680, 3.4, 520, 680, 3.8), (148.2, 1010, 700, 4.2, 1010, 700, 4.7),
+                      (150.4, 1300, 660, 2.3, 1300, 660, 2.3), (152.4, 1010, 640, 3.8, 1010, 640, 4.2), (154.4, 1000, 640, 2.4, 1000, 640, 2.4), (156.4, 1060, 650, 2.4, 1260, 650, 2.3),
+                      (160.6, 1380, 420, 2.5, 1380, 420, 2.8), (162.6, 1300, 640, 2.4, 1300, 640, 2.2)])
     g = cairo.LinearGradient(0, 0, 0, FLOOR)
     g.add_color_stop_rgb(0, 0.86, 0.90, 0.88)
     g.add_color_stop_rgb(1, 0.74, 0.80, 0.78)
@@ -789,6 +1015,16 @@ def scene_exam(ctx, tl):
             p = seat_pose(x, tl, lean=0.35 + 0.1 * pan, hand=(x + 86.0 + 14 * math.sin(tl * 13.0 + i), DESK_TOP - 6.0 + 8 * math.sin(tl * 17.0 + i)))
             if (i + int(tl)) % 3 == 0 and tl < 150:
                 p = head_in_hands(x, tl)
+        if not is_hero and tl < 155.0:                                                   # stress: sweat drops and scribbled spirals over the panicking classmates
+            for q in range(3):
+                u = ((tl * 1.6 + q / 3 + i * 0.2) % 1.0)
+                ctx.set_source_rgba(0.45, 0.75, 1.0, 1.0 - u)
+                ctx.arc(x + 20 + 12 * q, DESK_TOP - 170 + 70 * u, 5, 0, 2 * math.pi)
+                ctx.fill()
+            ctx.set_source_rgba(0.9, 0.3, 0.3, 0.8)
+            ctx.set_line_width(3)
+            ctx.arc(x + 10, DESK_TOP - 190, 16 + 5 * math.sin(tl * 8 + i), 0, 4.5 + math.sin(tl * 5 + i))
+            ctx.stroke()
         ctx.set_source_rgb(0.72, 0.48, 0.26)
         ctx.rectangle(x + 40, DESK_TOP, 170, 14)
         ctx.fill()
@@ -803,8 +1039,8 @@ def scene_exam(ctx, tl):
         else:
             dc(ctx, p, "E", tl, flat=None, skin=[(206, 210, 220), (200, 190, 215), (215, 205, 195)][i % 3])
     if tl >= 156.8:                                                                          # he walks out first
-        x = lerp(1000.0, 1900.0, smoothstep((tl - 156.8) / 4.0))
-        p = walker(x, tl, off=0.0)
+        x = lerp(1000.0, 1260.0, smoothstep((tl - 156.8) / 4.0))
+        p = walker(x, tl, off=0.0) if tl < 161.2 else standing(1260.0, tl, lean=0.0, arms="victory")
         dc(ctx, p, "A", tl)
     if tl > 161.0:                                                                           # the board: 94 %
         u = smoothstep((tl - 161.0) / 0.6)
@@ -825,7 +1061,8 @@ def scene_exam(ctx, tl):
 
 def scene_twist(ctx, tl):
     """165-180: a new student sits alone with a failed paper; the box slides over to him"""
-    cam_apply(ctx, pw_keys([(165.0, 520.0), (170.0, 1000.0), (175.0, 1100.0)], tl), 620, 1.75)
+    use_cam(ctx, tl, [(165.0, 420, 660, 2.4, 780, 660, 2.4), (168.3, 1350, 700, 3.8, 1350, 700, 4.2), (170.0, 880, 700, 3.4, 900, 700, 3.7), (172.2, 1100, 700, 2.6, 1180, 700, 2.6),
+                      (175.0, 1120, 660, 2.2, 1120, 660, 2.0)])
     room(ctx, tl, "dusk", lamp=False)
     ctx.save()
     ctx.set_operator(cairo.OPERATOR_ADD)
@@ -934,6 +1171,13 @@ def render_frame(t):
                 ctx.rectangle(0, 0, W, H)
                 ctx.fill()
             break
+    for tc in CUTS:
+        d_ = t - tc
+        if 0 <= d_ < 0.05 and tc > 0.5:
+            ctx.identity_matrix()
+            ctx.set_source_rgba(0, 0, 0, 0.55 * (1.0 - d_ / 0.05))
+            ctx.rectangle(0, 0, W, H)
+            ctx.fill()
     surf.flush()
     arr = np.ndarray((H, W, 4), np.uint8, surf.get_data()).copy()
     out = post2(arr, 0.7, t)
