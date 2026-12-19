@@ -925,43 +925,16 @@ def draw_miner(ctx, lane, t):
 
 
 def day_medal(c2, t, d, a):
-    """the DAY counter: a gold coin medal hanging top-right (navy face, gold ring, studded with tiny gems)"""
-    cx_, cy_, r = 900.0, 232.0, 92.0
-    pulse = 1.0 + 0.12 * max(0.0, 1.0 - abs(t - 21.95) / 0.35) if abs(t - 21.95) < 0.35 else 1.0
-    c2.save()
-    c2.translate(cx_, cy_)
-    c2.scale(pulse, pulse)
-    c2.set_source_rgba(0, 0, 0, 0.35 * a)                                              # soft shadow
-    c2.arc(5, 8, r + 4, 0, 2 * math.pi)
+    """the DAY counter: just type - a small tracked label over a big serif number, right-aligned top-right, no box and no icon"""
+    pulse = 1.0 + 0.10 * max(0.0, 1.0 - abs(t - 21.95) / 0.3) if abs(t - 21.95) < 0.3 else 1.0
+    colr = (244, 232, 206) if t < T_BREAK else (255, 214, 120)
+    size = 118.0 * pulse
+    text(c2, "DAY", 1010, 168, 26, (232, 190, 86), 0.95 * a, anchor="r", face="serif", track=9, stroke=False)
+    text(c2, f"{d}", 1010, 168 + size * 0.86, size, colr, a, anchor="r", face="serif")
+    w = text_w(c2, f"{d}", size, "serif")
+    c2.set_source_rgba(0.91, 0.75, 0.34, 0.9 * a)                                      # a thin gold rule under the number
+    c2.rectangle(1010 - w, 168 + size * 0.86 + 14, w, 3)
     c2.fill()
-    g = cairo.LinearGradient(-r, -r, r, r)
-    g.add_color_stop_rgba(0, 1.0, 0.90, 0.55, a)
-    g.add_color_stop_rgba(0.5, 0.90, 0.64, 0.20, a)
-    g.add_color_stop_rgba(1, 0.60, 0.38, 0.10, a)
-    c2.set_source(g)
-    c2.arc(0, 0, r, 0, 2 * math.pi)
-    c2.fill()
-    gi = cairo.RadialGradient(-20, -26, 10, 0, 0, r - 12)
-    gi.add_color_stop_rgba(0, 0.16, 0.24, 0.46, a)
-    gi.add_color_stop_rgba(1, 0.05, 0.08, 0.20, a)
-    c2.set_source(gi)
-    c2.arc(0, 0, r - 12, 0, 2 * math.pi)
-    c2.fill()
-    for k in range(12):                                                                 # gem studs round the rim
-        ang = 2 * math.pi * k / 12
-        base, light = GEM_COLS[k % len(GEM_COLS)]
-        c2.set_source_rgba(base[0] / 255, base[1] / 255, base[2] / 255, a)
-        c2.arc((r - 6) * math.cos(ang), (r - 6) * math.sin(ang), 4.2, 0, 2 * math.pi)
-        c2.fill()
-    sa = (t * 1.2) % 1.0                                                               # a shine sweeping round the ring
-    c2.set_source_rgba(1, 1, 1, 0.55 * a)
-    c2.set_line_width(5)
-    c2.arc(0, 0, r - 2, 2 * math.pi * sa, 2 * math.pi * sa + 0.45)
-    c2.stroke()
-    text(c2, "DAY", 0, -34, 24, (255, 238, 200), 0.95 * a, anchor="c", face="cond", track=6, stroke=False)
-    colr = (255, 214, 110) if t < T_BREAK else (255, 255, 255)
-    text(c2, f"{d}", 0, 34, 76 if d < 100 else 66, colr, a, anchor="c", face="cond")
-    c2.restore()
 
 
 def render_frame(t):
@@ -1047,35 +1020,6 @@ def render_frame(t):
     a = smoothstep(prog(t, 0.1, 0.5))
     d = day_of(t)
     day_medal(c2, t, d, a)
-    # the race board: how deep each miner is (left, under the channel name)
-    for i in range(4):
-        by = 150 + 38 * i
-        frac = clamp(face_x(i, t) / X_T)
-        c2.set_source_rgba(1, 1, 1, 0.14 * a)
-        ea.rrect(c2, 60, by, 330, 16, 8)
-        c2.fill()
-        cc = LAMP[i]
-        alive = not (i == 0 and t > T_QUIT[0] + 0.3) and not (i == 1 and t > T_GOLD + 3.0) and not (i == 2 and t > T_COLLAPSE)
-        c2.set_source_rgba(cc[0] / 255, cc[1] / 255, cc[2] / 255, (0.95 if alive else 0.35) * a)
-        ea.rrect(c2, 60, by, max(16.0, 330 * frac), 16, 8)
-        c2.fill()
-        text(c2, NAMES[i], 402, by + 14, 25, CREAM, (0.9 if alive else 0.4) * a, anchor="l", face="mono", track=2, stroke=False)
-    if t > T_GEMS:                                                                       # the loot
-        la = smoothstep((t - T_GEMS) / 0.3)
-        n = gem_total(t)
-        bx, by = 900, 346
-        c2.set_source_rgba(0.04, 0.08, 0.16, 0.75 * la)
-        ea.rrect(c2, bx - 120, by - 30, 240, 62, 31)
-        c2.fill()
-        c2.set_source_rgba(0.95, 0.72, 0.25, 0.95 * la)
-        c2.set_line_width(3)
-        ea.rrect(c2, bx - 120, by - 30, 240, 62, 31)
-        c2.stroke()
-        c2.save()
-        draw_gem(c2, bx - 84, by + 2, 15, 0, 0.0, glow=0.0)
-        draw_gem(c2, bx - 62, by + 6, 11, 1, 0.0, glow=0.0)
-        c2.restore()
-        text(c2, f"{n}", bx + 36, by + 16, 52, (255, 222, 130), la, anchor="c", face="cond")
     text(c2, ea.WATERMARK, W / 2, 74, 30, CREAM, 0.80, face="mono", track=5)
     if t > 23.55:
         sh_ = cairo.LinearGradient(0, 300, 0, 640)
