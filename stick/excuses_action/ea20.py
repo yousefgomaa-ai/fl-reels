@@ -28,6 +28,8 @@ from ea4 import flat_gait, blend_pose, clamp_reach, pw_keys
 from ea19 import (W, H, FPS, FLOOR, DESK_TOP, CREAM, GOLD, dc, draw_small, seat_pose, head_in_hands, lying_bed, lying, walker, standing, glasses, phone, badges, key, bubble,
                   cam_apply, use_cam, post2, desk_props, tint, room)
 
+DESK_TOP = FLOOR - 66.0                      # a lower desk: the forearm rests on it and the torso leans over the page
+B.DESK_TOP = DESK_TOP
 DUR = 140.0
 NF = int(DUR * FPS)
 HERE = ea.HERE
@@ -380,9 +382,9 @@ def notebook(ctx, x, t, writing=True, t0=0.0, lines=6, pen_x=None):
     ctx.set_source_rgb(0.80, 0.35, 0.30)
     ctx.rectangle(x - 74, y - 4, 150, 6)
     ctx.fill()
-    ctx.set_source_rgba(0.15, 0.18, 0.40, 0.8)
-    ctx.set_line_width(2.4)
-    n = (t - t0) * 1.6
+    ctx.set_source_rgba(0.15, 0.18, 0.40, 0.85)
+    ctx.set_line_width(1.6)
+    n = (t - t0) * 1.0
     for k in range(lines):
         f = clamp(n - k)
         if f <= 0:
@@ -390,34 +392,43 @@ def notebook(ctx, x, t, writing=True, t0=0.0, lines=6, pen_x=None):
         yy = y - 3 - 2.0 * k
         ctx.move_to(x - 52 + 3 * k, yy)
         for s in range(int(14 * f) + 1):
-            ctx.line_to(x - 52 + 3 * k + s * 7 + 2.0, yy - 2.0 * (s % 2))
+            ctx.line_to(x - 52 + 3 * k + s * 7 + 2.0, yy - 1.0 * (s % 2))
         ctx.stroke()
 
 
-def writing_pose(x, t, t0=0.0, lean=0.28):
-    """seated; the pen hand travels left to right along a line, lifts, and returns; the other hand holds the page"""
-    n = (t - t0) * 1.6
+def writing_pose(x, t, t0=0.0, lean=0.55):
+    """seated and bent over the page: the pen hand sweeps slowly along a line with tiny jitters, lifts, and returns; the other hand holds the page"""
+    n = (t - t0) * 1.0
     f = n - math.floor(n)
-    hx = (x + 70.0) - 30.0 + 62.0 * min(1.0, f / 0.8) if f < 0.8 else (x + 70.0) + 32.0 - 62.0 * ((f - 0.8) / 0.2)
-    lift = 0.0 if f < 0.8 else 12.0 * math.sin(math.pi * (f - 0.8) / 0.2)
-    hy = DESK_TOP - 7.0 - lift - 2.0 * (n // 1 % 6)
-    p = seat_pose(x, t, lean=lean, hand=(hx, hy), hands2=(x + 58.0, DESK_TOP - 6.0))
+    sweep = 36.0
+    base = x + 62.0
+    if f < 0.82:
+        hx = base + sweep * (f / 0.82) + 1.2 * math.sin(t * 31.0)
+        lift = 0.0
+    else:
+        u = (f - 0.82) / 0.18
+        hx = base + sweep - sweep * u
+        lift = 10.0 * math.sin(math.pi * u)
+    hy = DESK_TOP - 20.0 - lift + 1.2 * math.sin(t * 27.0)
+    p = seat_pose(x, t, lean=lean, hand=(hx, hy), hands2=(x + 52.0, DESK_TOP - 8.0))
     return p, (hx, hy)
 
 
-def draw_pen(ctx, h, ang=-0.9):
+def draw_pen(ctx, h, ang=0.62):
+    """the pen is held pointing down-forward; the nib touches the page"""
     ctx.save()
     ctx.translate(h[0], h[1])
     ctx.rotate(ang)
-    ctx.set_source_rgb(0.1, 0.1, 0.35)
-    ctx.set_line_width(4.2)
     ctx.set_line_cap(cairo.LINE_CAP_ROUND)
-    ctx.move_to(-4, 0)
-    ctx.line_to(26, 0)
+    ctx.set_source_rgb(0.08, 0.08, 0.30)
+    ctx.set_line_width(4.6)
+    ctx.move_to(-18, 0)
+    ctx.line_to(20, 0)
     ctx.stroke()
     ctx.set_source_rgb(0.95, 0.75, 0.2)
-    ctx.move_to(-10, 0)
-    ctx.line_to(-3, 0)
+    ctx.set_line_width(3.2)
+    ctx.move_to(20, 0)
+    ctx.line_to(26, 0)
     ctx.stroke()
     ctx.restore()
 
@@ -1246,6 +1257,8 @@ def scene_exam(ctx, tl):
         ctx.rectangle(x + 46, DESK_TOP + 14, 12, FLOOR - DESK_TOP - 14)
         ctx.rectangle(x + 190, DESK_TOP + 14, 12, FLOOR - DESK_TOP - 14)
         ctx.fill()
+        if not (is_hero and tl >= 118.2):
+            notebook(ctx, x + 100.0, tl, t0=106.0 + 0.2 * i, lines=6)
         if is_hero and tl >= 118.2:
             continue
         if is_hero:
