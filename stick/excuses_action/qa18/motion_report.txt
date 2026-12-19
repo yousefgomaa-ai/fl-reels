@@ -1,0 +1,4 @@
+TALENT: pelvis jumps >14px/frame: [] | max foot reach 67 (limit 80)
+LUCK: pelvis jumps >14px/frame: [(5.27, 15.3), (6.77, 27.8)] | max foot reach 74 (limit 80)
+OBSESSION: pelvis jumps >14px/frame: [] | max foot reach 74 (limit 80)
+DISCIPLINE: pelvis jumps >14px/frame: [(19.85, 28.6), (22.45, 14.3), (22.47, 17.5), (22.48, 17.9), (22.5, 15.0), (23.0, 29.5)] | max foot reach 74 (limit 80)
