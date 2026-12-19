@@ -152,7 +152,7 @@ def boss_pose(t):
     br = math.sin(t * 5.0)
     P = lambda lx, ly: to_world(t, lx, ly)
     pel = P(-8.0, -57.0)
-    p = sit_pose(pel[0], pel[1], P(34.0, -22.0), P(46.0, -18.0), slump, br, lean0)
+    p = sit_pose(pel[0], pel[1], P(64.0, -80.0), P(80.0, -75.0), slump, br, lean0)
     p["lean"] = math.radians(lean0) - a
     p["arms"] = "given"
     sh = (pel[0] + math.sin(p["lean"]) * 50, pel[1] - math.cos(p["lean"]) * 50)
@@ -173,7 +173,10 @@ def boss_pose(t):
         mouth = (head[0] + fw[0] * 18.0, head[1] + fw[1] * 18.0 + 6.0)
         k = 1.0 if shout else 0.0
         p["hN"] = (lerp(sh[0] + 26, mouth[0] - 4, k), lerp(sh[1] + 30, mouth[1] + 4, k))
-        p["hF"] = (pel[0] + 30 + 2 * math.sin(t * 3.0), pel[1] - 22)
+        bh = (head[0] - fw[0] * 12.0 + 4.0, head[1] - fw[1] * 12.0 + 10.0)
+        p["hF"] = bh
+        if k < 0.5:
+            p["hN"] = (bh[0] + 5.0, bh[1] + 3.0)
     p["skin"] = (46, 54, 84)
     return p
 
@@ -496,12 +499,41 @@ def draw_chair(ctx, t, gold=False):
         ctx.move_to(wx, -10)
         ctx.line_to(wx + 8 * math.cos(spin), -10 + 8 * math.sin(spin))
         ctx.stroke()
-    # footrest
-    ctx.set_source_rgb(*metal)
-    ctx.set_line_width(5)
-    ctx.move_to(22, -42)
-    ctx.line_to(46, -26)
+    # rolling desk in front: the boss puts his feet up on it
+    dk = (0.86, 0.70, 0.26) if gold else (0.36, 0.22, 0.12)
+    ctx.set_source_rgb(0.08, 0.08, 0.12)
+    ctx.set_line_width(7)
+    ctx.move_to(30, -13)
+    ctx.line_to(130, -13)
     ctx.stroke()
+    for wx in (70.0, 126.0):
+        ctx.set_source_rgb(0.05, 0.05, 0.08)
+        ctx.arc(wx, -10, 10, 0, 2 * math.pi)
+        ctx.fill()
+        ctx.set_source_rgb(0.55, 0.57, 0.65)
+        ctx.arc(wx, -10, 3.5, 0, 2 * math.pi)
+        ctx.fill()
+    ctx.set_source_rgb(*dk)
+    ea.rrect(ctx, 44, -72, 100, 9, 3)
+    ctx.fill()
+    ctx.rectangle(50, -64, 7, 52)
+    ctx.fill()
+    ctx.rectangle(130, -64, 7, 52)
+    ctx.fill()
+    ctx.set_source_rgb(0.20, 0.22, 0.30)                            # laptop
+    ctx.move_to(92, -72)
+    ctx.line_to(116, -72)
+    ctx.line_to(110, -100)
+    ctx.line_to(94, -100)
+    ctx.close_path()
+    ctx.fill()
+    ctx.set_source_rgba(0.5, 0.8, 1.0, 0.8)
+    ctx.move_to(97, -75)
+    ctx.line_to(112, -75)
+    ctx.line_to(108, -96)
+    ctx.line_to(96, -96)
+    ctx.close_path()
+    ctx.fill()
     # seat cushion + back
     ctx.set_source_rgb(*seat)
     ea.rrect(ctx, -42, -52, 78, 16, 8)
@@ -639,7 +671,7 @@ def draw_boss(ctx, p, t):
         ctx.line_to(c1[0] - fw[0] * 6 + up[0] * 7, c1[1] - fw[1] * 6 + up[1] * 7)
         ctx.close_path()
         ctx.fill()
-    mug = p["hF"]
+    mug = to_world(t, 112.0, -68.0)
     if t < T_STOP:
         ctx.set_source_rgb(0.95, 0.95, 0.98)
         ea.rrect(ctx, mug[0] - 8, mug[1] - 18, 17, 20, 3)
