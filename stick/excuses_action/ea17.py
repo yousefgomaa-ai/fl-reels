@@ -25,7 +25,7 @@ from ea16 import ground_at, slope_at, walk, lying, kneel
 R.ICE = False
 R.T_SLIDE0 = 1.55
 
-DUR = 25.0
+DUR = 23.0
 NF = int(DUR * FPS)
 OUT_NAME = "climb_60fps.mp4"
 QA = "qa17"
@@ -668,7 +668,7 @@ def cam_of(t):
     ya, yb = you_pose(t)["pelvis"], bro_pose(t)["pelvis"]
     mx, my = (ya[0] + yb[0]) / 2, (ya[1] + yb[1]) / 2
     keys = [(0.0, 2.0, -110, -90), (1.6, 2.0, -70, -90), (3.0, 2.0, -110, -90), (5.0, 2.1, -20, -100), (7.0, 2.2, 40, -110), (11.4, 2.2, 40, -110), (12.6, 1.55, 70, -90),
-            (14.0, 1.55, 70, -90), (15.4, 2.2, 40, -110), (T_END, 2.2, 40, -110), (23.4, 1.0, 20, -250), (25.0, 1.0, 20, -250)]
+            (14.0, 1.55, 70, -90), (15.4, 2.2, 40, -110), (T_END, 2.2, 40, -110), (22.55, 1.0, 20, -250), (23.0, 1.0, 20, -250)]
     i = 0
     while i < len(keys) - 2 and t >= keys[i + 1][0]:
         i += 1
@@ -752,7 +752,7 @@ def render_frame(t):
     if 14.45 < t < 15.5 or 8.9 < t < 9.15:                                  # the grip
         pass
     za, zb = zoom_w(t)
-    ta = smoothstep((t - 0.2) / 0.4) * (1.0 - smoothstep((t - 22.8) / 0.6)) * (1.0 - max(za, zb))
+    ta = smoothstep((t - 0.2) / 0.4) * (1.0 - smoothstep((t - 21.9) / 0.4)) * (1.0 - max(za, zb))
     R.tag(ctx, pa, "YOU", ta)
     R.tag(ctx, pb, "BRO", ta, up=(46.0 if abs(pa["pelvis"][0] - pb["pelvis"][0]) < 70 else 0.0))
     ctx.restore()
@@ -773,8 +773,8 @@ def render_frame(t):
     pulse = 1.0 + 0.25 * max((math.exp(-(t - tr) * 7.0) for tr in RESCUE_T if 0 <= t - tr < 1.0), default=0.0)
     text(c2, f"{n}", 84, 242, 84 * pulse, RED if n < 3 else CREAM, a, anchor="l", face="mono")
     text(c2, ea.WATERMARK, W / 2, 74, 30, CREAM, 0.80, face="mono", track=5)
-    if t > 23.0:
-        old_lines(c2, "THEY SAID WE'D FALL.", "WE CAUGHT EACH OTHER.", ease_out_cubic(prog(t, 23.0, 23.6)), ease_out_cubic(prog(t, 23.6, 24.2)))
+    if t > 22.0:
+        old_lines(c2, "THEY SAID WE'D FALL.", "WE CAUGHT EACH OTHER.", ease_out_cubic(prog(t, 22.0, 22.35)), ease_out_cubic(prog(t, 22.3, 22.65)))
     s2.flush()
     res = np.ndarray((H, W, 4), np.uint8, s2.get_data())[..., :3].copy()
     k = min(1.0, (DUR - t) / 0.4)
