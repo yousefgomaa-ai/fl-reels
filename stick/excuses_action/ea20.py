@@ -137,6 +137,10 @@ def face(ctx, p, expr, t, who="A"):
     ctx.restore()
 
 
+def wk(x, t, lean=0.08, hip=71.0):
+    return B.walker(x, t, hip=hip, lean=lean, off=0.0)
+
+
 def hero(ctx, p, t, expr="neutral"):
     dc(ctx, p, "A", t)
     face(ctx, p, expr, t)
@@ -535,10 +539,8 @@ def scene_corr(ctx, tl):
             ctx.restore()
     # the grey classmates laugh AFTER the second stamp
     for i in range(3):
-        x = lerp(120.0 - 160 * i, 1700.0, prog(tl, 2.2 + 0.25 * i, 6.5)) if tl > 2.2 else -300.0
-        q = walker(x, tl, off=0.0)
-        if x > 800:
-            q["lean"] = 0.0
+        x = (400.0 - 170.0 * i + 210.0 * (tl - 2.2)) if tl > 2.2 else -300.0
+        q = wk(x, tl)
         dc(ctx, q, "E", tl, flat=(120, 126, 142))
         if tl > 2.8 and -50 < x < 1900:
             bubble(ctx, x + 10, FLOOR - 250, "HA HA", 2.8 + 0.2 * i, 6.0, tl, tail=(0.0, 36.0), size=28)
@@ -548,8 +550,8 @@ def scene_corr(ctx, tl):
         p = standing(930.0, tl, lean=lerp(0.02, 0.30, sad), arms="hang")
         hero(ctx, p, tl, "shocked" if tl < 1.4 else "sad")
     else:
-        x = lerp(930.0, 1500.0, smoothstep((tl - 3.6) / 2.9))
-        p = walker(x, tl, off=0.0, lean=0.30, hip=58.0)
+        x = 930.0 + 150.0 * (tl - 3.6)
+        p = wk(x, tl, lean=0.14, hip=68.0)
         hero(ctx, p, tl, "sad")
 
 
@@ -645,7 +647,7 @@ def scene_phone(ctx, tl):
             badges(ctx, 1360, DESK_TOP - 150, tl, amp=1.2)
         else:
             xd = -xw
-            p = walker(xd, tl, hip=59.0, lean=-0.10, off=0.0)
+            p = wk(xd, tl, lean=-0.06, hip=68.0)
             sh = (p["pelvis"][0] + math.sin(p["lean"]) * 50, p["pelvis"][1] - math.cos(p["lean"]) * 50)
             P_ = (sh[0] + 32.0, sh[1] + 6.0)
             p = dict(p)
@@ -759,7 +761,7 @@ def scene_park(ctx, tl):
     for i, tcol in enumerate(B.FRIEND_TINTS):
         fx = 1380.0 + 120.0 * i + 30.0 * math.sin(tl * 2.0 + i)
         if tl < 39.5:
-            q = walker(fx, tl, off=0.0)
+            q = wk(fx, tl)
             if 35.4 < tl < 38.4:
                 q = standing(fx, tl, arms="victory")
         else:
@@ -807,10 +809,10 @@ def scene_park(ctx, tl):
         ctx.restore()
     # the classmate arrives: glasses, a stack of books, a gold star on her shirt - and a clear invitation
     if tl > 39.8:
-        u = smoothstep((tl - 39.8) / 2.4)
-        x = lerp(120.0, 880.0, u) if tl < 42.2 else 880.0
+        u = clamp((tl - 39.8) / 2.4)
+        x = lerp(380.0, 880.0, u) if tl < 42.2 else 880.0
         if tl < 42.2:
-            q = walker(x, tl, off=0.0)
+            q = wk(x, tl)
         else:
             q = seat_pose(880.0, tl, lean=0.18, hand=(940.0, FLOOR - 84.0), hands2=(920.0, FLOOR - 80.0))
         other(ctx, q, tl, (250, 214, 200), "happy" if tl > 42.4 else "neutral")
@@ -1026,8 +1028,7 @@ def scene_void(ctx, tl):
     # the student
     expr = "neutral"
     if tl < 58.6:
-        x = lerp(930.0, 700.0, smoothstep((tl - 56.0) / 2.0))
-        p = standing(x, tl, lean=0.05, arms="hang")
+        p = standing(700.0, tl, lean=0.05, arms="hang")
         expr = "worried"
     elif tl < 62.0:
         cyc = (tl - 58.6) % 1.7
@@ -1125,10 +1126,10 @@ def scene_night(ctx, tl):
                 ctx.set_source_rgb(0.34, 0.20, 0.10)
                 ctx.rectangle(cx_ - 14, cy_ - 30, 28, 8)
                 ctx.fill()
-        if tl > 91.8:                                                                    # the little sister comes in and switches the lamp off
-            q = smoothstep((tl - 91.8) / 1.2)
-            sx = lerp(120.0, 1060.0, q)
-            sp = walker(sx, tl, off=0.0)
+        if tl > 91.2:                                                                    # the little sister comes in and switches the lamp off
+            q = clamp((tl - 91.2) / 1.8)
+            sx = lerp(700.0, 1060.0, q)
+            sp = wk(sx, tl)
             draw_small(ctx, sp, "E", tl, 0.74, sx, FLOOR, skin=(250, 214, 200))
             if tl > 93.0:
                 tint(ctx, smoothstep((tl - 93.0) / 0.5) * 0.45)
@@ -1268,7 +1269,7 @@ def scene_exam(ctx, tl):
             other(ctx, p, tl, [(206, 210, 220), (200, 190, 215), (215, 205, 195)][i % 3], "worried" if tl < 116 else "shocked")
     if tl >= 118.2:
         x = lerp(1000.0, 1260.0, smoothstep((tl - 118.2) / 3.2))
-        p = walker(x, tl, off=0.0) if tl < 121.6 else standing(1260.0, tl, lean=0.0, arms="victory")
+        p = wk(x, tl) if tl < 121.6 else standing(1260.0, tl, lean=0.0, arms="victory")
         hero(ctx, p, tl, "happy")
     if tl > 121.0:
         u = smoothstep((tl - 121.0) / 0.6)
@@ -1307,9 +1308,9 @@ def scene_hall2(ctx, tl):
     ctx.fill()
     text(ctx, "FAIL", 0, 10, 22, (216, 26, 30), 1.0, "c", False, "cond", 2.0)
     ctx.restore()
-    x = pw_keys([(124.0, 140.0), (127.4, 760.0), (131.0, 760.0), (133.0, 1500.0)], tl)
+    x = pw_keys([(124.0, 160.0), (127.4, 760.0), (131.0, 760.0), (136.0, 1500.0)], tl)
     if tl < 127.4:
-        p = walker(x, tl, off=0.0)
+        p = wk(x, tl)
         expr = "neutral"
     elif tl < 131.0:
         p = standing(760.0, tl, arms="given", lean=0.12)
@@ -1318,7 +1319,7 @@ def scene_hall2(ctx, tl):
         p["hF"] = (760.0 + 26.0 + 20 * push, FLOOR - 52.0)
         expr = "determined"
     else:
-        p = walker(x, tl, off=0.0)
+        p = wk(x, tl)
         expr = "happy"
     hero(ctx, p, tl, expr)
     bx = pw_keys([(124.0, 830.0), (128.6, 830.0), (130.8, 1190.0), (140.0, 1190.0)], tl)
