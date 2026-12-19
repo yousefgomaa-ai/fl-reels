@@ -30,6 +30,7 @@ NF = int(DUR * FPS)
 OUT_NAME = "climb_60fps.mp4"
 QA = "qa17"
 PARTS = "parts17"
+T_CATCH, T_SHATTER = 9.4, 9.95
 RESCUE_T = [9.1, 14.75, 17.65]
 T_END = 21.4
 OFF = -250.0
@@ -41,7 +42,7 @@ XG, G_END = 830.0, 190.0                                        # where the moun
 T_CRACK0 = 11.8
 LIP_X = XG + G_END
 BR2 = 420.0                                                     # where BRO trips
-ROCKS = [dict(t=T_HIT, x=-80.0, vx=-300.0, kind="hit", R=42.0), dict(t=9.4, x=BR2 + 80.0, vx=-330.0, kind="shatter", R=44.0), dict(t=17.95, x=1262.0, vx=-340.0, kind="over", R=46.0)]
+ROCKS = [dict(t=T_HIT, x=-80.0, vx=-300.0, kind="hit", R=42.0), dict(t=9.4, x=BR2 + 80.0 + 36.0, vx=-330.0, kind="shatter", R=44.0), dict(t=17.95, x=1262.0, vx=-340.0, kind="over", R=46.0)]
 
 
 def gap(t):
@@ -136,19 +137,42 @@ def y_haul(t):
 
 
 def y_shield(t):
-    """stands in front of BRO and takes the boulder on the chest"""
-    x = BR2 + 80.0
-    rec = (22.0 * math.exp(-(t - 9.4) * 6.0)) if t >= 9.4 else 0.0
-    xx = x - rec
-    lean = -0.10 if t < 9.4 else -0.10 - 0.34 * math.exp(-(t - 9.4) * 7.0)
+    """plants his feet and catches the boulder with both arms, held out in front of him"""
+    x0 = BR2 + 80.0
+    hold = clamp((t - T_CATCH) / (T_SHATTER - T_CATCH))
+    rec = (30.0 * (1.0 - (1.0 - hold) ** 2)) if t >= T_CATCH else 0.0
+    if t >= T_SHATTER:
+        rec = 30.0 - 6.0 * smoothstep((t - T_SHATTER) / 0.5)
+    xx = x0 - rec
+    lean = -0.04
+    if T_CATCH <= t < T_SHATTER:
+        lean = -0.04 - 0.30 * smoothstep((t - T_CATCH) / 0.12)
+    elif t >= T_SHATTER:
+        lean = -0.34 + 0.40 * smoothstep((t - T_SHATTER) / 0.45)
     p = stand_pose(xx, ground_at(xx), lean, "given", math.sin(t * 12))
-    p["fL"] = (xx - 22, ground_at(xx - 22) - 3)
-    p["fR"] = (xx + 24, ground_at(xx + 24) - 3)
-    p["pelvis"] = (xx, min(p["fL"][1], p["fR"][1]) - 68.0)
+    wide = 20.0 + (6.0 if T_CATCH <= t < T_SHATTER else 0.0)
+    p["fL"] = (xx - wide, ground_at(xx - wide) - 3)
+    p["fR"] = (xx + wide + 4, ground_at(xx + wide + 4) - 3)
+    p["pelvis"] = (xx, min(p["fL"][1], p["fR"][1]) - 66.0 + (5.0 * math.sin(t * 40) if T_CATCH <= t < T_SHATTER else 0.0))
     sh = (xx + math.sin(lean) * 50, p["pelvis"][1] - math.cos(lean) * 50)
-    p["hN"] = (sh[0] + 30.0, sh[1] + 6.0)
-    p["hF"] = (sh[0] + 22.0, sh[1] + 20.0)
+    if t < T_CATCH:                                                          # hands up and open to meet it
+        k = smoothstep((t - 9.15) / 0.25)
+        p["hN"] = (lerp(sh[0] + 22.0, sh[0] + 46.0, k), lerp(sh[1] + 40.0, sh[1] + 8.0, k))
+        p["hF"] = (lerp(sh[0] + 16.0, sh[0] + 40.0, k), lerp(sh[1] + 44.0, sh[1] + 22.0, k))
+    elif t < T_SHATTER:                                                      # gripping it: the arms strain
+        j = 1.5 * math.sin(t * 55.0)
+        p["hN"] = (sh[0] + 44.0 + j, sh[1] + 6.0)
+        p["hF"] = (sh[0] + 38.0 - j, sh[1] + 24.0)
+    else:
+        k = smoothstep((t - T_SHATTER) / 0.35)
+        p["hN"] = (lerp(sh[0] + 44.0, sh[0] + 20.0, k), lerp(sh[1] + 6.0, sh[1] + 52.0, k))
+        p["hF"] = (lerp(sh[0] + 38.0, sh[0] + 10.0, k), lerp(sh[1] + 24.0, sh[1] + 50.0, k))
     return p
+
+
+def held_rock_pos(t):
+    p = y_shield(t)
+    return ((p["hN"][0] + p["hF"][0]) / 2 + 30.0, (p["hN"][1] + p["hF"][1]) / 2 - 6.0)
 
 
 def y_leap_crack(t):
@@ -217,7 +241,7 @@ def y_victory(t):
     return stand_pose(1650.0, ground_at(1650.0), math.radians(-6), "victory", math.sin(t * 7))
 
 
-YOU = [(0.0, y_walk), (T_HIT, y_hit), (3.7, y_getup), (4.5, y_walk), (8.2, y_run_to_bro), (8.95, y_haul), (9.15, y_shield), (10.4, y_walk), (12.95, y_leap_crack),
+YOU = [(0.0, y_walk), (T_HIT, y_hit), (3.7, y_getup), (4.5, y_walk), (8.2, y_run_to_bro), (8.95, y_haul), (9.15, y_shield), (10.5, y_walk), (12.95, y_leap_crack),
        (13.57, y_hang), (14.35, y_pulled), (15.5, y_walk), (17.6, y_shoved), (18.45, y_up2), (19.0, y_walk), (T_END, y_victory)]
 
 
@@ -350,6 +374,8 @@ def rock_state(r, t):
     dt = t - r["t"]
     if r["kind"] == "over":
         hop = 150.0 * max(0.0, 1.0 - (dt / 0.5) ** 2)
+    elif r["kind"] == "shatter":
+        hop = 66.0 * max(0.0, 1.0 - (dt / 0.38) ** 2) if dt < 0 else 66.0
     else:
         v = clamp(dt / 0.6)
         hop = 96.0 * math.sin(math.pi * v) if 0 <= dt <= 0.6 else 0.0
@@ -360,9 +386,14 @@ def rock_state(r, t):
 
 
 def draw_rock(ctx, r, t):
-    if r["kind"] == "shatter" and t >= r["t"]:
+    if r["kind"] == "shatter" and t >= T_SHATTER:
         return
     x, y, ang = rock_state(r, t)
+    if r["kind"] == "shatter" and t >= T_CATCH:
+        x, y = held_rock_pos(t)
+        ang = t * 1.5
+        r = dict(r)
+        r["vx"] = -330.0
     if x < -390.0 or t < r["t"] - 1.7 or t > r["t"] + 2.6:
         if x < -390.0 and t < r["t"] + 2.8 and t > r["t"] - 0.1:
             u = clamp((t - (r["t"] + (r["x"] + 390.0) / -r["vx"])) / 0.7)
@@ -460,11 +491,11 @@ def crack(ctx, t):
 
 # ----------------------------------------------------------------------------------------------------------- shatter, cracks, dagger
 def fragments(ctx, t):
-    ti = ROCKS[1]["t"]
+    ti = T_SHATTER
     u = t - ti
     if not (0.0 <= u < 1.9):
         return
-    xi, yi = BR2 + 80.0 + 26.0, ground_at(BR2 + 80.0) - 78.0
+    xi, yi = held_rock_pos(ti)
     ctx.save()
     ctx.set_operator(cairo.OPERATOR_ADD)
     if u < 0.30:
@@ -563,9 +594,11 @@ def fire_cracks(ctx, p, inten, t):
 
 
 def fire_inten(t):
-    if t < ROCKS[1]["t"]:
+    if t < T_CATCH:
         return 0.0
-    base = 0.35 + 0.65 * math.exp(-(t - ROCKS[1]["t"]) * 0.7)
+    if t < T_SHATTER:
+        return 0.35 + 0.65 * smoothstep((t - T_CATCH) / (T_SHATTER - T_CATCH))
+    base = 0.35 + 0.65 * math.exp(-(t - T_SHATTER) * 0.7)
     return base * (1.0 - smoothstep((t - 21.0) / 1.0))
 
 
@@ -598,7 +631,7 @@ def draw_dagger(ctx, tip_hand, ang, stuck=False, a=1.0):
 
 
 def zoom_w(t):
-    wa = smoothstep((t - 8.95) / 0.28) * (1.0 - smoothstep((t - 9.7) / 0.4))
+    wa = smoothstep((t - 8.95) / 0.28) * (1.0 - smoothstep((t - 10.25) / 0.45))
     wb = smoothstep((t - 13.72) / 0.3) * (1.0 - smoothstep((t - 14.95) / 0.45))
     return wa, wb
 
@@ -657,11 +690,14 @@ def cam_of(t):
 
 def shake(t):
     sx = sy = 0.0
-    for tt, amp in ((T_HIT, 10.0), (9.4, 15.0), (T_CRACK0, 9.0), (14.32, 5.0), (13.3, 7.0), (14.0, 4.0), (17.95, 11.0), (T_END, 5.0)):
+    for tt, amp in ((T_HIT, 10.0), (T_CATCH, 9.0), (T_SHATTER, 15.0), (T_CRACK0, 9.0), (14.32, 5.0), (13.3, 7.0), (14.0, 4.0), (17.95, 11.0), (T_END, 5.0)):
         if t >= tt and t - tt < 1.3:
             e = amp * math.exp(-(t - tt) * 6.0)
             sx += e * math.sin((t - tt) * 43.0)
             sy += e * math.cos((t - tt) * 37.0)
+    if T_CATCH < t < T_SHATTER:                                             # the strain
+        sx += 3.0 * math.sin(t * 71.0)
+        sy += 3.0 * math.cos(t * 67.0)
     if T_CRACK0 < t < 13.6:                                                 # the mountain rumbles
         e = 4.5 * smoothstep((t - T_CRACK0) / 0.3) * (1.0 - smoothstep((t - 13.0) / 0.6))
         sx += e * math.sin(t * 61.0)
