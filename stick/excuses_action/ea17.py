@@ -30,7 +30,7 @@ NF = int(DUR * FPS)
 OUT_NAME = "climb_60fps.mp4"
 QA = "qa17"
 PARTS = "parts17"
-RESCUE_T = [9.0, 14.2, 17.65]
+RESCUE_T = [9.1, 14.75, 17.65]
 T_END = 21.4
 OFF = -250.0
 BL = 0.22                                                       # blend time between script segments
@@ -41,7 +41,7 @@ XG, G_END = 830.0, 190.0                                        # where the moun
 T_CRACK0 = 11.8
 LIP_X = XG + G_END
 BR2 = 420.0                                                     # where BRO trips
-ROCKS = [dict(t=T_HIT, x=-80.0, vx=-300.0, kind="hit", R=42.0), dict(t=9.4, x=432.0, vx=-330.0, kind="over", R=44.0), dict(t=17.95, x=1262.0, vx=-340.0, kind="over", R=46.0)]
+ROCKS = [dict(t=T_HIT, x=-80.0, vx=-300.0, kind="hit", R=42.0), dict(t=9.4, x=BR2 + 80.0, vx=-330.0, kind="shatter", R=44.0), dict(t=17.95, x=1262.0, vx=-340.0, kind="over", R=46.0)]
 
 
 def gap(t):
@@ -98,7 +98,7 @@ def seq(t, segs):
 
 
 # ----------------------------------------------------------------------------------------------------------- YOU
-WYK = [(0.0, -250.0), (T_HIT, -80.0), (4.5, -300.0), (5.6, -140.0), (7.0, 70.0), (8.85, 340.0), (9.65, 450.0), (12.2, 780.0), (12.95, 790.0), (15.3, 1050.0), (17.25, 1230.0),
+WYK = [(0.0, -250.0), (T_HIT, -80.0), (4.5, -300.0), (5.6, -140.0), (7.0, 70.0), (8.85, 340.0), (9.15, 500.0), (10.4, 500.0), (12.2, 780.0), (12.95, 790.0), (15.3, 1050.0), (17.25, 1230.0),
        (18.9, 1285.0), (20.2, 1480.0), (T_END, 1650.0), (30.0, 1650.0)]
 
 
@@ -135,8 +135,20 @@ def y_haul(t):
     return reach_pose(base, (BR2 - 26.0, ground_at(BR2) - 96.0 + 24.0 * smoothstep((t - 8.95) / 0.2)))
 
 
-def y_leap_rock(t):
-    return air(360.0, 452.0, t, 9.1, 0.5, 125.0)
+def y_shield(t):
+    """stands in front of BRO and takes the boulder on the chest"""
+    x = BR2 + 80.0
+    rec = (22.0 * math.exp(-(t - 9.4) * 6.0)) if t >= 9.4 else 0.0
+    xx = x - rec
+    lean = -0.10 if t < 9.4 else -0.10 - 0.34 * math.exp(-(t - 9.4) * 7.0)
+    p = stand_pose(xx, ground_at(xx), lean, "given", math.sin(t * 12))
+    p["fL"] = (xx - 22, ground_at(xx - 22) - 3)
+    p["fR"] = (xx + 24, ground_at(xx + 24) - 3)
+    p["pelvis"] = (xx, min(p["fL"][1], p["fR"][1]) - 68.0)
+    sh = (xx + math.sin(lean) * 50, p["pelvis"][1] - math.cos(lean) * 50)
+    p["hN"] = (sh[0] + 30.0, sh[1] + 6.0)
+    p["hF"] = (sh[0] + 22.0, sh[1] + 20.0)
+    return p
 
 
 def y_leap_crack(t):
@@ -144,22 +156,45 @@ def y_leap_crack(t):
     return p
 
 
+def dagger_state(t):
+    """(dagger tip position or None, stuck?) for the hanging climb"""
+    lip = (LIP_X, ground_at(LIP_X))
+    if t < 14.0:
+        return None
+    if t < 14.32:                                                          # drawn from the belt, brought up to the wall
+        k = smoothstep((t - 14.0) / 0.32)
+        a = (LIP_X - 26.0, lip[1] + 74.0 - 8.0)
+        b = (LIP_X - 3.0, lip[1] + 46.0)
+        return (lerp(a[0], b[0], k), lerp(a[1], b[1], k) - 30.0 * math.sin(math.pi * k)), False
+    return (LIP_X - 3.0, lip[1] + 46.0), True
+
+
 def y_hang(t):
     lip = (LIP_X, ground_at(LIP_X))
-    return hang(LIP_X - 14.0, lip, t, hand_x=LIP_X - 4.0)
+    p = hang(LIP_X - 14.0, lip, t, hand_x=LIP_X - 4.0)
+    if t >= 14.0:
+        d, stuck = dagger_state(t)
+        p["hN"] = d
+    return p
 
 
 def y_pulled(t):
-    k = smoothstep((t - 14.45) / 0.95)
+    """after the stab: pulls up on the dagger, then BRO takes his wrist and hauls him over"""
     lip = (LIP_X, ground_at(LIP_X))
+    k1 = smoothstep((t - 14.35) / 0.4)
+    k2 = smoothstep((t - 14.75) / 0.7)
     a = hang(LIP_X - 14.0, lip, t, hand_x=LIP_X - 4.0)
+    a["pelvis"] = (a["pelvis"][0], lerp(a["pelvis"][1], lip[1] + 34.0, k1))
+    a["fL"] = (a["pelvis"][0] - 6, a["pelvis"][1] + 64)
+    a["fR"] = (a["pelvis"][0] + 8, a["pelvis"][1] + 60)
+    a["hN"] = (LIP_X - 3.0, lip[1] + 46.0)
     x = LIP_X + 30.0
     b = stand_pose(x, ground_at(x), 0.20, "shrug", math.sin(t * 8))
-    p = blend_pose(a, b, k, planted=(k > 0.97))
-    if k < 0.97:
+    p = blend_pose(a, b, k2, planted=(k2 > 0.97))
+    if k2 < 0.97:
         p["arms"] = "given"
-        p["hN"] = (LIP_X + 18.0 - 14.0 * k, lerp(lip[1] - 2.0, lip[1] - 54.0, k))
-        p["hF"] = (p["hN"][0] - 6, p["hN"][1] + 4)
+        p["hN"] = (lerp(LIP_X - 3.0, LIP_X + 18.0, k2), lerp(lip[1] + 46.0, lip[1] - 54.0, k2))
+        p["hF"] = (LIP_X + 4.0 + 6.0 * k2, lerp(lip[1] - 2.0, lip[1] - 50.0, k2))
     return p
 
 
@@ -182,8 +217,8 @@ def y_victory(t):
     return stand_pose(1650.0, ground_at(1650.0), math.radians(-6), "victory", math.sin(t * 7))
 
 
-YOU = [(0.0, y_walk), (T_HIT, y_hit), (3.7, y_getup), (4.5, y_walk), (8.2, y_run_to_bro), (8.95, y_haul), (9.1, y_leap_rock), (9.62, y_walk), (12.95, y_leap_crack),
-       (13.57, y_hang), (14.45, y_pulled), (15.5, y_walk), (17.6, y_shoved), (18.45, y_up2), (19.0, y_walk), (T_END, y_victory)]
+YOU = [(0.0, y_walk), (T_HIT, y_hit), (3.7, y_getup), (4.5, y_walk), (8.2, y_run_to_bro), (8.95, y_haul), (9.15, y_shield), (10.4, y_walk), (12.95, y_leap_crack),
+       (13.57, y_hang), (14.35, y_pulled), (15.5, y_walk), (17.6, y_shoved), (18.45, y_up2), (19.0, y_walk), (T_END, y_victory)]
 
 
 def you_pose(t):
@@ -191,7 +226,7 @@ def you_pose(t):
 
 
 # ----------------------------------------------------------------------------------------------------------- BRO
-WBK = [(0.0, -330.0), (T_HIT, -230.0), (3.6, -230.0), (5.0, -50.0), (7.0, 200.0), (8.0, BR2), (9.65, 520.0), (12.0, 790.0), (12.65, 800.0), (15.4, 1130.0), (17.15, 1170.0),
+WBK = [(0.0, -330.0), (T_HIT, -230.0), (3.6, -230.0), (5.0, -50.0), (7.0, 200.0), (8.0, BR2), (9.2, BR2 + 10.0), (10.4, 430.0), (12.0, 730.0), (12.65, 745.0), (15.4, 1130.0), (17.15, 1170.0),
        (18.9, 1252.0), (20.2, 1440.0), (T_END + 0.5, 1600.0), (30.0, 1600.0)]
 
 
@@ -234,12 +269,14 @@ def b_pulled_up(t):
     return p
 
 
-def b_leap_rock(t):
-    return air(BR2 + 30.0, 520.0, t, 9.15, 0.5, 125.0)
+def b_behind(t):
+    x = BR2 + 8.0
+    p = stand_pose(x, ground_at(x), 0.10, "jump", math.sin(t * 9))
+    return p
 
 
 def b_leap_crack(t):
-    return air(800.0, 1042.0, t, 12.62, 0.62, 118.0)
+    return air(745.0, 1042.0, t, 12.62, 0.68, 118.0)
 
 
 def b_kneel_lip(t):
@@ -255,19 +292,19 @@ def b_kneel_lip(t):
 
 
 def b_pull(t):
-    k = smoothstep((t - 14.45) / 0.95)
+    k = smoothstep((t - 14.75) / 0.7)
     x = LIP_X + 22.0
     p = kneel(x, t, 0.4)
     p["lean"] = lerp(0.55, -0.25, k)
     p["arms"] = "given"
     ya = y_pulled(t)
-    p["hN"] = (ya["pelvis"][0] + 10.0, ya["pelvis"][1] - 70.0 * (1 - k) - 20.0)
+    p["hN"] = (ya["pelvis"][0] + 8.0, ya["pelvis"][1] - 66.0 * (1 - k) - 14.0)
     p["hF"] = (p["hN"][0] + 6, p["hN"][1] + 6)
     return p
 
 
 def b_up_lip(t):
-    k = smoothstep((t - 15.2) / 0.5)
+    k = smoothstep((t - 15.3) / 0.5)
     x = LIP_X + 22.0
     return blend_pose(kneel(x, t, 0.4), stand_pose(x, ground_at(x), 0.25, "shrug", math.sin(t * 8)), k, planted=(k > 0.97))
 
@@ -298,8 +335,8 @@ def b_victory(t):
     return stand_pose(1600.0, ground_at(1600.0), math.radians(-6), "victory", math.sin(t * 7 + 1.0))
 
 
-BRO = [(0.0, b_walk), (T_HIT - 0.12, b_wait), (1.62, b_dodge), (2.14, b_wait), (3.6, b_walk), (7.95, b_trip), (8.4, b_kneel), (8.95, b_pulled_up), (9.15, b_leap_rock), (9.65, b_walk),
-       (12.62, b_leap_crack), (13.25, b_kneel_lip), (14.45, b_pull), (15.2, b_up_lip), (15.7, b_walk), (17.1, b_tackle), (17.62, b_floor), (18.5, b_up2), (19.05, b_walk),
+BRO = [(0.0, b_walk), (T_HIT - 0.12, b_wait), (1.62, b_dodge), (2.14, b_wait), (3.6, b_walk), (7.95, b_trip), (8.4, b_kneel), (8.95, b_pulled_up), (9.15, b_behind), (10.4, b_walk),
+       (12.62, b_leap_crack), (13.25, b_kneel_lip), (14.7, b_pull), (15.3, b_up_lip), (15.7, b_walk), (17.1, b_tackle), (17.62, b_floor), (18.5, b_up2), (19.05, b_walk),
        (T_END + 0.5, b_victory)]
 
 
@@ -323,6 +360,8 @@ def rock_state(r, t):
 
 
 def draw_rock(ctx, r, t):
+    if r["kind"] == "shatter" and t >= r["t"]:
+        return
     x, y, ang = rock_state(r, t)
     if x < -390.0 or t < r["t"] - 1.7 or t > r["t"] + 2.6:
         if x < -390.0 and t < r["t"] + 2.8 and t > r["t"] - 0.1:
@@ -419,6 +458,151 @@ def crack(ctx, t):
         ctx.fill()
 
 
+# ----------------------------------------------------------------------------------------------------------- shatter, cracks, dagger
+def fragments(ctx, t):
+    ti = ROCKS[1]["t"]
+    u = t - ti
+    if not (0.0 <= u < 1.9):
+        return
+    xi, yi = BR2 + 80.0 + 26.0, ground_at(BR2 + 80.0) - 78.0
+    ctx.save()
+    ctx.set_operator(cairo.OPERATOR_ADD)
+    if u < 0.30:
+        radial(ctx, (xi, yi), 190 * (0.4 + u * 2.2), (255, 210, 130), 0.75 * (1 - u / 0.30))
+        ctx.set_source_rgba(1.0, 0.8, 0.4, 0.8 * (1 - u / 0.30))
+        ctx.set_line_width(7 * (1 - u / 0.30))
+        ctx.arc(xi, yi, 40 + 330 * u, 0, 2 * math.pi)
+        ctx.stroke()
+    ctx.restore()
+    for i in range(22):
+        vx = (hn(i + 1) - 0.25) * 560.0
+        vy = -(160.0 + 420.0 * hn(i + 31))
+        size = 7.0 + 15.0 * hn(i + 61)
+        x, y = xi, yi
+        dt = 1.0 / 240.0
+        n = int(u / dt)
+        for _ in range(n):
+            vy += 1150.0 * dt
+            x += vx * dt
+            y += vy * dt
+            gy = ground_at(x) - size * 0.6
+            if y > gy:
+                y = gy
+                vy *= -0.36
+                vx *= 0.72
+        a = 1.0 - smoothstep((u - 1.2) / 0.7)
+        if a <= 0.01:
+            continue
+        rot = u * (hn(i + 91) - 0.5) * 16.0
+        heat = max(0.0, 1.0 - u / 1.1)
+        ctx.save()
+        ctx.translate(x, y)
+        ctx.rotate(rot)
+        ctx.set_source_rgba(0.10 + 0.12 * heat, 0.07, 0.07, a)
+        pts = [(math.cos(2 * math.pi * k / 5) * size * (0.7 + 0.5 * hn(i * 7 + k)), math.sin(2 * math.pi * k / 5) * size * (0.7 + 0.5 * hn(i * 7 + k + 3))) for k in range(5)]
+        ctx.move_to(*pts[0])
+        for p_ in pts[1:]:
+            ctx.line_to(*p_)
+        ctx.close_path()
+        ctx.fill_preserve()
+        ctx.set_source_rgba(1.0, 0.55 + 0.2 * heat, 0.12, (0.35 + 0.65 * heat) * a)
+        ctx.set_line_width(2.4)
+        ctx.stroke()
+        ctx.restore()
+        if heat > 0.05:
+            ctx.save()
+            ctx.set_operator(cairo.OPERATOR_ADD)
+            radial(ctx, (x, y), size * 2.6, (255, 130, 40), 0.28 * heat * a)
+            ctx.restore()
+
+
+def zig(a, b, seed, n=6, amp=5.0):
+    pts = [a]
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    L = math.hypot(dx, dy) or 1.0
+    nx, ny = -dy / L, dx / L
+    for i in range(1, n):
+        u = i / n
+        o = (hn(seed + i * 3) - 0.5) * 2 * amp
+        pts.append((a[0] + dx * u + nx * o, a[1] + dy * u + ny * o))
+    pts.append(b)
+    return pts
+
+
+def fire_cracks(ctx, p, inten, t):
+    """glowing fissures all over the body, like cooling lava"""
+    if inten <= 0.02:
+        return
+    pel, lean = p["pelvis"], p["lean"]
+    N = (pel[0] + math.sin(lean) * 55, pel[1] - math.cos(lean) * 55)
+    sh = (N[0] - math.sin(lean) * 5, N[1] + math.cos(lean) * 5)
+    head = (N[0] + math.sin(lean) * 21, N[1] - math.cos(lean) * 21)
+    mid = lambda a, b, k: (lerp(a[0], b[0], k), lerp(a[1], b[1], k))
+    segs = [(pel, N, 11, 6.0), (mid(pel, N, 0.15), mid(pel, N, 0.9), 21, 7.0), (pel, mid(pel, p["fL"], 0.85), 31, 4.0), (pel, mid(pel, p["fR"], 0.85), 41, 4.0),
+            (sh, mid(sh, p.get("hN", (sh[0] + 20, sh[1] + 30)), 0.8), 51, 3.5), (head, (head[0] + 5, head[1] + 9), 61, 2.0), (mid(pel, N, 0.5), (N[0] + 12, N[1] + 3), 71, 4.0)]
+    fl = 0.78 + 0.22 * math.sin(t * 17.0)
+    ctx.save()
+    ctx.set_line_cap(cairo.LINE_CAP_ROUND)
+    ctx.set_line_join(cairo.LINE_JOIN_ROUND)
+    for glow in (True, False):
+        for a, b, seed, amp in segs:
+            pts = zig(a, b, seed, 6, amp)
+            ctx.set_operator(cairo.OPERATOR_ADD)
+            if glow:
+                ctx.set_source_rgba(1.0, 0.42, 0.08, 0.22 * inten * fl)
+                ctx.set_line_width(9.0)
+            else:
+                ctx.set_source_rgba(1.0, 0.78, 0.30, 0.95 * inten * fl)
+                ctx.set_line_width(2.6)
+            ctx.move_to(*pts[0])
+            for q in pts[1:]:
+                ctx.line_to(*q)
+            ctx.stroke()
+    radial(ctx, mid(pel, N, 0.5), 70, (255, 120, 30), 0.20 * inten * fl)
+    ctx.restore()
+
+
+def fire_inten(t):
+    if t < ROCKS[1]["t"]:
+        return 0.0
+    base = 0.35 + 0.65 * math.exp(-(t - ROCKS[1]["t"]) * 0.7)
+    return base * (1.0 - smoothstep((t - 21.0) / 1.0))
+
+
+def draw_dagger(ctx, tip_hand, ang, stuck=False, a=1.0):
+    ctx.save()
+    ctx.translate(*tip_hand)
+    ctx.rotate(ang)
+    ctx.set_source_rgba(0.12, 0.10, 0.12, a)                                 # hilt and guard
+    ea.rrect(ctx, -16, -3.5, 16, 7, 3)
+    ctx.fill()
+    ctx.set_source_rgba(0.72, 0.62, 0.30, a)
+    ctx.rectangle(-1, -8, 5, 16)
+    ctx.fill()
+    ctx.set_source_rgba(0.92, 0.94, 0.98, a)                                 # the blade
+    ctx.move_to(4, -5)
+    ctx.line_to(40, -1)
+    ctx.line_to(44, 0)
+    ctx.line_to(40, 1.6)
+    ctx.line_to(4, 5)
+    ctx.close_path()
+    ctx.fill_preserve()
+    ctx.set_source_rgba(0.2, 0.2, 0.26, a)
+    ctx.set_line_width(1.6)
+    ctx.stroke()
+    ctx.set_source_rgba(1.0, 1.0, 1.0, 0.7 * a)
+    ctx.move_to(6, -1.2)
+    ctx.line_to(38, -0.2)
+    ctx.stroke()
+    ctx.restore()
+
+
+def zoom_w(t):
+    wa = smoothstep((t - 8.95) / 0.28) * (1.0 - smoothstep((t - 9.7) / 0.4))
+    wb = smoothstep((t - 13.72) / 0.3) * (1.0 - smoothstep((t - 14.95) / 0.45))
+    return wa, wb
+
+
 def sky_tint(ctx, t):
     g = cairo.LinearGradient(0, 0, 0, H)
     g.add_color_stop_rgba(0, 0.35, 0.06, 0.04, 0.08)
@@ -458,12 +642,22 @@ def cam_of(t):
     a, b = keys[i], keys[i + 1]
     k = ease_in_out_sine(prog(t, a[0], b[0]))
     z = math.exp(lerp(math.log(a[1]), math.log(b[1]), k))
-    return (mx + lerp(a[2], b[2], k), my + lerp(a[3], b[3], k), z)
+    cx, cy = mx + lerp(a[2], b[2], k), my + lerp(a[3], b[3], k)
+    wa, wb = zoom_w(t)
+    if wa > 0 or wb > 0:
+        pe = you_pose(t)["pelvis"]
+        if wa > 0:                                                         # ONE push-in on the hero as the boulder hits
+            cx, cy = lerp(cx, pe[0] + 36.0, wa), lerp(cy, pe[1] - 20.0, wa)
+            z = math.exp(lerp(math.log(z), math.log(3.5), wa))
+        if wb > 0:                                                         # push-in on the hero hanging over the lava
+            cx, cy = lerp(cx, pe[0] + 30.0, wb), lerp(cy, pe[1] - 70.0, wb)
+            z = math.exp(lerp(math.log(z), math.log(3.1), wb))
+    return (cx, cy, z)
 
 
 def shake(t):
     sx = sy = 0.0
-    for tt, amp in ((T_HIT, 10.0), (9.4, 9.0), (T_CRACK0, 9.0), (13.3, 7.0), (14.0, 4.0), (17.95, 11.0), (T_END, 5.0)):
+    for tt, amp in ((T_HIT, 10.0), (9.4, 15.0), (T_CRACK0, 9.0), (14.32, 5.0), (13.3, 7.0), (14.0, 4.0), (17.95, 11.0), (T_END, 5.0)):
         if t >= tt and t - tt < 1.3:
             e = amp * math.exp(-(t - tt) * 6.0)
             sx += e * math.sin((t - tt) * 43.0)
@@ -497,14 +691,32 @@ def render_frame(t):
     for r in ROCKS:
         if r["x"] + r["vx"] * (t - r["t"]) > pb["pelvis"][0]:             # still above them: behind the characters
             draw_rock(ctx, r, t)
+    fragments(ctx, t)
     ea.draw_char(ctx, pb, "E", t)
     ea.draw_char(ctx, pa, "A", t)
+    fire_cracks(ctx, pa, fire_inten(t), t)
+    if 12.9 < t < 15.6:
+        hip = (pa["pelvis"][0] - 8.0, pa["pelvis"][1] - 4.0)
+        ds = dagger_state(t)
+        if ds is None and t < 14.0:
+            ctx.set_source_rgb(0.08, 0.07, 0.09)
+            ea.rrect(ctx, hip[0] - 4, hip[1] - 3, 22, 7, 3)
+            ctx.fill()
+        elif ds is not None:
+            draw_dagger(ctx, ds[0], -0.12 if ds[1] else -0.5, ds[1], 1.0 - smoothstep((t - 15.2) / 0.3))
+            if ds[1] and t < 14.55:
+                for q in range(10):
+                    u = (t - 14.32) / 0.23
+                    ctx.set_source_rgba(1.0, 0.85, 0.4, 0.9 * (1 - u))
+                    ctx.arc(ds[0][0] + 14 * u * (hn(q) - 0.2), ds[0][1] - 18 * u * hn(q + 4) + 10 * u * u, 2.8, 0, 2 * math.pi)
+                    ctx.fill()
     for r in ROCKS:
         if r["x"] + r["vx"] * (t - r["t"]) <= pb["pelvis"][0]:
             draw_rock(ctx, r, t)
     if 14.45 < t < 15.5 or 8.9 < t < 9.15:                                  # the grip
         pass
-    ta = smoothstep((t - 0.2) / 0.4) * (1.0 - smoothstep((t - 22.8) / 0.6))
+    za, zb = zoom_w(t)
+    ta = smoothstep((t - 0.2) / 0.4) * (1.0 - smoothstep((t - 22.8) / 0.6)) * (1.0 - max(za, zb))
     R.tag(ctx, pa, "YOU", ta)
     R.tag(ctx, pb, "BRO", ta, up=(46.0 if abs(pa["pelvis"][0] - pb["pelvis"][0]) < 70 else 0.0))
     ctx.restore()
