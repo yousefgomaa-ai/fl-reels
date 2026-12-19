@@ -110,15 +110,12 @@ def audio():
     chime(fx, 43.6, 1046.5, 0.2)
     for k in range(5):                                                                  # the calendar pages
         swish(fx, 50.2 + k * 0.7, 0.35, 0.12)
-    thud(fx, 59.0, 0.5)
-    thud(fx, 60.7, 0.5)
+    thud(fx, 59.0, 0.3)
+    thud(fx, 60.7, 0.3)
     add(fx, noise(1.6, 5, None, 160) * np.linspace(0.0, 1.0, int(1.6 * SR)) ** 2, 62.0, 0.5)
-    boom(fx, 63.6, 0.9)
-    for i in range(36):                                                                 # one soft chime per brick, rising
-        t0 = 66.0 + (76.8 - 1.0 - 66.0) * i / 36 + 0.2
-        f = 523.25 * 2 ** (((i * 2) % 14) / 12.0)
-        chime(fx, t0, f, 0.10, ((i % 5) - 2) * 0.3)
-    chime(fx, 80.4, 1568, 0.3)
+    boom(fx, 63.6, 0.5)
+    chime(fx, 76.8, 1046.5, 0.15)                                                       # the staircase is done: one soft chime, nothing else in the brick scene
+    chime(fx, 80.4, 1568, 0.2)
     swish(fx, 88.6, 1.0, 0.25)
     click(fx, 93.0, 1100, 0.5)
     for k in range(6):

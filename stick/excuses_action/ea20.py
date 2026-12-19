@@ -42,7 +42,7 @@ SUBS = [
     (0.8, 2.6, "TWICE."), (2.9, 5.6, "HE FAILED THE FINAL TWICE."), (7.2, 9.2, "90 DAYS LEFT."), (9.4, 10.8, "ONE CHANCE."),
     (11.6, 14.2, "OBSTACLE 1: THE PHONE."), (18.2, 20.6, "IT FIGHTS BACK."), (24.2, 26.6, "LOCK IT AWAY."), (28.4, 32.4, "GIVE THE KEY TO SOMEONE ELSE."),
     (33.4, 36.2, "OBSTACLE 2: THE FRIENDS."), (37.6, 39.6, "NOT NOW."), (40.2, 44.4, "FIND SOMEONE SERIOUS."), (45.4, 48.6, "STUDY TOGETHER."),
-    (56.4, 59.0, "OBSTACLE 3: THE WALL."), (62.2, 64.6, "STOP FIGHTING IT."), (64.9, 68.0, "BREAK IT INTO BRICKS."), (68.4, 73.2, "TEACH EACH BRICK TO A DUCK."), (78.0, 82.0, "BRICK BY BRICK."),
+    (56.4, 59.0, "OBSTACLE 3: THE WALL."), (62.2, 64.6, "STOP FIGHTING IT."), (64.9, 68.0, "BREAK IT INTO BRICKS."), (68.4, 73.2, "TEACH EACH BRICK OUT LOUD."), (78.0, 82.0, "BRICK BY BRICK."),
     (84.4, 87.2, "OBSTACLE 4: THE NIGHT BEFORE."), (89.4, 92.0, "CRAMMING WON'T SAVE YOU."), (95.0, 98.0, "SLEEP."),
     (106.4, 109.0, "EXAM DAY."), (116.0, 119.0, "FIRST ONE OUT."),
     (125.0, 128.0, "SOMEONE ELSE IS FAILING."), (129.0, 132.0, "NOW IT'S THEIR TURN."),
@@ -918,8 +918,8 @@ def brick_pos(i):
 
 def scene_void(ctx, tl):
     use_cam(ctx, tl, [(56.0, 1000, 540, 1.0, 1000, 540, 1.15), (58.6, 1060, 640, 2.6, 1060, 640, 2.9), (60.4, 1400, 400, 1.8, 1400, 400, 2.1), (61.6, 1060, 660, 2.8, 1060, 660, 3.0),
-                      (62.6, 1400, 480, 1.4, 1400, 480, 1.8), (64.0, 1400, 540, 1.2, 1400, 580, 1.5), (65.8, 1250, 640, 2.2, 1250, 640, 2.4),
-                      (67.8, 1300, 620, 3.6, 1300, 620, 3.8), (69.6, 1150, 660, 2.8, 1150, 660, 3.0), (71.2, 1500, 640, 2.0, 1500, 640, 2.2), (72.8, 1250, 620, 3.2, 1250, 620, 3.4),
+                      (62.6, 1400, 480, 1.4, 1400, 480, 1.8), (64.0, 1400, 540, 1.2, 1400, 580, 1.5), (65.8, 1200, 640, 2.2, 1200, 640, 2.4),
+                      (67.8, 1420, 660, 3.6, 1420, 660, 3.8), (69.6, 1150, 660, 2.8, 1150, 660, 3.0), (71.2, 1300, 640, 2.2, 1300, 640, 2.4), (72.8, 1180, 640, 3.0, 1180, 640, 3.2),
                       (74.4, 1450, 640, 2.0, 1450, 640, 2.2), (76.4, 1560, 600, 1.7, 1700, 520, 1.9), (80.4, 1780, 440, 2.6, 1780, 440, 2.9)])
     void(ctx, tl)
     # a small desk with the rubber duck, on a platform
@@ -934,23 +934,6 @@ def scene_void(ctx, tl):
     ctx.rectangle(868, FLOOR - 46, 120, 10)
     ctx.rectangle(918, FLOOR - 36, 10, 36)
     ctx.fill()
-    if tl > 64.0:
-        x, y = 1300.0, DESK_TOP
-        bob = 2.0 * math.sin(tl * 3) + (6.0 if int(tl * 3) % 5 == 0 else 0.0)
-        ctx.set_source_rgb(1.0, 0.85, 0.15)
-        ctx.arc(x, y - 22 - bob, 24, 0, 2 * math.pi)
-        ctx.fill()
-        ctx.arc(x + 20, y - 50 - bob, 15, 0, 2 * math.pi)
-        ctx.fill()
-        ctx.set_source_rgb(1.0, 0.5, 0.1)
-        ctx.move_to(x + 32, y - 50 - bob)
-        ctx.line_to(x + 48, y - 46 - bob)
-        ctx.line_to(x + 32, y - 43 - bob)
-        ctx.close_path()
-        ctx.fill()
-        ctx.set_source_rgb(0.1, 0.1, 0.1)
-        ctx.arc(x + 24, y - 54 - bob, 2.8, 0, 2 * math.pi)
-        ctx.fill()
     n = WALL_COLS * WALL_ROWS
     burst = tl - T_BURST
     for i in range(n):
@@ -979,12 +962,12 @@ def scene_void(ctx, tl):
                 x, y, green = gx, gy, 0.0
             elif tl < t_in + 0.22:
                 u = (tl - t_in) / 0.22
-                x, y, green = lerp(gx, 1300.0, u), lerp(gy, DESK_TOP - 120.0, u) - 80.0 * math.sin(math.pi * u), 0.0
+                x, y, green = lerp(gx, 1180.0, u), lerp(gy, DESK_TOP - 150.0, u) - 80.0 * math.sin(math.pi * u), 0.0
             elif tl < t_in + 0.42:
-                x, y, green = 1300.0, DESK_TOP - 120.0, smoothstep((tl - t_in - 0.22) / 0.15)
+                x, y, green = 1180.0, DESK_TOP - 150.0, smoothstep((tl - t_in - 0.22) / 0.15)
             elif tl < t_in + 0.72:
                 u = (tl - t_in - 0.42) / 0.30
-                x, y, green = lerp(1300.0, end[0], u), lerp(DESK_TOP - 120.0, end[1], u) - 140.0 * math.sin(math.pi * u), 1.0
+                x, y, green = lerp(1180.0, end[0], u), lerp(DESK_TOP - 150.0, end[1], u) - 140.0 * math.sin(math.pi * u), 1.0
             else:
                 x, y, green = end[0], end[1], 1.0
             ctx.set_source_rgb(lerp(0.20, 0.28, green), lerp(0.15, 0.78, green), lerp(0.28, 0.45, green))
@@ -1021,6 +1004,24 @@ def scene_void(ctx, tl):
         ctx.restore()
         ctx.set_source_rgba(1.0, 0.96, 0.8, a_)
         ctx.rectangle(1850, FLOOR - STAIR_H * N_STEPS - 170, 70, 170)
+        ctx.fill()
+    # the listener: his little sister sits across from him; she nods at every brick and cheers when it turns green
+    if tl > 64.4:
+        nod = 0.05 * math.sin(tl * 7.0) if tl < T_CLIMB else 0.0
+        pose = seat_pose(1420.0, tl, lean=0.10 + nod, hand=(1420.0 + 60.0, FLOOR - 90.0), hands2=(1420.0 + 50.0, FLOOR - 86.0))
+        pose = dict(pose)
+        cheer = T_CLIMB - 1.0 < tl
+        if cheer:
+            pose["arms"] = "victory"
+        ctx.save()
+        ctx.translate(1420.0, 0.0)
+        ctx.scale(-1.0, 1.0)
+        ctx.translate(-1420.0, 0.0)
+        draw_small(ctx, pose, "E", tl, 0.80, 1420.0, FLOOR, skin=(250, 214, 200))
+        ctx.restore()
+        ctx.set_source_rgb(0.26, 0.17, 0.10)                                              # her stool
+        ctx.rectangle(1380.0, FLOOR - 36.0, 80.0, 8.0)
+        ctx.rectangle(1414.0, FLOOR - 28.0, 8.0, 28.0)
         ctx.fill()
     # the student
     expr = "neutral"
