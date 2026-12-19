@@ -19,20 +19,21 @@ import ea
 import ea16 as R
 from ea import (W, H, FPS, HERE, RED, CREAM, SAND, clamp, prog, smoothstep, ease_in_out_sine, ease_out_cubic, lerp, hn, radial, col, text, text_w)
 from ea3 import stand_pose, post, old_lines
-from ea4 import blend_pose, clamp_reach, pw_keys, sit_pose
+from ea4 import blend_pose, clamp_reach, pw_keys, sit_pose, flat_gait
 from ea16 import ground_at, slope_at, walk, lying, kneel
 
 R.ICE = False
 R.T_SLIDE0 = 1.55
 
-DUR = 23.0
+DUR = 25.0
 NF = int(DUR * FPS)
 OUT_NAME = "climb_60fps.mp4"
 QA = "qa17"
 PARTS = "parts17"
 T_CATCH, T_SHATTER = 9.4, 9.95
-RESCUE_T = [9.1, 14.75, 17.65]
-T_END = 21.4
+RESCUE_T = [9.1, 14.75, 17.65, 21.45]
+T_CHAIN, T_YANK, T_SUPER, T_DASH, T_PUNCH, T_LEAP = 19.95, 20.22, 20.3, 20.7, 20.98, 21.85
+T_END = 22.85
 OFF = -250.0
 BL = 0.22                                                       # blend time between script segments
 
@@ -84,6 +85,10 @@ def reach_pose(base, hand):
     return p
 
 
+def wpel(p):
+    return (-p["pelvis"][0], p["pelvis"][1]) if p.get("flip") else p["pelvis"]
+
+
 def seq(t, segs):
     """segs: [(t0, fn)]; the pose of the active segment, cross-faded from the previous one for BL seconds after each switch"""
     i = 0
@@ -94,13 +99,15 @@ def seq(t, segs):
     if i > 0 and t < t0 + BL:
         k = smoothstep((t - t0) / BL)
         prev = segs[i - 1][1](t)
+        if bool(prev.get("flip")) != bool(cur.get("flip")):
+            return cur
         return clamp_reach(blend_pose(prev, cur, k, planted=(k > 0.97)), 79.0)
     return cur
 
 
 # ----------------------------------------------------------------------------------------------------------- YOU
 WYK = [(0.0, -250.0), (T_HIT, -80.0), (4.5, -300.0), (5.6, -140.0), (7.0, 70.0), (8.85, 340.0), (9.15, 500.0), (10.4, 500.0), (12.2, 780.0), (12.95, 790.0), (15.3, 1050.0), (17.25, 1230.0),
-       (18.9, 1285.0), (20.2, 1480.0), (T_END, 1650.0), (30.0, 1650.0)]
+       (19.0, 1292.0), (20.3, 1480.0), (30.0, 1480.0)]
 
 
 def y_walk(t):
@@ -241,17 +248,87 @@ def y_victory(t):
     return stand_pose(1650.0, ground_at(1650.0), math.radians(-6), "victory", math.sin(t * 7))
 
 
+def y_freeze(t):
+    """he stops dead, fists clenched, the power rising"""
+    x = 1480.0
+    u = clamp((t - T_SUPER) / (T_DASH - T_SUPER))
+    p = stand_pose(x, ground_at(x), 0.10 + 0.12 * u, "given", math.sin(t * 20))
+    p["fL"] = (x - 20, ground_at(x - 20) - 3)
+    p["fR"] = (x + 22, ground_at(x + 22) - 3)
+    p["pelvis"] = (x + 1.8 * math.sin(t * 70) * u, min(p["fL"][1], p["fR"][1]) - 66.0 + 4.0 * u)
+    sh = (p["pelvis"][0] + math.sin(p["lean"]) * 50, p["pelvis"][1] - math.cos(p["lean"]) * 50)
+    p["hN"] = (sh[0] + 8.0, sh[1] + 42.0 - 12.0 * u)
+    p["hF"] = (sh[0] - 6.0, sh[1] + 44.0 - 12.0 * u)
+    return p
+
+
+def y_dash(t):
+    """super speed back down the slope, drawn mirrored (u = -x)"""
+    u0, u1 = -1480.0, -1160.0
+    k = clamp((t - T_DASH) / (T_PUNCH - T_DASH))
+    ux = lerp(u0, u1, k)
+    p = flat_gait(-1500.0, 0.0, (ux + 1500.0) / 150.0, 150.0, t, hip=54.0, lift=30.0, lean=0.55, ysw=lambda uu: ground_at(-uu))
+    p["arms"] = "given"
+    sh = (p["pelvis"][0] + math.sin(p["lean"]) * 50, p["pelvis"][1] - math.cos(p["lean"]) * 50)
+    p["hN"] = (sh[0] + 44.0, sh[1] + 12.0)
+    p["hF"] = (sh[0] - 14.0, sh[1] + 34.0)
+    p["flip"] = True
+    return clamp_reach(p, 79.0)
+
+
+def y_punch(t):
+    ux = 1160.0
+    k = smoothstep((t - T_PUNCH) / 0.08)
+    p = stand_pose(-ux, ground_at(ux), 0.30, "given", math.sin(t * 9))
+    p["fL"] = (-ux - 30, ground_at(ux + 30) - 3)
+    p["fR"] = (-ux + 26, ground_at(ux - 26) - 3)
+    p["pelvis"] = (-ux, min(p["fL"][1], p["fR"][1]) - 66.0)
+    sh = (-ux + math.sin(0.30) * 50, p["pelvis"][1] - math.cos(0.30) * 50)
+    p["hN"] = (sh[0] + 22.0 + 42.0 * k, sh[1] + 12.0 - 4.0 * k)
+    p["hF"] = (sh[0] - 4.0, sh[1] + 32.0)
+    p["flip"] = True
+    return p
+
+
+def y_turn(t):
+    x = 1156.0
+    return stand_pose(x, ground_at(x), 0.22, "shrug", math.sin(t * 11))
+
+
+def y_haul2(t):
+    xb = 1218.0
+    x = xb - 62.0
+    base = stand_pose(x, ground_at(x), 0.55, "hang", math.sin(t * 12))
+    base["fL"] = (x - 20, ground_at(x - 20) - 3)
+    base["fR"] = (x + 18, ground_at(x + 18) - 3)
+    return reach_pose(base, (xb - 26.0, ground_at(xb) - 96.0 + 24.0 * smoothstep((t - 21.55) / 0.2)))
+
+
+def y_leap_final(t):
+    return air(1156.0, 1652.0, t, T_LEAP, T_END - T_LEAP, 330.0, arms="victory")
+
+
 YOU = [(0.0, y_walk), (T_HIT, y_hit), (3.7, y_getup), (4.5, y_walk), (8.2, y_run_to_bro), (8.95, y_haul), (9.15, y_shield), (10.5, y_walk), (12.95, y_leap_crack),
-       (13.57, y_hang), (14.35, y_pulled), (15.5, y_walk), (17.6, y_shoved), (18.45, y_up2), (19.0, y_walk), (T_END, y_victory)]
+       (13.57, y_hang), (14.35, y_pulled), (15.5, y_walk), (17.6, y_shoved), (18.45, y_up2), (19.0, y_walk), (T_SUPER, y_freeze), (T_DASH, y_dash), (T_PUNCH, y_punch), (21.25, y_turn), (21.4, y_haul2),
+       (T_LEAP, y_leap_final), (T_END, y_victory)]
+
+
+def sup(t):
+    return smoothstep((t - 20.36) / 0.34)
 
 
 def you_pose(t):
-    return seq(t, YOU)
+    p = seq(t, YOU)
+    if t >= T_SUPER:
+        k = sup(t)
+        p["bulk"] = lerp(1.0, 1.32, k)
+        p["skin"] = (int(lerp(245, 255, k)), int(lerp(246, 214, k)), int(lerp(250, 120, k)))
+    return p
 
 
 # ----------------------------------------------------------------------------------------------------------- BRO
 WBK = [(0.0, -330.0), (T_HIT, -230.0), (3.6, -230.0), (5.0, -50.0), (7.0, 200.0), (8.0, BR2), (9.2, BR2 + 10.0), (10.4, 430.0), (12.0, 730.0), (12.65, 745.0), (15.4, 1130.0), (17.15, 1170.0),
-       (18.9, 1252.0), (20.2, 1440.0), (T_END + 0.5, 1600.0), (30.0, 1600.0)]
+       (19.0, 1256.0), (20.2, 1420.0), (30.0, 1420.0)]
 
 
 def b_walk(t):
@@ -359,9 +436,44 @@ def b_victory(t):
     return stand_pose(1600.0, ground_at(1600.0), math.radians(-6), "victory", math.sin(t * 7 + 1.0))
 
 
+def bro_x_dragged(t):
+    u = clamp((t - (T_YANK + 0.05)) / 0.75)
+    return lerp(1420.0, 1218.0, 1.0 - (1.0 - u) ** 2)
+
+
+def b_hooked(t):
+    """the chain bites his ankle: he goes down on his face and is dragged back"""
+    x = bro_x_dragged(t)
+    p = lying(x, t, crawl=1.0)
+    if t < T_YANK + 0.3:
+        v = (t - T_YANK) / 0.3
+        p["pelvis"] = (p["pelvis"][0], p["pelvis"][1] - 38.0 * math.sin(math.pi * clamp(v)))
+    return p
+
+
+def b_up3(t):
+    x = 1218.0
+    k = smoothstep((t - 21.4) / 0.5)
+    base = kneel(x, t, 0.6)
+    base["arms"] = "given"
+    base["hN"] = (x - 36.0, ground_at(x) - 90.0)
+    base["hF"] = (x - 18.0, ground_at(x) - 64.0)
+    st = stand_pose(x, ground_at(x), 0.25, "shrug", math.sin(t * 9))
+    st["arms"] = "given"
+    st["hN"] = (x - 36.0, ground_at(x) - 84.0)
+    st["hF"] = (x - 18.0, ground_at(x) - 60.0)
+    a = lying(x, t)
+    k0 = smoothstep((t - 21.4) / 0.2)
+    p = blend_pose(a, base, k0, planted=(k0 > 0.97))
+    return blend_pose(p, st, k, planted=(k > 0.97))
+
+
+def b_leap_final(t):
+    return air(1218.0, 1604.0, t, T_LEAP + 0.05, T_END - T_LEAP - 0.0, 250.0, arms="victory")
+
+
 BRO = [(0.0, b_walk), (T_HIT - 0.12, b_wait), (1.62, b_dodge), (2.14, b_wait), (3.6, b_walk), (7.95, b_trip), (8.4, b_kneel), (8.95, b_pulled_up), (9.15, b_behind), (10.4, b_walk),
-       (12.62, b_leap_crack), (13.25, b_kneel_lip), (14.7, b_pull), (15.3, b_up_lip), (15.7, b_walk), (17.1, b_tackle), (17.62, b_floor), (18.5, b_up2), (19.05, b_walk),
-       (T_END + 0.5, b_victory)]
+       (12.62, b_leap_crack), (13.25, b_kneel_lip), (14.7, b_pull), (15.3, b_up_lip), (15.7, b_walk), (17.1, b_tackle), (17.62, b_floor), (18.5, b_up2), (19.05, b_walk), (T_YANK, b_hooked), (21.4, b_up3), (T_LEAP + 0.05, b_leap_final), (T_END + 0.05, b_victory)]
 
 
 def bro_pose(t):
@@ -490,12 +602,12 @@ def crack(ctx, t):
 
 
 # ----------------------------------------------------------------------------------------------------------- shatter, cracks, dagger
-def fragments(ctx, t):
-    ti = T_SHATTER
+def fragments(ctx, t, ti=None, origin=None, seed=0):
+    ti = T_SHATTER if ti is None else ti
     u = t - ti
     if not (0.0 <= u < 1.9):
         return
-    xi, yi = held_rock_pos(ti)
+    xi, yi = held_rock_pos(ti) if origin is None else origin
     ctx.save()
     ctx.set_operator(cairo.OPERATOR_ADD)
     if u < 0.30:
@@ -506,9 +618,9 @@ def fragments(ctx, t):
         ctx.stroke()
     ctx.restore()
     for i in range(22):
-        vx = (hn(i + 1) - 0.25) * 560.0
-        vy = -(160.0 + 420.0 * hn(i + 31))
-        size = 7.0 + 15.0 * hn(i + 61)
+        vx = (hn(i + 1 + seed) - (0.25 if origin is None else 0.5)) * 560.0
+        vy = -(160.0 + 420.0 * hn(i + 31 + seed))
+        size = 7.0 + 15.0 * hn(i + 61 + seed)
         x, y = xi, yi
         dt = 1.0 / 240.0
         n = int(u / dt)
@@ -633,7 +745,125 @@ def draw_dagger(ctx, tip_hand, ang, stuck=False, a=1.0):
 def zoom_w(t):
     wa = smoothstep((t - 8.95) / 0.28) * (1.0 - smoothstep((t - 10.25) / 0.45))
     wb = smoothstep((t - 13.72) / 0.3) * (1.0 - smoothstep((t - 14.95) / 0.45))
-    return wa, wb
+    wc = smoothstep((t - 20.26) / 0.18) * (1.0 - smoothstep((t - 20.86) / 0.3))
+    return wa, wb, wc
+
+
+# ----------------------------------------------------------------------------------------------------------- the chaser and his chain
+CH_X0, CH_X1 = 880.0, 1140.0
+T_CH0, T_THROW = 19.0, 19.85
+T_KILL = T_PUNCH + 0.1
+
+
+def chaser_pose(t):
+    if t < T_CH0 - 0.5 or t >= T_KILL:
+        return None
+    if t < T_THROW:
+        x = lerp(CH_X0, CH_X1, clamp((t - T_CH0 + 0.5) / (T_THROW - T_CH0 + 0.5)))
+        return walk(x, t, CH_X0 - 3.0, hip=55.0, lift=24.0, lean_add=0.28)
+    if t < T_PUNCH:
+        x = CH_X1
+        if t < T_CHAIN + 0.12:                                               # the throw: wind up, then whip
+            k = smoothstep((t - T_THROW) / 0.1) * (1.0 - smoothstep((t - T_CHAIN) / 0.12))
+            lean = 0.2 - 0.25 * k
+        else:
+            lean = -0.38 + 0.03 * math.sin(t * 25)
+        p = stand_pose(x, ground_at(x), lean, "given", math.sin(t * 9))
+        p["fL"] = (x - 24, ground_at(x - 24) - 3)
+        p["fR"] = (x + 26, ground_at(x + 26) - 3)
+        p["pelvis"] = (x, min(p["fL"][1], p["fR"][1]) - 66.0)
+        sh = (x + math.sin(lean) * 50, p["pelvis"][1] - math.cos(lean) * 50)
+        if t < T_CHAIN:
+            w = smoothstep((t - T_THROW) / 0.1)
+            p["hN"] = (sh[0] - 34.0 * w, sh[1] - 10.0 * w)
+        elif t < T_CHAIN + 0.12:
+            w = (t - T_CHAIN) / 0.12
+            p["hN"] = (lerp(sh[0] - 34.0, sh[0] + 52.0, w), lerp(sh[1] - 10.0, sh[1] - 22.0, w))
+        else:
+            p["hN"] = (sh[0] + 26.0, sh[1] + 18.0 + 2.0 * math.sin(t * 30))
+        p["hF"] = (sh[0] + 14.0, sh[1] + 28.0)
+        return p
+    u = (t - T_PUNCH) / 0.1                                                    # struck: thrown backwards
+    p = lying(CH_X1 - 40.0 * u, t)
+    p["pelvis"] = (p["pelvis"][0], p["pelvis"][1] - 30.0 * math.sin(math.pi * clamp(u)))
+    return p
+
+
+def chain_pts(A, B, slack, n=16):
+    pts = []
+    for i in range(n + 1):
+        u = i / n
+        x = lerp(A[0], B[0], u)
+        y = lerp(A[1], B[1], u) + slack * 4.0 * u * (1.0 - u)
+        pts.append((x, y))
+    return pts
+
+
+def draw_chain(ctx, pts, a=1.0):
+    ctx.save()
+    for i in range(len(pts) - 1):
+        p0, p1 = pts[i], pts[i + 1]
+        ang = math.atan2(p1[1] - p0[1], p1[0] - p0[0])
+        ctx.save()
+        ctx.translate((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2)
+        ctx.rotate(ang)
+        ctx.set_source_rgba(0.62, 0.64, 0.70, a)
+        ea.rrect(ctx, -9, -4 if i % 2 == 0 else -2.5, 18, 8 if i % 2 == 0 else 5, 3)
+        ctx.set_line_width(2.2)
+        ctx.stroke_preserve()
+        ctx.set_source_rgba(0.17, 0.17, 0.22, a)
+        ctx.stroke()
+        ctx.restore()
+    ctx.restore()
+
+
+def chain_state(t, pc, pb):
+    """the visible chain: thrown, hooked on BRO's ankle, taut while he is dragged, then dropped"""
+    if pc is None and t >= T_KILL:
+        if t > T_KILL + 0.7:
+            return None
+        B = pb["fL"]
+        A = (B[0] - 150.0, ground_at(B[0] - 150.0) - 8)
+        return chain_pts(A, B, 6.0), 1.0 - smoothstep((t - T_KILL) / 0.7)
+    if pc is None or t < T_CHAIN:
+        return None
+    A = pc["hN"]
+    B = pb["fL"]
+    if t < T_YANK:
+        u = (t - T_CHAIN) / (T_YANK - T_CHAIN)
+        tip = (lerp(A[0], B[0], u), lerp(A[1], B[1], u) - 70.0 * math.sin(math.pi * u))
+        return chain_pts(A, tip, 14.0 * (1 - u)), 1.0
+    return chain_pts(A, B, 4.0), 1.0
+
+
+def aura(ctx, p, t, a=1.0):
+    pe = wpel(p)
+    cx_, cy_ = pe[0], pe[1] - 40.0
+    ctx.save()
+    ctx.set_operator(cairo.OPERATOR_ADD)
+    radial(ctx, (cx_, cy_), 210, (255, 190, 70), 0.34 * a)
+    radial(ctx, (cx_, cy_), 110, (255, 240, 190), 0.30 * a)
+    for i in range(9):                                                         # flame tongues
+        x0 = cx_ + (hn(i) - 0.5) * 70
+        ph = (t * 2.2 + hn(i + 3)) % 1.0
+        h = 70 + 80 * hn(i + 9)
+        ctx.set_source_rgba(1.0, 0.62 + 0.3 * ph, 0.18, 0.5 * a * (1 - ph))
+        ctx.move_to(x0 - 9, cy_ + 40)
+        ctx.curve_to(x0 - 14, cy_ - h * ph * 0.5, x0 + 10 * math.sin(t * 9 + i), cy_ - h * ph, x0 + 3, cy_ - h * (0.4 + ph))
+        ctx.curve_to(x0 + 12, cy_ - h * ph * 0.5, x0 + 14, cy_ + 20, x0 + 9, cy_ + 40)
+        ctx.close_path()
+        ctx.fill()
+    ctx.restore()
+
+
+def draw_hero(ctx, p, t):
+    if p.get("flip"):
+        ctx.save()
+        ctx.scale(-1, 1)
+        ea.draw_char(ctx, p, "A", t)
+        ctx.restore()
+    else:
+        ea.draw_char(ctx, p, "A", t)
 
 
 def sky_tint(ctx, t):
@@ -665,10 +895,11 @@ def embers(ctx, t, cam):
 
 
 def cam_of(t):
-    ya, yb = you_pose(t)["pelvis"], bro_pose(t)["pelvis"]
+    ya, yb = wpel(you_pose(t)), bro_pose(t)["pelvis"]
     mx, my = (ya[0] + yb[0]) / 2, (ya[1] + yb[1]) / 2
     keys = [(0.0, 2.0, -110, -90), (1.6, 2.0, -70, -90), (3.0, 2.0, -110, -90), (5.0, 2.1, -20, -100), (7.0, 2.2, 40, -110), (11.4, 2.2, 40, -110), (12.6, 1.55, 70, -90),
-            (14.0, 1.55, 70, -90), (15.4, 2.2, 40, -110), (T_END, 2.2, 40, -110), (22.55, 1.0, 20, -250), (23.0, 1.0, 20, -250)]
+            (14.0, 1.55, 70, -90), (15.4, 2.2, 40, -110), (19.4, 2.2, 40, -110), (19.9, 1.65, -50, -100), (21.3, 1.65, -40, -100), (21.7, 2.0, 40, -110), (T_LEAP, 2.0, 40, -110),
+            (22.35, 1.25, 60, -230), (T_END, 1.25, 60, -230), (24.0, 1.0, 20, -250), (25.0, 1.0, 20, -250)]
     i = 0
     while i < len(keys) - 2 and t >= keys[i + 1][0]:
         i += 1
@@ -676,9 +907,12 @@ def cam_of(t):
     k = ease_in_out_sine(prog(t, a[0], b[0]))
     z = math.exp(lerp(math.log(a[1]), math.log(b[1]), k))
     cx, cy = mx + lerp(a[2], b[2], k), my + lerp(a[3], b[3], k)
-    wa, wb = zoom_w(t)
-    if wa > 0 or wb > 0:
-        pe = you_pose(t)["pelvis"]
+    wa, wb, wc = zoom_w(t)
+    if wa > 0 or wb > 0 or wc > 0:
+        pe = wpel(you_pose(t))
+        if wc > 0:                                                         # the transformation
+            cx, cy = lerp(cx, pe[0] + 20.0, wc), lerp(cy, pe[1] - 30.0, wc)
+            z = math.exp(lerp(math.log(z), math.log(3.3), wc))
         if wa > 0:                                                         # ONE push-in on the hero as the boulder hits
             cx, cy = lerp(cx, pe[0] + 36.0, wa), lerp(cy, pe[1] - 20.0, wa)
             z = math.exp(lerp(math.log(z), math.log(3.5), wa))
@@ -690,7 +924,7 @@ def cam_of(t):
 
 def shake(t):
     sx = sy = 0.0
-    for tt, amp in ((T_HIT, 10.0), (T_CATCH, 9.0), (T_SHATTER, 15.0), (T_CRACK0, 9.0), (14.32, 5.0), (13.3, 7.0), (14.0, 4.0), (17.95, 11.0), (T_END, 5.0)):
+    for tt, amp in ((T_HIT, 10.0), (T_CATCH, 9.0), (T_SHATTER, 15.0), (T_CRACK0, 9.0), (14.32, 5.0), (13.3, 7.0), (14.0, 4.0), (17.95, 11.0), (T_YANK, 6.0), (T_DASH, 14.0), (T_PUNCH, 12.0), (T_LEAP, 6.0), (T_END, 7.0)):
         if t >= tt and t - tt < 1.3:
             e = amp * math.exp(-(t - tt) * 6.0)
             sx += e * math.sin((t - tt) * 43.0)
@@ -728,9 +962,48 @@ def render_frame(t):
         if r["x"] + r["vx"] * (t - r["t"]) > pb["pelvis"][0]:             # still above them: behind the characters
             draw_rock(ctx, r, t)
     fragments(ctx, t)
+    pc = chaser_pose(t)
+    if pc is not None:
+        ea.draw_char(ctx, pc, "E", t, 0.0, flat=(28, 24, 36))
+        hdp = (pc["pelvis"][0] + math.sin(pc["lean"]) * 76, pc["pelvis"][1] - math.cos(pc["lean"]) * 76)
+        ctx.save()
+        ctx.set_operator(cairo.OPERATOR_ADD)
+        for ex in (4.0, 10.0):
+            radial(ctx, (hdp[0] + ex, hdp[1] - 2), 9, (255, 40, 30), 0.9)
+        ctx.restore()
+    fragments(ctx, t, ti=T_KILL, origin=(CH_X1 - 40.0, ground_at(CH_X1 - 40.0) - 70.0), seed=300)
     ea.draw_char(ctx, pb, "E", t)
-    ea.draw_char(ctx, pa, "A", t)
-    fire_cracks(ctx, pa, fire_inten(t), t)
+    if t >= T_SUPER:                                                         # speed afterimages on the dash
+        if T_DASH <= t < T_PUNCH + 0.12:
+            for q in range(1, 6):
+                tg = t - 0.022 * q
+                if tg >= T_DASH:
+                    ghost = you_pose(tg)
+                    ctx.push_group()
+                    ctx.save()
+                    if ghost.get("flip"):
+                        ctx.scale(-1, 1)
+                    ea.draw_char(ctx, ghost, "A", tg, 0.0, flat=(255, 214, 120))
+                    ctx.restore()
+                    ctx.pop_group_to_source()
+                    ctx.paint_with_alpha(0.30 - 0.045 * q)
+        aura(ctx, pa, t, a=sup(t) * (1.0 - 0.5 * smoothstep((t - 22.9) / 0.8)))
+    draw_hero(ctx, pa, t)
+    if pa.get("flip"):
+        ctx.save()
+        ctx.scale(-1, 1)
+        fire_cracks(ctx, pa, max(fire_inten(t), 0.9 * sup(t)), t)
+        ctx.restore()
+    else:
+        fire_cracks(ctx, pa, max(fire_inten(t), 0.9 * sup(t)), t)
+    ch = chain_state(t, pc, pb)
+    if ch is not None:
+        draw_chain(ctx, ch[0], ch[1])
+        if T_YANK <= t < T_KILL:
+            ctx.set_source_rgba(0.55, 0.57, 0.64, 1.0)
+            ctx.set_line_width(5)
+            ctx.arc(pb["fL"][0], pb["fL"][1] - 4, 8, 0, 2 * math.pi)
+            ctx.stroke()
     if 12.9 < t < 15.6:
         hip = (pa["pelvis"][0] - 8.0, pa["pelvis"][1] - 4.0)
         ds = dagger_state(t)
@@ -751,10 +1024,12 @@ def render_frame(t):
             draw_rock(ctx, r, t)
     if 14.45 < t < 15.5 or 8.9 < t < 9.15:                                  # the grip
         pass
-    za, zb = zoom_w(t)
-    ta = smoothstep((t - 0.2) / 0.4) * (1.0 - smoothstep((t - 21.9) / 0.4)) * (1.0 - max(za, zb))
-    R.tag(ctx, pa, "YOU", ta)
-    R.tag(ctx, pb, "BRO", ta, up=(46.0 if abs(pa["pelvis"][0] - pb["pelvis"][0]) < 70 else 0.0))
+    za, zb, zc = zoom_w(t)
+    ta = smoothstep((t - 0.2) / 0.4) * (1.0 - smoothstep((t - 23.2) / 0.4)) * (1.0 - max(za, zb, zc))
+    if not pa.get("flip") and not (T_SUPER <= t < T_LEAP):
+        R.tag(ctx, pa, "YOU", ta)
+    if not (T_YANK <= t < 21.4):
+        R.tag(ctx, pb, "BRO", ta, up=(46.0 if abs(pa["pelvis"][0] - pb["pelvis"][0]) < 70 else 0.0))
     ctx.restore()
     embers(ctx, t, cam)
     surf.flush()
@@ -771,10 +1046,13 @@ def render_frame(t):
     c2.fill()
     text(c2, "RESCUES", 86, 168, 30, SAND, 0.95 * a, anchor="l", face="mono", track=7, stroke=False)
     pulse = 1.0 + 0.25 * max((math.exp(-(t - tr) * 7.0) for tr in RESCUE_T if 0 <= t - tr < 1.0), default=0.0)
-    text(c2, f"{n}", 84, 242, 84 * pulse, RED if n < 3 else CREAM, a, anchor="l", face="mono")
+    text(c2, f"{n}", 84, 242, 84 * pulse, RED if n < len(RESCUE_T) else CREAM, a, anchor="l", face="mono")
     text(c2, ea.WATERMARK, W / 2, 74, 30, CREAM, 0.80, face="mono", track=5)
-    if t > 22.0:
-        old_lines(c2, "THEY SAID WE'D FALL.", "WE CAUGHT EACH OTHER.", ease_out_cubic(prog(t, 22.0, 22.35)), ease_out_cubic(prog(t, 22.3, 22.65)))
+    if T_DASH - 0.04 < t < T_DASH + 0.28:                                   # the power goes off
+        c2.set_source_rgba(1.0, 0.96, 0.8, 0.85 * (1.0 - smoothstep((t - (T_DASH - 0.04)) / 0.32)))
+        c2.paint()
+    if t > 23.7:
+        old_lines(c2, "THEY SAID WE'D FALL.", "WE CAUGHT EACH OTHER.", ease_out_cubic(prog(t, 23.7, 24.05)), ease_out_cubic(prog(t, 24.0, 24.35)))
     s2.flush()
     res = np.ndarray((H, W, 4), np.uint8, s2.get_data())[..., :3].copy()
     k = min(1.0, (DUR - t) / 0.4)
