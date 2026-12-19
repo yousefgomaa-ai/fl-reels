@@ -11,7 +11,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 SR = 44100
-DUR = 140.0
+DUR = 133.0
 
 
 def env(n, a, d):
@@ -123,9 +123,9 @@ def audio():
     chime(fx, 121.0, 1046.5, 0.3)
     chime(fx, 121.25, 1318.5, 0.3)
     chime(fx, 121.5, 1568, 0.35)
-    swish(fx, 130.4, 1.2, 0.2)
+    swish(fx, 126.5, 1.2, 0.2)
     for q, f in enumerate((392.0, 493.9, 587.3, 784.0)):
-        chime(fx, 134.0 + q * 0.12, f, 0.2)
+        chime(fx, 129.7 + q * 0.12, f, 0.2)
     fx /= max(1.0, np.abs(fx).max() / 0.7)
     return fx
 
@@ -146,7 +146,7 @@ def main():
     m1 = os.path.join(ROOT, "study", "music", "Immersed.mp3")
     m2 = os.path.join(ROOT, "study", "music", "Touching Moments Four - Melody.mp3")
     fc = ("[1:a]atrim=0:126,asetpts=PTS-STARTPTS,afade=t=in:st=0:d=2,afade=t=out:st=121:d=5,volume=0.50[a1];"
-          "[2:a]atrim=0:18.5,asetpts=PTS-STARTPTS,afade=t=in:st=0:d=4,afade=t=out:st=15.5:d=3,adelay=122000|122000,volume=0.65[a2];"
+          "[2:a]atrim=0:11.0,asetpts=PTS-STARTPTS,afade=t=in:st=0:d=4,afade=t=out:st=8.0:d=3,adelay=122000|122000,volume=0.65[a2];"
           "[a1][a2][3:a]amix=inputs=3:normalize=0:duration=longest,loudnorm=I=-16:TP=-1.5[a]")
     cmd = ["ffmpeg", "-v", "error", "-y", "-i", vid, "-i", m1, "-i", m2, "-i", fx_path, "-filter_complex", fc, "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
            "-shortest", "-movflags", "+faststart", out]

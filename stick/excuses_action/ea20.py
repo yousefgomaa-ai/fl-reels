@@ -28,16 +28,17 @@ from ea4 import flat_gait, blend_pose, clamp_reach, pw_keys
 from ea19 import (W, H, FPS, FLOOR, DESK_TOP, CREAM, GOLD, dc, draw_small, seat_pose, head_in_hands, lying_bed, lying, walker, standing, glasses, phone, badges, key, bubble,
                   cam_apply, use_cam, post2, desk_props, tint, room)
 
+T_END_TXT = 129.6
 DESK_TOP = FLOOR - 66.0                      # a lower desk: the forearm rests on it and the torso leans over the page
 B.DESK_TOP = DESK_TOP
-DUR = 140.0
+DUR = 133.0
 NF = int(DUR * FPS)
 HERE = ea.HERE
 OUT_NAME = "ninety_days_v2_silent.mp4"
 QA = "qa20"
 PARTS = "parts20"
 
-T_CORR, T_HOME, T_PHONE, T_PARK, T_LIB, T_VOID, T_NIGHT, T_EXAM, T_HALL = 0.0, 6.5, 11.0, 33.0, 45.0, 56.0, 84.0, 106.0, 124.0
+T_CORR, T_HOME, T_PHONE, T_PARK, T_LIB, T_VOID, T_NIGHT, T_EXAM, T_HALL = 0.0, 6.5, 11.0, 33.0, 45.0, 56.0, 84.0, 106.0, 123.0
 SUBS = [
     (0.8, 2.6, "TWICE."), (2.9, 5.6, "HE FAILED THE FINAL TWICE."), (7.2, 9.2, "90 DAYS LEFT."), (9.4, 10.8, "ONE CHANCE."),
     (11.6, 14.2, "OBSTACLE 1: THE PHONE."), (18.2, 20.6, "IT FIGHTS BACK."), (24.2, 26.6, "LOCK IT AWAY."), (28.4, 32.4, "GIVE THE KEY TO SOMEONE ELSE."),
@@ -45,7 +46,7 @@ SUBS = [
     (56.4, 59.0, "OBSTACLE 3: THE WALL."), (62.2, 64.6, "STOP FIGHTING IT."), (64.9, 68.0, "BREAK IT INTO BRICKS."), (68.4, 73.2, "TEACH EACH BRICK OUT LOUD."), (78.0, 82.0, "BRICK BY BRICK."),
     (84.4, 87.2, "OBSTACLE 4: THE NIGHT BEFORE."), (89.4, 92.0, "CRAMMING WON'T SAVE YOU."), (95.0, 98.0, "SLEEP."),
     (106.4, 109.0, "EXAM DAY."), (116.0, 119.0, "FIRST ONE OUT."),
-    (125.0, 128.0, "SOMEONE ELSE IS FAILING."), (129.0, 132.0, "NOW IT'S THEIR TURN."),
+    (123.4, 125.6, "SOMEONE ELSE IS FAILING."), (126.4, 129.0, "NOW IT'S THEIR TURN."),
 ]
 
 
@@ -1283,15 +1284,19 @@ def scene_exam(ctx, tl):
         ctx.set_line_width(10)
         ctx.rectangle(-210, -150, 420, 300)
         ctx.stroke()
-        text(ctx, "94%", 0, 40, 150, (255, 244, 200), u, "c", False, "cond")
-        text(ctx, "PASSED", 0, 100, 40, (110, 230, 150), u, "c", False, "cond", 6.0)
+        ctx.save()
+        ctx.set_operator(cairo.OPERATOR_ADD)
+        radial(ctx, (0, 10), 220, (255, 220, 120), 0.35 * u)
+        ctx.restore()
+        text(ctx, "A+", 0, 70, 230, (255, 226, 130), u, "c", False, "cond")
+        text(ctx, "TOP OF THE CLASS", 0, 118, 34, (110, 230, 150), u, "c", False, "cond", 5.0)
         ctx.restore()
 
 
 # ----------------------------------------------------------------------------------------------------------- scene 9: the twist (124-140)
 def scene_hall2(ctx, tl):
-    use_cam(ctx, tl, [(124.0, 420, 660, 2.4, 780, 660, 2.4), (127.0, 1350, 700, 3.8, 1350, 700, 4.2), (128.6, 880, 700, 3.4, 900, 700, 3.7), (130.4, 1100, 700, 2.6, 1180, 700, 2.6),
-                      (133.0, 1120, 660, 2.2, 1120, 660, 2.0)])
+    use_cam(ctx, tl, [(123.0, 420, 660, 2.4, 780, 660, 2.4), (125.4, 1350, 700, 3.8, 1350, 700, 4.2), (126.4, 900, 700, 3.4, 920, 700, 3.7), (128.2, 1100, 700, 2.6, 1180, 700, 2.4),
+                      (130.0, 1120, 660, 2.2, 1120, 660, 2.0)])
     corridor(ctx, tl)
     ctx.save()
     ctx.set_operator(cairo.OPERATOR_ADD)
@@ -1308,13 +1313,13 @@ def scene_hall2(ctx, tl):
     ctx.fill()
     text(ctx, "FAIL", 0, 10, 22, (216, 26, 30), 1.0, "c", False, "cond", 2.0)
     ctx.restore()
-    x = pw_keys([(124.0, 160.0), (127.4, 760.0), (131.0, 760.0), (136.0, 1500.0)], tl)
-    if tl < 127.4:
+    x = pw_keys([(123.0, 380.0), (125.2, 760.0), (127.6, 760.0), (131.0, 1250.0)], tl)
+    if tl < 125.2:
         p = wk(x, tl)
         expr = "neutral"
-    elif tl < 131.0:
+    elif tl < 127.6:
         p = standing(760.0, tl, arms="given", lean=0.12)
-        push = smoothstep((tl - 128.4) / 1.2)
+        push = smoothstep((tl - 126.0) / 1.0)
         p["hN"] = (760.0 + 36.0 + 28 * push, FLOOR - 60.0)
         p["hF"] = (760.0 + 26.0 + 20 * push, FLOOR - 52.0)
         expr = "determined"
@@ -1322,7 +1327,7 @@ def scene_hall2(ctx, tl):
         p = wk(x, tl)
         expr = "happy"
     hero(ctx, p, tl, expr)
-    bx = pw_keys([(124.0, 830.0), (128.6, 830.0), (130.8, 1190.0), (140.0, 1190.0)], tl)
+    bx = pw_keys([(123.0, 830.0), (126.4, 830.0), (127.6, 1190.0), (133.0, 1190.0)], tl)
     ctx_t[0] = tl
     box2(ctx, bx, FLOOR, 1.0)
     box_front(ctx, bx, FLOOR, lid=1.0, lock=True)
@@ -1398,16 +1403,16 @@ def render_frame(t):
     hud(c2, t)
     subtitle(c2, t)
     text(c2, ea.WATERMARK, W / 2, 56, 30, CREAM, 0.80, face="mono", track=5)
-    if t > 134.0:
+    if t > T_END_TXT:
         sh_ = cairo.LinearGradient(0, 200, 0, 520)
-        kk = ease_out_cubic(prog(t, 134.0, 134.6))
+        kk = ease_out_cubic(prog(t, T_END_TXT, T_END_TXT + 0.6))
         sh_.add_color_stop_rgba(0, 0, 0, 0, 0.0)
         sh_.add_color_stop_rgba(0.4, 0.02, 0.01, 0.0, 0.65 * kk)
         sh_.add_color_stop_rgba(1, 0, 0, 0, 0.0)
         c2.set_source(sh_)
         c2.rectangle(0, 200, W, 320)
         c2.fill()
-        for line, y, colr, kk2 in (("HE DIDN'T GET SMARTER.", 340, CREAM, ease_out_cubic(prog(t, 134.0, 134.5))), ("HE GOT CONSISTENT.", 430, GOLD, ease_out_cubic(prog(t, 134.5, 135.0)))):
+        for line, y, colr, kk2 in (("HE DIDN'T GET SMARTER.", 340, CREAM, ease_out_cubic(prog(t, T_END_TXT, T_END_TXT + 0.5))), ("HE GOT CONSISTENT.", 430, GOLD, ease_out_cubic(prog(t, T_END_TXT + 0.5, T_END_TXT + 1.0)))):
             text(c2, line, W / 2, y + 12 * (1 - kk2), 78, colr, kk2, face="serif", stroke=False)
     s2.flush()
     res = np.ndarray((H, W, 4), np.uint8, s2.get_data())[..., :3].copy()
