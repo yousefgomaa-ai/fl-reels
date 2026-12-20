@@ -626,6 +626,56 @@ def piston(ctx, t):
             ctx.fill()
 
 
+
+def cash_col(ctx, w, top, bot, al=1.0, rowh=34.0):
+    """a column of banknote bundles: every block is a stack of bills with a paper band and a '$' seal"""
+    ctx.save()
+    ctx.rectangle(-w / 2, top - 2, w, bot - top + 4)
+    ctx.clip()
+    n = int(math.ceil((bot - top) / rowh)) + 1
+    for r_ in range(n):
+        y = top + r_ * rowh
+        sh = 0.0 if r_ % 2 == 0 else 0.07
+        # stack edge (layered sheets): dark body with thin light lines
+        ctx.rectangle(-w / 2, y, w, rowh)
+        ctx.set_source_rgba(0.13 - sh, 0.43 - sh, 0.24 - sh, al)
+        ctx.fill()
+        # the top bill of the bundle
+        ea.rrect(ctx, -w / 2 + 2, y + 3, w - 4, rowh - 7, 3)
+        g = cairo.LinearGradient(0, y, 0, y + rowh)
+        g.add_color_stop_rgba(0, 0.58 - sh, 0.86 - sh, 0.58 - sh, al)
+        g.add_color_stop_rgba(1, 0.38 - sh, 0.68 - sh, 0.42 - sh, al)
+        ctx.set_source(g)
+        ctx.fill_preserve()
+        ctx.set_source_rgba(0.03, 0.18, 0.08, al)
+        ctx.set_line_width(1.8)
+        ctx.stroke()
+        # engraved inner frame + oval portrait + corner dots
+        ctx.set_source_rgba(0.05, 0.3, 0.14, 0.8 * al)
+        ctx.set_line_width(1.2)
+        ctx.rectangle(-w / 2 + 6, y + 7, w - 12, rowh - 15)
+        ctx.stroke()
+        ctx.save()
+        ctx.translate(0, y + rowh / 2 - 0.5)
+        ctx.scale(1.0, 0.8)
+        ctx.arc(0, 0, 7.5, 0, 2 * math.pi)
+        ctx.set_source_rgba(0.88, 1.0, 0.86, 0.5 * al)
+        ctx.fill_preserve()
+        ctx.set_source_rgba(0.05, 0.3, 0.14, 0.9 * al)
+        ctx.stroke()
+        ctx.restore()
+        # the paper strap holding the bundle
+        ctx.rectangle(-5.0, y + 1, 10.0, rowh - 2)
+        ctx.set_source_rgba(0.96, 0.90, 0.68, 0.96 * al)
+        ctx.fill_preserve()
+        ctx.set_source_rgba(0.40, 0.30, 0.10, 0.9 * al)
+        ctx.set_line_width(1.2)
+        ctx.stroke()
+        if al > 0.5:
+            text(ctx, "$", 0, y + rowh / 2 + 5, 14, (110, 80, 20), al, "c", False, "cond")
+    ctx.restore()
+
+
 def bars(ctx, x0, n, w, slope, y0, grow, lit=True, fall=None, t=0.0):
     """cash staircase: green bars with a coin on top. grow: 0..1 how many bars exist. fall(i)->(dy, rot, alpha)"""
     for i in range(n):
@@ -646,20 +696,9 @@ def bars(ctx, x0, n, w, slope, y0, grow, lit=True, fall=None, t=0.0):
         ctx.rotate(rot)
         hh = h * (0.4 + 0.6 * ease_out_cubic(k))
         ctx.translate(0, (h - hh) / 2)
-        g = cairo.LinearGradient(-w / 2, 0, w / 2, 0)
-        g.add_color_stop_rgba(0, 0.22, 0.62, 0.34, al)
-        g.add_color_stop_rgba(1, 0.10, 0.34, 0.20, al)
-        ctx.rectangle(-w / 2 + 1, -hh / 2, w - 2, hh + 1200 if not fall else hh + 60)
-        ctx.set_source(g)
-        ctx.fill_preserve()
-        ctx.set_source_rgba(0.02, 0.1, 0.05, al)
-        ctx.set_line_width(2.2)
-        ctx.stroke()
-        ctx.set_source_rgba(0.7, 1.0, 0.75, 0.7 * al)
-        ctx.rectangle(-w / 2 + 2, -hh / 2, w - 4, 4)
-        ctx.fill()
-        ctx.set_source_rgba(1, 1, 1, 0.06 * al)
-        ctx.rectangle(-w / 2 + 4, -hh / 2 + 8, 6, hh * 0.6)
+        cash_col(ctx, w, -hh / 2, (hh / 2 + 1200) if not fall else (hh / 2 + 60), al)
+        ctx.set_source_rgba(0.9, 1.0, 0.8, 0.55 * al)
+        ctx.rectangle(-w / 2, -hh / 2 - 1, w, 2.5)
         ctx.fill()
         ctx.restore()
 
@@ -1107,15 +1146,10 @@ def draw_world(ctx, t, cx, cy, z):
             x = 230.0 + i * 20.0
             yb = gH(x) - LANE
             hh = h * ease_out_cubic(k)
-            ctx.rectangle(x, yb - h, 20, 120 + h)
-            ctx.set_source_rgb(0.18, 0.55, 0.30)
-            ctx.fill_preserve()
-            ctx.set_source_rgb(0.02, 0.1, 0.05)
-            ctx.set_line_width(2)
-            ctx.stroke()
-            ctx.set_source_rgba(0.7, 1.0, 0.75, 0.7)
-            ctx.rectangle(x + 1, yb - h, 18, 4)
-            ctx.fill()
+            ctx.save()
+            ctx.translate(x + 10, 0)
+            cash_col(ctx, 20.0, yb - h * ease_out_cubic(k), yb + 120, 1.0, 20.0)
+            ctx.restore()
     boulder(ctx, t, 1510.0, gH(1510.0), HW_HITS, HW_SHATTER, 3, MINT)
     boulder(ctx, t, 1510.0, gM(1510.0, t), MO_HITS, MO_HITS[3], 11, GOLD)
     crates(ctx, t)
