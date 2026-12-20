@@ -433,6 +433,10 @@ def draw_char(ctx, r, who, t, tint=0.0, flat=None):
     # legs: L is far, R is near
     kL, aL = ik2(pel, r["fL"], THIGH, SHIN, prefer_leg)
     kR, aR = ik2(pel, r["fR"], THIGH, SHIN, prefer_leg)
+    if "kL" in r:
+        kL, aL = r["kL"], r["fL"]
+    if "kR" in r:
+        kR, aR = r["kR"], r["fR"]
     # arm targets
     sw = r.get("swing", 0.0)
     mode = r.get("arms", "swing")
@@ -455,6 +459,10 @@ def draw_char(ctx, r, who, t, tint=0.0, flat=None):
         hN, hF = (kR[0] - 4, kR[1] - 6), (kL[0] - 8, kL[1] - 6)
     eN, hN = ik2(sh, hN, UPPER, FORE, (-0.4, 1.0))
     eF, hF = ik2(sh, hF, UPPER, FORE, (-0.4, 1.0))
+    if "eN" in r:
+        eN, hN = r["eN"], r["hN"]
+    if "eF" in r:
+        eF, hF = r["eF"], r["hF"]
     # far limbs first
     limb(ctx, [sh, eF, hF], [4.8 * wide, 3.8 * wide, 3.2 * wide], body, far=True)
     disc(ctx, hF, 4.2 * wide, shade(body, 0.72))
