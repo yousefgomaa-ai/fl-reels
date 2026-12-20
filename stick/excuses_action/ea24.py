@@ -31,7 +31,9 @@ def run_x(t):
 
 
 DUR = 21.5
-NF = int(DUR * FPS)
+REAL_DUR = 16.0
+T_CUT = 12.9                                            # real time at which the pressures end (they are played 1.43x faster)
+NF = int(REAL_DUR * FPS)
 OUT_NAME = "pressure_60fps.mp4"
 QA = "qa24"
 PARTS = "parts24"
@@ -741,8 +743,16 @@ def clock_back(ctx, t):
     ctx.restore()
 
 
+def tmap(t):
+    return t * 18.4 / T_CUT if t < T_CUT else 18.4 + (t - T_CUT)
+
+
 def render_frame(t):
-    """PURE: a function of the time only. returns BGR uint8 (H, W, 3)"""
+    return render_frame_int(tmap(t))
+
+
+def render_frame_int(t):
+    """PURE: a function of the (internal) time only. returns BGR uint8 (H, W, 3)"""
     surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, W, H)
     ctx = cairo.Context(surf)
     ctx.set_antialias(cairo.ANTIALIAS_BEST)
@@ -857,7 +867,7 @@ def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else "stills"
     if mode == "stills":
         os.makedirs(os.path.join(HERE, QA), exist_ok=True)
-        ts = [float(x) for x in sys.argv[2:]] or [0.3, 0.9, 2.0, 3.2, 4.6, 6.0, 7.0, 8.6, 9.6, 11.4, 12.8, 14.0, 15.6, 17.0, 18.3, 19.5, 20.05, 21.2]
+        ts = [float(x) for x in sys.argv[2:]] or [0.2, 0.7, 1.6, 2.6, 3.6, 4.6, 5.4, 6.4, 7.4, 8.4, 9.4, 10.4, 11.4, 12.4, 13.2, 14.1, 14.7, 15.7]
         with Pool(4) as pool:
             frs = pool.map(render_frame, ts)
         cw, ch_, cols = 360, 640, 6
