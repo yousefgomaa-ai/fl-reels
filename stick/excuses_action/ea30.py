@@ -696,7 +696,7 @@ def bars(ctx, x0, n, w, slope, y0, grow, lit=True, fall=None, t=0.0):
         ctx.rotate(rot)
         hh = h * (0.4 + 0.6 * ease_out_cubic(k))
         ctx.translate(0, (h - hh) / 2)
-        cash_col(ctx, w, -hh / 2, (hh / 2 + 1200) if not fall else (hh / 2 + 60), al)
+        cash_col(ctx, w, -hh / 2, hh / 2, al)
         ctx.set_source_rgba(0.9, 1.0, 0.8, 0.55 * al)
         ctx.rectangle(-w / 2, -hh / 2 - 1, w, 2.5)
         ctx.fill()
@@ -1118,7 +1118,7 @@ def draw_world(ctx, t, cx, cy, z):
     # MONEY lane (upper): the cash stairs, escalator, platforms
     xa, xb = max(wx0, -500.0), min(wx1, 2090.0 - 60)
     if xb > xa:
-        lane(ctx, lambda x: gMf(x, t), xa, xb, GOLD, 760.0)
+        lane(ctx, lambda x: (gH(x) - LANE) if 230.0 <= x < 350.0 else gMf(x, t), xa, xb, GOLD, 760.0)
     xa, xb = max(wx0, 2120.0), min(wx1, 3600.0)
     if xb > xa:
         lane(ctx, lambda x: gMf(x, t) if x < BAR_X0 else -1116.0, xa, xb, GOLD, 760.0)
@@ -1148,7 +1148,7 @@ def draw_world(ctx, t, cx, cy, z):
             hh = h * ease_out_cubic(k)
             ctx.save()
             ctx.translate(x + 10, 0)
-            cash_col(ctx, 20.0, yb - h * ease_out_cubic(k), yb + 120, 1.0, 20.0)
+            cash_col(ctx, 20.0, yb - h * ease_out_cubic(k), yb, 1.0, 20.0)
             ctx.restore()
     boulder(ctx, t, 1510.0, gH(1510.0), HW_HITS, HW_SHATTER, 3, MINT)
     boulder(ctx, t, 1510.0, gM(1510.0, t), MO_HITS, MO_HITS[3], 11, GOLD)
