@@ -336,21 +336,27 @@ def shade(c, k):
     return tuple(max(0, min(255, int(v * k))) for v in c)
 
 
-def capsule(ctx, p0, p1, r0, r1, base, far=False, grad=True, outline=2.3):
-    if outline:
-        capsule(ctx, p0, p1, r0 + outline, r1 + outline, (12, 12, 18), False, False, 0.0)
+def _capsule_path(ctx, p0, p1, r0, r1):
     dx, dy = p1[0] - p0[0], p1[1] - p0[1]
     d = math.hypot(dx, dy) or 1e-6
     ux, uy = dx / d, dy / d
     px, py = -uy, ux
-    c0 = shade(base, 0.72) if far else base
+    ap = math.atan2(py, px)
     ctx.new_path()
     ctx.move_to(p0[0] + px * r0, p0[1] + py * r0)
     ctx.line_to(p1[0] + px * r1, p1[1] + py * r1)
-    ctx.arc(p1[0], p1[1], r1, math.atan2(py, px), math.atan2(-py, -px) + (0 if False else 0) + 2 * math.pi if False else math.atan2(-py, -px) + 2 * math.pi)
+    ctx.arc_negative(p1[0], p1[1], r1, ap, ap - math.pi)                 # the far cap bulges forward
     ctx.line_to(p0[0] - px * r0, p0[1] - py * r0)
-    ctx.arc(p0[0], p0[1], r0, math.atan2(-py, -px), math.atan2(py, px) + 2 * math.pi)
+    ctx.arc_negative(p0[0], p0[1], r0, ap + math.pi, ap)                 # the near cap bulges backward
     ctx.close_path()
+    return px, py
+
+
+def capsule(ctx, p0, p1, r0, r1, base, far=False, grad=True, outline=2.3):
+    if outline:
+        capsule(ctx, p0, p1, r0 + outline, r1 + outline, (12, 12, 18), False, False, 0.0)
+    _capsule_path(ctx, p0, p1, r0, r1)
+    c0 = shade(base, 0.72) if far else base
     if grad:
         mx, my = (p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2
         rr = max(r0, r1)
@@ -362,6 +368,15 @@ def capsule(ctx, p0, p1, r0, r1, base, far=False, grad=True, outline=2.3):
     else:
         ctx.set_source_rgb(*col(c0)[:3])
     ctx.fill()
+
+
+def limb(ctx, pts, radii, base, far=False):
+    """a whole limb (2-3 bones) drawn as ONE shape: all black outlines first, then the fills, so the joints have no seams, rings or holes"""
+    segs = list(zip(pts[:-1], pts[1:], radii[:-1], radii[1:]))
+    for a, b, ra, rb in segs:
+        capsule(ctx, a, b, ra + 2.3, rb + 2.3, (12, 12, 18), False, False, 0.0)
+    for a, b, ra, rb in segs:
+        capsule(ctx, a, b, ra, rb, base, far, True, 0.0)
 
 
 def disc(ctx, p, r, c, a=1.0, outline=0.0):
@@ -441,12 +456,9 @@ def draw_char(ctx, r, who, t, tint=0.0, flat=None):
     eN, hN = ik2(sh, hN, UPPER, FORE, (-0.4, 1.0))
     eF, hF = ik2(sh, hF, UPPER, FORE, (-0.4, 1.0))
     # far limbs first
-    capsule(ctx, sh, eF, 4.8 * wide, 3.8 * wide, body, far=True)
-    capsule(ctx, eF, hF, 3.8 * wide, 3.2 * wide, body, far=True)
+    limb(ctx, [sh, eF, hF], [4.8 * wide, 3.8 * wide, 3.2 * wide], body, far=True)
     disc(ctx, hF, 4.2 * wide, shade(body, 0.72))
-    capsule(ctx, pel, kL, 7.6 * wide, 5.6 * wide, body, far=True)
-    capsule(ctx, kL, aL, 5.6 * wide, 4.0 * wide, body, far=True)
-    capsule(ctx, aL, (aL[0] + 11, aL[1] + 1), 4.0, 3.2, body, far=True)
+    limb(ctx, [pel, kL, aL, (aL[0] + 11, aL[1] + 1)], [7.6 * wide, 5.6 * wide, 4.0, 3.2], body, far=True)
     # torso (tapered, wider for ACTION), neck, head
     capsule(ctx, pel, N, 10.5 * wide, 9.0 * wide, body)
     capsule(ctx, N, (N[0] + dirN[0] * NECK, N[1] + dirN[1] * NECK), 4.2, 3.8, body)
@@ -498,11 +510,8 @@ def draw_char(ctx, r, who, t, tint=0.0, flat=None):
         ctx.close_path()
         ctx.fill()
     # near limbs on top
-    capsule(ctx, pel, kR, 7.6 * wide, 5.6 * wide, body)
-    capsule(ctx, kR, aR, 5.6 * wide, 4.0 * wide, body)
-    capsule(ctx, aR, (aR[0] + 11, aR[1] + 1), 4.0, 3.2, body)
-    capsule(ctx, sh, eN, 4.8 * wide, 3.8 * wide, body)
-    capsule(ctx, eN, hN, 3.8 * wide, 3.2 * wide, body)
+    limb(ctx, [pel, kR, aR, (aR[0] + 11, aR[1] + 1)], [7.6 * wide, 5.6 * wide, 4.0, 3.2], body)
+    limb(ctx, [sh, eN, hN], [4.8 * wide, 3.8 * wide, 3.2 * wide], body)
     if False:                                                      # (wristbands removed: the hero's only accessory is the red scarf)
         for e_, h_ in ((eN, hN), (eF, hF)):
             d = math.hypot(h_[0] - e_[0], h_[1] - e_[1]) or 1
