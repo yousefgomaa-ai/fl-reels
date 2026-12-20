@@ -87,9 +87,9 @@ def load_dad(t):
 
 
 def n_slabs(t):
-    if t < T_RENT - 0.3:
+    if t < T_RENT - FALL_T:
         return 1
-    if t < T_TUI - 0.3:
+    if t < T_TUI - FALL_T:
         return 2
     if t < T_BURST:
         return 3
@@ -467,6 +467,41 @@ def slab(ctx, x, yb, label, t, crack=0.0, seed=0, a=1.0, rot=0.0):
     ctx.restore()
 
 
+FALL_T, FALL_D = 0.55, 210.0
+
+
+def slab_fx(ctx, t, yb):
+    """warning dust before a slab falls, and the dust ring + debris when it lands"""
+    sx = SLAB_X(t)
+    for ii, ti in ((1, T_RENT), (2, T_TUI)):
+        top = yb - (ii - 1) * (SLAB_H + 4.0) - SLAB_H - 4.0
+        u = t - (ti - FALL_T - 0.55)
+        if 0.0 <= u < FALL_T + 0.55:                                          # the ceiling rains pebbles and dust
+            for k in range(26):
+                x = sx - 105.0 + 210.0 * hn(k + ii * 40)
+                v = (u * (1.6 + hn(k + 9)) + hn(k + 77)) % 1.0
+                ctx.set_source_rgba(0.82, 0.74, 0.60, 0.8 * (1 - v))
+                ctx.arc(x, top - 120.0 + 150.0 * v, 1.0 + 1.6 * hn(k + 3), 0, 2 * math.pi)
+                ctx.fill()
+        w = t - ti
+        if 0.0 <= w < 0.9:                                                     # impact: dust ring, chips, flash
+            e = 1.0 - w / 0.9
+            for k in range(16):
+                dirn = -1.0 if k % 2 else 1.0
+                r_ = (14.0 + 90.0 * w * (0.5 + hn(k + ii))) * dirn
+                ctx.set_source_rgba(0.85, 0.78, 0.65, 0.55 * e)
+                ctx.arc(sx + r_ + dirn * SLAB_W / 2 * 0.9, top + SLAB_H + 10.0 - 22.0 * w * hn(k + 5), 4.0 + 9.0 * w, 0, 2 * math.pi)
+                ctx.fill()
+            for k in range(12):
+                ang = -math.pi * (0.1 + 0.8 * hn(k + 31 + ii))
+                sp = 110.0 + 160.0 * hn(k + 51)
+                ctx.set_source_rgba(0.55, 0.50, 0.45, e)
+                ctx.arc(sx + math.cos(ang) * sp * w, top + SLAB_H + math.sin(ang) * sp * w + 380.0 * w * w, 1.8, 0, 2 * math.pi)
+                ctx.fill()
+            if w < 0.12:
+                radial(ctx, (sx, top + SLAB_H), 240.0, (255, 230, 170), 0.55 * (1 - w / 0.12))
+
+
 def slabs(ctx, t, yb):
     n = n_slabs(t)
     sx = SLAB_X(t)
@@ -487,14 +522,16 @@ def slabs(ctx, t, yb):
         n_show = n
     for i in range(n_show):
         y_i = yb - i * (SLAB_H + gap) + wob * (i + 1)
-        if i == 1 and t < T_RENT:
+        if i == 1 and t < T_RENT - FALL_T:
             continue
-        if i == 1 and T_RENT - 0.35 <= t < T_RENT:
-            u = (t - (T_RENT - 0.35)) / 0.35
-            y_i = y_i - 520.0 * (1.0 - u * u)
-        if i == 2 and T_TUI - 0.35 <= t < T_TUI:
-            u = (t - (T_TUI - 0.35)) / 0.35
-            y_i = y_i - 520.0 * (1.0 - u * u)
+        for ii, ti in ((1, T_RENT), (2, T_TUI)):
+            if i == ii and ti - FALL_T <= t < ti:
+                u = (t - (ti - FALL_T)) / FALL_T
+                y_i = y_i - FALL_D * (1.0 - u * u)
+                for k in range(5):                                           # motion streaks above the falling slab
+                    ctx.set_source_rgba(1.0, 1.0, 1.0, 0.16 * (1 - k / 5.0) * u)
+                    ctx.rectangle(sx - SLAB_W / 2 + 14 + 42 * k, y_i - SLAB_H - 60 * u * (1 + k * 0.2), 5, 60 * u * (1 + k * 0.2))
+                    ctx.fill()
         crack = clamp((load_dad(t) - 0.5) * 1.4) if i == 0 else 0.0
         slab(ctx, sx, y_i, labels[i], t, crack, i)
     # dust under the strain
@@ -962,6 +999,7 @@ def render_frame(t):
         pd, exd, yb = dad_pose(t)
         draw_dad(ctx, pd, exd, t)
         slabs(ctx, t, yb)
+        slab_fx(ctx, t, yb)
         pb, flip, exb, sb, held = boy_pose(t) if (t < T_S3 or T_S4 <= t < T_S5 or t >= 23.2) else (None, False, "", 1.0, None)
         if pb is not None:
             draw_boy(ctx, pb, exb, t, sb, flip, held, gown=(t >= T_S6))
