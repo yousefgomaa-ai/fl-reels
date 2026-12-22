@@ -1,0 +1,59 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><link rel="stylesheet" href="ar-kit.css"><style>
+/* «نتائج اليوم» (owner, 2026-12-22: «ركز على الهوك»; «خلينا في الحاجات الاساسية ... الداتا»; the old reel ran 44 s and was
+   watched 5): frame 0 is the day in numbers, how many matches and goals over every club's crest, and a dare to guess; then
+   the results a page at a time, each score «؟-؟» until it lands; the end asks which result surprised you, by its number. */
+#hk{position:absolute;inset:0}
+#hk .kick{position:absolute;top:130px;left:0;right:0;text-align:center}
+#hk .ttl{position:absolute;top:230px;left:0;right:0;text-align:center;font-size:104px;white-space:nowrap;text-shadow:0 10px 40px rgba(0,0,0,.6)}
+#hk .nums{position:absolute;top:420px;left:60px;right:60px;display:flex;justify-content:center;gap:60px}
+#hk .nums div{text-align:center;font-size:44px}#hk .nums b{display:block;font:400 170px/1 B;color:var(--a);text-shadow:0 0 40px var(--a)}
+#hk .q{top:1330px;font-size:70px;white-space:nowrap}
+#pg{position:absolute;top:130px;left:40px;right:40px}
+.lh{margin:14px 0 10px}.lh span{font-size:34px;padding:4px 24px;border-radius:30px;background:var(--a);color:var(--t)}
+.gr{display:flex;align-items:center;height:108px;margin-bottom:12px;border-radius:24px;background:rgba(255,255,255,.08);padding:0 18px;gap:12px;font-size:36px}
+.gr .no{width:50px;height:50px;border-radius:50%;background:rgba(255,255,255,.16);font-size:30px;display:flex;align-items:center;justify-content:center;flex:none}
+.gr .s{flex:1;display:flex;align-items:center;gap:12px;min-width:0}.gr .s.l{flex-direction:row-reverse}.gr .s span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gr .r{width:160px;text-align:center;font:400 76px/1 B;direction:ltr;color:var(--a)}.gr .s.w span{color:#fff}.gr .s.lo span{opacity:.6}
+#end{position:absolute;inset:0;opacity:0}#end .q{top:150px;font-size:84px;white-space:nowrap}#mini{position:absolute;top:330px;left:40px;right:40px}#end .cta{position:absolute;top:1180px;left:0;right:0;text-align:center;font-size:62px}
+#end .sum{position:absolute;top:1040px;left:0;right:0;text-align:center;font-size:48px;color:var(--a)}
+</style></head><body><div class="bgk"></div><div class="rays" id="rays"></div>
+<div id="hk"><div class="kick"><span class="chip" id="kc"></span></div><div class="ttl">نتائج <span class="y">النهارده</span> ⚽</div>
+<div class="nums" id="nm"></div><div id="mz" style="position:absolute;top:720px;left:0;right:0"></div>
+<div class="q" id="hq">خمّن النتيجة قبل ما تظهر 👀</div></div>
+<div id="pg"></div>
+<div id="end"><div class="q">أكتر نتيجة فاجأتك؟</div><div id="mini"></div><div class="cta">اكتب رقمها في التعليقات 👇</div></div><div id="sm" style="display:none"></div>
+<script src="lib.js"></script><script src="ar-kit.js"></script><script>
+const D = window.DATA; arTheme(D.slug); arBrand(); const bar = arBar();
+const R = (D.results || []).slice(0, 18), goals = R.reduce((a, r) => a + Number(r.hs) + Number(r.as), 0);
+$('kc').textContent = D.label;
+$('nm').innerHTML = `<div><b>${R.length}</b>${R.length > 10 ? 'ماتش' : R.length === 1 ? 'ماتش' : 'مباريات'}</div><div><b>${goals}</b>${goals > 10 ? 'هدف' : goals === 1 ? 'هدف' : goals === 2 ? 'هدفين' : 'أهداف'}</div>`;
+const mz = arMosaic($('mz'), R.flatMap((r) => [r.homeLogo, r.awayLogo]), 100, 6);
+$('sm').textContent = `${R.length} ${R.length > 10 ? 'ماتش' : 'مباريات'} • ${goals} ${goals > 10 ? 'هدف' : 'أهداف'} النهارده`;
+// pages of at most 11 lines, grouped by competition, numbered
+const pages = []; let cur = [], used = 0, n = 0, last = '';
+for (const r of R) { const head = r.league !== last; if (used + (head ? 2 : 1) > 11 && cur.length) { pages.push(cur); cur = []; used = 0; }
+  if (head || !cur.length) { cur.push({ head: r.league }); used++; } cur.push({ ...r, no: ++n }); used++; last = r.league; }
+if (cur.length) pages.push(cur);
+// right to left: the home side on the right, so the score reads away-home from the left
+const row = (r, open) => r.head ? `<div class="lh"><span>${r.head}</span></div>` : `<div class="gr"><span class="no">${r.no}</span><div class="s${r.hs > r.as ? ' w' : r.hs < r.as ? ' lo' : ''}">${arCrest(r.homeLogo, 64)}<span>${r.home}</span></div><div class="r" data-s="${r.as}-${r.hs}">${open ? `${r.as}-${r.hs}` : '؟-؟'}</div><div class="s l${r.as > r.hs ? ' w' : r.as < r.hs ? ' lo' : ''}">${arCrest(r.awayLogo, 64)}<span>${r.away}</span></div></div>`;
+const HK = 2.6, T0 = HK + .3, per = (p) => .6 + p.filter((r) => !r.head).length * .5 + 1.2, starts = [];
+let acc = T0; for (const p of pages) { starts.push(acc); acc += per(p); }
+const END = acc;
+$('mini').innerHTML = pages.flat().filter((r) => !r.head).slice(0, 7).map((r) => row(r, true)).join('');
+window.TOTAL = END + 3; window.POSTER = .3;
+let shown = -1;
+window.draw = (t) => {
+  bar(t); $('rays').style.transform = `rotate(${t * 8}deg)`;
+  const h = 1 - ease((t - HK) / .35); $('hk').style.opacity = h; $('hk').style.transform = `scale(${punch(t, 0, .45, 1.05)})`;
+  mz(t); $('nm').style.transform = `scale(${t < .3 ? 1.08 : 1 + .08 * (1 - back((t - .3) / .4))})`; $('hq').style.transform = `scale(${breathe(t, .04, 5)})`;
+  let k = -1; starts.forEach((s, i) => { if (t >= s) k = i; });
+  if (t >= HK && k >= 0 && k !== shown) { shown = k; $('pg').innerHTML = pages[k].map((r) => row(r)).join(''); } if (t < T0) { $('pg').innerHTML = ''; shown = -1; }
+  $('pg').style.opacity = 1 - ease((t - END) / .3);
+  if (k >= 0) { let j = 0; [...$('pg').children].forEach((el, i) => { const at = starts[k] + i * .06, e = ease((t - at) / .3); el.style.opacity = e; el.style.transform = `translateX(${(1 - e) * -140}px)`;
+    const sc = el.querySelector('.r'); if (!sc) return; const rv = starts[k] + .6 + (j++) * .5;
+    sc.textContent = t < rv - .35 ? '؟-؟' : t < rv ? `${Math.floor((t * 29) % 10)}-${Math.floor((t * 17) % 10)}` : sc.dataset.s;
+    sc.style.transform = `scale(${t < rv ? 1 : 1 + .4 * (1 - back((t - rv) / .35))})`; }); }
+  const e = ease((t - END) / .4); $('end').style.opacity = e; $('end').style.transform = `scale(${1.1 - .1 * e})`;
+};
+draw(0);
+</script></body></html>
