@@ -34,7 +34,8 @@ RED = (239, 68, 68)
 MUSTARD = (228, 172, 58)
 CAP = (150, 104, 30)
 TEEN = (96, 150, 226)
-KIDW = (240, 244, 250)
+KIDW = (84, 134, 232)
+PANTS = (46, 52, 70)
 NAVY = (20, 34, 78)
 
 # scene table: (name, t0, t1)
@@ -182,6 +183,32 @@ def flat_cap(ctx, p, col_=CAP):
     E3.helmet(ctx, p, col_)
 
 
+def flyer_sheet(ctx, x, y, s=1.0, rot=0.0):
+    ctx.save()
+    ctx.translate(x, y)
+    ctx.rotate(rot)
+    ctx.scale(s, s)
+    ctx.rectangle(-17, -2, 34, 44)
+    ctx.set_source_rgb(0.97, 0.97, 0.94)
+    ctx.fill_preserve()
+    ctx.set_source_rgb(0.1, 0.1, 0.2)
+    ctx.set_line_width(2)
+    ctx.stroke()
+    ctx.move_to(-8, 14)
+    ctx.line_to(-8, 5)
+    ctx.line_to(-4, 10)
+    ctx.line_to(0, 3)
+    ctx.line_to(4, 10)
+    ctx.line_to(8, 5)
+    ctx.line_to(8, 14)
+    ctx.close_path()
+    ctx.set_source_rgb(*[c / 255 for c in GOLD])
+    ctx.fill()
+    text(ctx, "SCHOOL PLAY", 0, 24, 6.5, (30, 40, 90), 1, "c", False, "cond")
+    text(ctx, "7 PM", 0, 37, 12, RED, 1, "c", False, "cond")
+    ctx.restore()
+
+
 def box(ctx, x, y, w, h, flyer=False, a=1.0):
     ctx.rectangle(x - w / 2, y - h, w, h)
     ctx.set_source_rgba(0.62, 0.44, 0.24, a)
@@ -193,16 +220,20 @@ def box(ctx, x, y, w, h, flyer=False, a=1.0):
     ctx.rectangle(x - 5, y - h, 10, h)
     ctx.fill()
     if flyer:
-        ctx.save()
-        ctx.rectangle(x - w * 0.32, y - h * 0.86, w * 0.64, h * 0.62)
-        ctx.set_source_rgb(0.95, 0.95, 0.92)
-        ctx.fill()
-        text(ctx, "PLAY", x, y - h * 0.62, 12, (30, 40, 90), 1, "c", False, "cond")
-        text(ctx, "7 PM", x, y - h * 0.40, 15, RED, 1, "c", False, "cond")
-        ctx.restore()
+        flyer_sheet(ctx, x, y - h * 0.95, 1.3)
 
 
-def person(ctx, p, who, t, skin, scale=1.0, flip=False, deco=None, floor=0.0, pre=None, alpha=1.0):
+def pants_on(ctx, p, who):
+    pel = p["pelvis"]
+    wide = 1.2 if who == "A" else 0.92
+    for key, ak, kk, far in (("fL", "fL", "kL", True), ("fR", "fR", "kR", False)):
+        k_, a_ = ea.ik2(pel, p[ak], ea.THIGH, ea.SHIN, (1.0, 0.1))
+        if kk in p:
+            k_, a_ = p[kk], p[ak]
+        ea.limb(ctx, [pel, k_, a_], [7.6 * wide, 5.6 * wide, 4.0], PANTS, far=far)
+
+
+def person(ctx, p, who, t, skin, scale=1.0, flip=False, deco=None, floor=0.0, pre=None, alpha=1.0, pants=True):
     ax = p["pelvis"][0]
     ctx.save()
     ctx.translate(ax, floor)
@@ -213,6 +244,8 @@ def person(ctx, p, who, t, skin, scale=1.0, flip=False, deco=None, floor=0.0, pr
     if pre:
         pre(ctx, p)
     ea.draw_char(ctx, dict(p, skin=skin), who, t)
+    if pants:
+        pants_on(ctx, p, who)
     if deco:
         deco(ctx, p)
     if alpha < 0.999:
@@ -355,17 +388,35 @@ def stage_scene(ctx, t, kid_mode="wave", with_chair=True, fall=0.0, spot=1.0):
     # back wall: windows
     for i in range(-3, 4):
         ctx.set_source_rgb(0.10, 0.14, 0.28)
-        ctx.rectangle(i * 190 - 30, -640, 60, 90)
+        ctx.rectangle(i * 190 - 30, -540, 60, 90)
         ctx.fill()
         ctx.set_source_rgba(0.5, 0.7, 1.0, 0.18)
-        ctx.rectangle(i * 190 - 30, -640, 60, 90)
+        ctx.rectangle(i * 190 - 30, -540, 60, 90)
         ctx.fill()
+    # the father outside the high window (barely there: he only shows in the photo)
+    ctx.set_source_rgba(1.0, 0.92, 0.72, 0.95)
+    ctx.rectangle(190 - 30, -540, 60, 90)
+    ctx.fill()
+    ctx.set_source_rgb(0.42, 0.26, 0.04)
+    ctx.arc(190, -512, 8, 0, 2 * math.pi)
+    ctx.fill()
+    ctx.rectangle(190 - 11, -506, 22, 4)
+    ctx.fill()
+    ctx.set_line_width(8)
+    ctx.set_line_cap(cairo.LINE_CAP_ROUND)
+    ctx.move_to(190, -504)
+    ctx.line_to(190, -470)
+    ctx.move_to(190, -498)
+    ctx.line_to(176, -482)
+    ctx.move_to(190, -498)
+    ctx.line_to(204, -482)
+    ctx.stroke()
     # crowd rows (far to near)
     for r in range(6, -1, -1):
         s = 0.34 + 0.09 * (6 - r)
         y = -34 - 4 * r - (6 - r) * 0
         yy = -150 + (6 - r) * 22 - 40
-        shade = 0.05 + 0.025 * (6 - r)
+        shade = 0.09 + 0.03 * (6 - r)
         for k in range(-14, 15):
             x = k * 66 * s * 1.5 + (hn(k + r * 9) - 0.5) * 14
             if abs(x) > 900:
@@ -438,9 +489,10 @@ def kid_draw(ctx, p, t, sad=0.0):
 
 def scene_stageA(ctx, t):
     u = t
-    cx = lerp(-40, 300, ease_in_out_sine(prog(u, 2.0, 3.4)))
-    cy = lerp(-110, -60, ease_in_out_sine(prog(u, 2.0, 3.4)))
-    z = lerp(3.5, 5.4, ease_in_out_sine(prog(u, 2.0, 3.6)))
+    k_ = ease_in_out_sine(prog(u, 1.7, 3.3))
+    cx = lerp(75, 300, k_)
+    cy = lerp(-200, -70, k_)
+    z = lerp(2.0, 5.4, k_)
     ctx.save()
     cam(ctx, cx, cy, z)
     fall = prog(u, 3.1, 3.9)
@@ -839,20 +891,18 @@ def school_wall(ctx, t, u):
     ctx.rectangle(SCHOOL_X, 0, 900, 30)
     ctx.fill()
     # notice
-    ea.rrect(ctx, SCHOOL_X + 330, -420, 120, 90, 6)
+    ea.rrect(ctx, SCHOOL_X + 80, -470, 220, 74, 6)
     ctx.set_source_rgb(0.95, 0.94, 0.9)
     ctx.fill()
-    text(ctx, "DOORS", SCHOOL_X + 390, -380, 20, RED, 1, "c", False, "cond", 1.0)
-    text(ctx, "CLOSED", SCHOOL_X + 390, -356, 20, RED, 1, "c", False, "cond", 1.0)
-    text(ctx, "SHOW HAS", SCHOOL_X + 390, -336, 11, (40, 40, 60), 1, "c", False, "cond", 1.0)
-    text(ctx, "STARTED", SCHOOL_X + 390, -322, 11, (40, 40, 60), 1, "c", False, "cond", 1.0)
+    text(ctx, "DOORS CLOSED", SCHOOL_X + 190, -440, 28, RED, 1, "c", False, "cond", 1.0)
+    text(ctx, "THE SHOW HAS STARTED", SCHOOL_X + 190, -414, 15, (40, 40, 60), 1, "c", False, "cond", 1.0)
 
     def stage_content():
         ctx.save()
         stage_scene(ctx, t, fall=0.0)
         kid_draw(ctx, kid_pose(t, "wave"), t)
         ctx.restore()
-    window_pane(ctx, SCHOOL_X + 190, -40, 300, 360, t, stage_content)
+    window_pane(ctx, SCHOOL_X + 190, -40, 240, 340, t, stage_content)
     radial(ctx, (SCHOOL_X + 190, -220), 320, (255, 214, 150), 0.20)
 
 
@@ -864,8 +914,8 @@ def run_x(u):
 
 def scene_run(ctx, t, u):
     xd = run_x(u)
-    cxx = min(xd + 130, SCHOOL_X - 40 + 40) if u < 2.9 else lerp(SCHOOL_X + 0, SCHOOL_X + 60, prog(u, 2.9, 4.0))
-    z = 2.6 if u < 2.9 else lerp(2.6, 3.0, ease_in_out_sine(prog(u, 2.9, 4.0)))
+    cxx = min(xd + 130, SCHOOL_X - 40 + 40) if u < 2.9 else lerp(SCHOOL_X + 60, SCHOOL_X + 100, prog(u, 2.9, 4.0))
+    z = 2.6 if u < 2.9 else lerp(2.6, 2.5, ease_in_out_sine(prog(u, 2.9, 4.0)))
     ctx.save()
     cam(ctx, cxx, -170 if u < 2.9 else -190, z)
     city_bg(ctx, t, cxx, -170)
@@ -900,7 +950,7 @@ def scene_fence(ctx, t, u):
     ctx.rectangle(-300, -110, 80, 110)
     ctx.stroke()
     kp = pose("10_01", 3.0 + (u % 1.4) * 1.4, -110.0, 0.0)
-    person(ctx, kp, "A", t, KIDW, 0.55, False, None, 0.0)
+    person(ctx, kp, "A", t, KIDW, 0.75, False, lambda c, pp: crown(c, pp), 0.0)
     xb = -90 + 200 * ((u % 1.4) / 1.4)
     ctx.arc(xb, -12 - 40 * abs(math.sin((u % 1.4) * 4)) * 0.3, 8, 0, 2 * math.pi)
     ctx.set_source_rgb(1, 1, 1)
@@ -918,8 +968,8 @@ def scene_fence(ctx, t, u):
     shadow(ctx, 120, 6, 46, 0.4)
     dad(ctx, dp, t)
     # the chain-link fence over everything
-    ctx.set_source_rgba(0.75, 0.82, 0.95, 0.55)
-    ctx.set_line_width(2.4)
+    ctx.set_source_rgba(0.75, 0.82, 0.95, 0.30)
+    ctx.set_line_width(2.0)
     for k in range(-30, 30):
         ctx.move_to(-900 + k * 44, -700)
         ctx.line_to(-900 + k * 44 + 880, 120)
@@ -1164,10 +1214,7 @@ def scene_bus(ctx, t, u):
 
         def fl(c, pp):
             x, y = pp["hN"]
-            c.rectangle(x - 9, y, 18, 24)
-            c.set_source_rgb(0.95, 0.95, 0.92)
-            c.fill()
-            text(c, "7 PM", x, y + 18, 9, RED, 1, "c", False, "cond")
+            flyer_sheet(c, x, y, 0.8)
         dad(ctx, dp, t, deco=fl)
     reflect(ctx, drawd)
     shadow(ctx, xd, 8, 50, 0.5)
@@ -1251,6 +1298,12 @@ def tall_chair(ctx, x, sign_fall=0.0):
     ctx.move_to(-38, -92)
     ctx.line_to(-38, -200)
     ctx.stroke()
+    ctx.save()
+    ctx.translate(-78, -150)
+    ctx.rotate(-0.12)
+    ctx.scale(0.95, 0.95)
+    sign(ctx)
+    ctx.restore()
     ctx.restore()
 
 
@@ -1267,10 +1320,7 @@ def scene_empty(ctx, t, u):
     def fl(c, pp):
         x, y = pp["hN"]
         if u < 1.6:
-            c.rectangle(x - 9, y, 18, 24)
-            c.set_source_rgb(0.95, 0.95, 0.92)
-            c.fill()
-            text(c, "7 PM", x, y + 18, 9, RED, 1, "c", False, "cond")
+            flyer_sheet(c, x, y, 0.8)
     if u < 1.7:
         dp = loco(WALK, xd)
         dp = blend(dp, pose("79_71", 3.0, xd, 0.0), smoothstep(prog(u, 1.4, 1.7)))
@@ -1286,18 +1336,10 @@ def scene_empty(ctx, t, u):
             ctx.save()
             ctx.translate(-40 + 20 * k, -4 - 34 * (1 - k / 1.2) ** 2 + 60 * 0)
             ctx.rotate(0.4 * k)
-            ctx.rectangle(-9, 0, 18, 24)
-            ctx.set_source_rgb(0.95, 0.95, 0.92)
-            ctx.fill()
+            flyer_sheet(ctx, 0, 0, 0.8)
             ctx.restore()
         else:
-            ctx.save()
-            ctx.translate(-16, -4)
-            ctx.rotate(0.35)
-            ctx.rectangle(-9, -2, 18, 24)
-            ctx.set_source_rgb(0.95, 0.95, 0.92)
-            ctx.fill()
-            ctx.restore()
+            flyer_sheet(ctx, -30, -22, 0.8, 1.2)
     ctx.restore()
 
 
@@ -1311,9 +1353,10 @@ def polaroid(ctx, u, t):
     ctx.translate(W / 2, H * 0.52 + (1 - k_in) * 900)
     ctx.rotate(-0.04 * (1 - zoom))
     ctx.scale(sc, sc)
-    cxw, cyw = 0.0, -210.0                                                      # the circled window in card coords
+    pw, ph = 780, 940
+    base_y = -ph / 2 + 36 + (ph - 190) * 0.62
+    cxw, cyw = 190 * 0.75, base_y - 495 * 0.75                                    # the circled window in card coords
     ctx.translate(-cxw * zoom, -cyw * zoom)
-    pw, ph = 720, 880
     ctx.rectangle(-pw / 2 + 12, -ph / 2 + 16, pw, ph)
     ctx.set_source_rgba(0, 0, 0, 0.35)
     ctx.fill()
@@ -1324,30 +1367,43 @@ def polaroid(ctx, u, t):
     ctx.rectangle(-pw / 2 + 36, -ph / 2 + 36, pw - 72, ph - 190)
     ctx.clip()
     ctx.translate(0, -ph / 2 + 36 + (ph - 190) * 0.62)
-    ctx.scale(0.50, 0.50)
+    ctx.scale(0.75, 0.75)
     stage_scene(ctx, t, fall=0.0)
     kid_draw(ctx, kid_pose(t, "wave"), t)
     # the window high on the back wall with a tiny figure in it
     ctx.restore()
-    wxc, wyc = 0.0, -210.0
-    ctx.rectangle(wxc - 22, wyc - 28, 44, 56)
-    ctx.set_source_rgb(0.9, 0.78, 0.5)
-    ctx.fill()
-    ctx.set_source_rgb(0.1, 0.08, 0.06)
-    ctx.set_line_width(3)
-    ctx.stroke()
-    pp = pose("79_73", t, wxc, wyc + 28, loop=(1.0, 3.0))
-    dad(ctx, pp, t, scale=0.18, floor=wyc + 28)
+    wxc, wyc = cxw, cyw
     text(ctx, "school play  7 pm", 0, ph / 2 - 44, 38, (60, 70, 110), 1, "c", False, "cond", 2.0)
+    # the son's gown sleeves hold the photo
+    for sx_ in (-1, 1):
+        ctx.save()
+        ctx.translate(sx_ * (pw / 2 - 8), ph / 2 - 30)
+        ctx.rotate(sx_ * -0.5)
+        ctx.rectangle(-26, 0, 52, 480)
+        ctx.set_source_rgb(*[c / 255 for c in NAVY])
+        ctx.fill_preserve()
+        ctx.set_source_rgb(0.03, 0.04, 0.1)
+        ctx.set_line_width(4)
+        ctx.stroke()
+        ctx.set_source_rgb(*[c / 255 for c in GOLD])
+        ctx.rectangle(-26, 120, 52, 10)
+        ctx.fill()
+        ctx.arc(0, -4, 30, 0, 2 * math.pi)
+        ctx.set_source_rgb(*[c / 255 for c in KIDW])
+        ctx.fill_preserve()
+        ctx.set_source_rgb(0.03, 0.04, 0.1)
+        ctx.stroke()
+        ctx.restore()
     # blue marker circle drawn in
     kd = prog(u, 0.7, 1.4)
     ctx.set_source_rgb(0.14, 0.32, 0.88)
     ctx.set_line_width(7)
     ctx.set_line_cap(cairo.LINE_CAP_ROUND)
     n = int(80 * kd)
+    ctx.set_line_width(7 / max(1.0, sc * 0.35))
     for i in range(n + 1):
         a = i / 80.0 * 2 * math.pi * 1.1 - 0.5
-        rr = 56 + 4 * math.sin(a * 2) + a * 1.5
+        rr = 44 + 3 * math.sin(a * 2) + a * 1.2
         px, py = wxc + math.cos(a) * rr * 0.9, wyc + math.sin(a) * rr * 1.1
         if i == 0:
             ctx.move_to(px, py)
@@ -1355,7 +1411,7 @@ def polaroid(ctx, u, t):
             ctx.line_to(px, py)
     ctx.stroke()
     if kd > 0.8:
-        text(ctx, "DAD!", 70, -300, 42, (36, 80, 220), smoothstep((kd - 0.8) * 5), "c", False, "cond", 2.0)
+        text(ctx, "DAD!", wxc + 46, wyc - 40, 22, (36, 80, 220), smoothstep((kd - 0.8) * 5), "c", False, "cond", 2.0)
     ctx.restore()
 
 
@@ -1410,6 +1466,21 @@ def scene_photo(ctx, t, u):
         window_closeup(ctx, t, u - 2.9)
 
 
+def hug_poses(t, k):
+    """standing embrace: two mocap idle bodies leaning in, arms wrapped around each other's backs"""
+    xa, xb = -38.0, 40.0
+    a = pose("79_73", t, xa, 0.0, loop=(1.0, 3.0))
+    b = pose("79_73", t + 0.7, xb, 0.0, loop=(1.0, 3.0))
+    lean = 0.20 * smoothstep(k)
+    a = dict(a, lean=lean + 0.02 * math.sin(t * 2.2))
+    b = dict(b, lean=lean + 0.02 * math.sin(t * 2.2 + 1))
+    sha = (a["pelvis"][0] + math.sin(a["lean"]) * 50, a["pelvis"][1] - math.cos(a["lean"]) * 50)
+    shb = (b["pelvis"][0] + math.sin(b["lean"]) * 50, b["pelvis"][1] - math.cos(b["lean"]) * 50)
+    a.update(arms="given", hN=(shb[0] + 10, shb[1] + 14), hF=(shb[0] + 14, shb[1] + 34))
+    b.update(arms="given", hN=(sha[0] - 10, sha[1] + 14), hF=(sha[0] - 14, sha[1] + 34))
+    return a, b
+
+
 def scene_hall_embrace(ctx, t, k, dim=0.0, final=0.0):
     ctx.save()
     z = lerp(2.6, 3.0, 0.0)
@@ -1439,8 +1510,11 @@ def scene_final(ctx, t, u):
     tall_chair(ctx, 0.0)
     shadow(ctx, 0, 8, 60, 0.4)
     # the son comforts / embraces: kneeling clip finishing, then standing beside him with a hand on his shoulder
-    sp = pose("23_03", 5.6 + min(u, 1.0) * 0.5, 100.0, 0.0)
-    ap = pose("22_03", 6.2 + min(u, 0.6) * 0.5, 0.0, 0.0)
+    ha, hb = hug_poses(t, prog(u, 0.2, 1.2))
+    sit = pose("22_03", 6.2, 0.0, 0.0)
+    ap = blend(sit, ha, smoothstep(prog(u, 0.0, 0.7)))
+    sp0 = pose("23_03", 6.0, 100.0, 0.0)
+    sp = blend(sp0, hb, smoothstep(prog(u, 0.0, 0.7)))
     dad(ctx, ap, t)
     person(ctx, sp, "A", t, TEEN, 1.0, True, lambda c, pp: (gown(c, pp), grad_cap(c, pp)))
     # his cap slips off and lands on the floor
@@ -1470,7 +1544,7 @@ def captions(c2, t):
     for a, b, parts in spec:
         if a <= t < b:
             al = smoothstep((t - a) / 0.25) * (1.0 - smoothstep((t - b + 0.3) / 0.3))
-            size = 62
+            size = 78
             tw = sum(text_w(c2, s, size, "cond", 3.0) for s, _ in parts)
             if tw > 960:
                 size *= 960.0 / tw
@@ -1478,7 +1552,7 @@ def captions(c2, t):
             x = W / 2 - tw / 2
             for s, red in parts:
                 w_ = text_w(c2, s, size, "cond", 3.0)
-                text(c2, s, x + w_ / 2, 300 + 8 * (1 - al), size, RED if red else CREAM, al, "c", True, "cond", 3.0)
+                text(c2, s, x + w_ / 2, 320 + 8 * (1 - al), size, RED if red else CREAM, al, "c", True, "cond", 3.0)
                 x += w_
 
 
