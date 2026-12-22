@@ -16,3 +16,12 @@ function arBar() { const d = document.createElement('div'); d.className = 'pb'; 
 function arBrand() { const d = document.createElement('div'); d.className = 'brand'; d.innerHTML = 'FOOTBALL <i>LEGENDS</i>'; document.body.appendChild(d); }
 // a slot-machine digit for the «؟ - ؟» reveals
 const spin = (t, t0, final) => (t < t0 ? '؟' : t < t0 + .45 ? String(Math.floor((t * 37) % 10)) : String(final));
+// A wall of every club's crest (owner, 2026-12-22: «خلينا في الحاجات الاساسية ... الداتا عموما»): the data reels' hook
+// shows everyone playing, on screen from frame 0, each crest bobbing on its own phase.
+function arMosaic(el, logos, size = 130, cols = 5) {
+  const L = [...new Set(logos.filter(Boolean))].slice(0, cols * 4);
+  el.style.cssText += `display:flex;flex-wrap:wrap;gap:26px;justify-content:center;margin:0 auto;max-width:${cols * (size + 26)}px`;
+  el.innerHTML = L.map((s) => arCrest(s, size, 'mz')).join('');
+  const kids = [...el.children];
+  return (t) => kids.forEach((k, i) => { k.style.transform = `scale(${1 + .07 * Math.sin(t * 4 + i * .9)}) rotate(${5 * Math.sin(t * 3 + i * 1.7)}deg)`; });
+}

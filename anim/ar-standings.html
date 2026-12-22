@@ -1,13 +1,13 @@
 <!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><link rel="stylesheet" href="ar-kit.css"><style>
-/* «ترتيب الدوري» (owner, 2026-12-22: «ركز على الهوك»): frame 0 is the title race, the top two face to face with their
-   points and the gap in big type; then the whole table in the league's colours with its zones; the end asks who wins it. */
+/* «ترتيب الدوري» (owner, 2026-12-22: «ركز على الهوك»; «خلينا في الحاجات الاساسية ... الداتا»): frame 0 is the new table's
+   top three on a podium with their points and the gap at the top; then the whole table in the league's colours with its zones; the end asks who wins it. */
 #hk{position:absolute;inset:0}
 #hk .kick{position:absolute;top:130px;left:0;right:0;text-align:center}
 #hk .ttl{position:absolute;top:230px;left:20px;right:20px;text-align:center;font-size:112px;line-height:1.15;text-shadow:0 10px 40px rgba(0,0,0,.6)}
-#hk .ch{position:absolute;top:560px;width:400px;text-align:center}#hk .ch .nm{font-size:52px;margin-top:10px;white-space:nowrap}
-#hk .ch .pt{font:400 150px/1 B;color:var(--a);text-shadow:0 0 40px var(--a)}#hk .ch .pt small{font:900 34px C;color:#fff;margin-right:8px}
-#hk .ch .rk{font-size:38px;opacity:.8}
-#hk .gap{position:absolute;top:1150px;left:0;right:0;text-align:center;font-size:62px}#hk .gap b{font:400 120px/1 B;color:var(--a);margin:0 14px}
+#hk .pod{position:absolute;top:440px;left:30px;right:30px;display:flex;justify-content:center;align-items:flex-end;gap:20px}#hk .pod>div{width:320px;text-align:center}#hk .pod .nm{font-size:44px;margin-top:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#hk .pod .no{font:400 64px/1 B;color:var(--a)}#hk .pod .one .nm{font-size:52px}
+#hk .pod .pt{font:400 120px/1 B;color:var(--a);text-shadow:0 0 40px var(--a)}#hk .pod .pt small{font:900 34px C;color:#fff;margin-right:8px}
+#hk .pod .one .pt{font-size:150px}
+#hk .gap{position:absolute;top:1140px;left:0;right:0;text-align:center;font-size:52px}#hk .gap b{font:400 120px/1 B;color:var(--a);margin:0 14px}
 #hk .q{top:1360px;font-size:72px;white-space:nowrap}
 #tb{position:absolute;top:120px;left:40px;right:40px}
 .th{display:flex;height:44px;align-items:center;padding:0 16px;font-size:28px;opacity:.75}
@@ -22,9 +22,8 @@
 #end .cr div{text-align:center;width:260px}#end .cr .nm{font-size:40px;margin-top:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#end .cr .no{font:400 80px/1 B;color:var(--a)}
 #end .cta{position:absolute;top:1180px;left:0;right:0;text-align:center;font-size:58px}
 </style></head><body><div class="bgk"></div><div class="rays" id="rays"></div>
-<div id="hk"><div class="kick"><span class="chip" id="kc"></span></div><div class="ttl" id="ht"></div>
-<div class="ch" id="h1" style="right:40px"></div><div class="ch" id="h2" style="left:40px"></div>
-<div class="gap" id="gp"></div><div class="q" id="hq">مين هيكسب الدوري؟ 👇</div></div>
+<div id="hk"><div class="kick"><span class="chip" id="kc"></span></div><div class="ttl">الترتيب <span class="y">الجديد</span> 📊</div>
+<div class="pod" id="pd"></div><div class="gap" id="gp"></div><div class="q" id="hq">مين هيكسب الدوري؟ 👇</div></div>
 <div id="tb"></div>
 <div id="end"><div class="q">مين هيكسب الدوري؟</div><div class="cr" id="ec"></div><div class="cta">اكتب اسمه في التعليقات 👇</div></div>
 <div class="flash" id="fl"></div>
@@ -32,10 +31,10 @@
 const D = window.DATA; arTheme(D.slug); arBrand(); const bar = arBar();
 const R = (D.rows || []).slice(0, 20), N = R.length, TOP = D.top || 4, REL = D.rel || 3, [a, b] = R, gap = a.pts - b.pts;
 $('kc').textContent = `ترتيب ${D.league}${D.round ? ` • بعد الجولة ${D.round}` : ''}`;
-$('ht').innerHTML = gap <= 3 ? `صراع <span class="y">الصدارة</span> 🔥` : `${a.name} <span class="y">يبتعد</span> 🔥`;
-const card = (r) => arCrest(r.logo, 230) + `<div class="nm">${r.name}</div><div class="pt">${r.pts}<small>نقطة</small></div><div class="rk">المركز ${r.rank}</div>`;
-$('h1').innerHTML = card(a); $('h2').innerHTML = card(b);
-$('gp').innerHTML = gap === 0 ? 'متساويين في النقاط!' : `الفارق<b>${gap}</b>${gap === 1 ? 'نقطة بس' : gap === 2 ? 'نقطتين' : gap <= 10 ? 'نقاط' : 'نقطة'}`;
+const pod = (r, k, sz) => r ? `<div class="${k === 1 ? 'one' : ''}"><div class="no">${k}</div>${arCrest(r.logo, sz)}<div class="nm">${r.name}</div><div class="pt">${r.pts}<small>نقطة</small></div></div>` : '';
+// second, first, third: the leader in the middle (right to left: the first child stands on the right)
+$('pd').innerHTML = pod(b, 2, 190) + pod(a, 1, 250) + pod(R[2], 3, 170);
+$('gp').innerHTML = gap === 0 ? 'الأول والتاني متساويين في النقاط!' : `الفارق في القمة<b>${gap}</b>${gap === 1 ? 'نقطة' : gap === 2 ? 'نقطتين' : gap <= 10 ? 'نقاط' : 'نقطة'}`;
 $('tb').innerHTML = `<div class="th"><span class="n"></span><span class="t">الفريق</span><span class="c">لعب</span><span class="c" style="direction:ltr">+/-</span><span class="p">نقاط</span></div>` + R.map((r) => `<div class="tr${r.rank <= TOP ? ' top' : ''}${r.rank > N - REL ? ' rl' : ''}"><span class="n">${r.rank}</span>${arCrest(r.logo, 50)}<span class="t">${r.name}</span><span class="c">${r.p}</span><span class="c" style="direction:ltr">${r.gd > 0 ? '+' : ''}${r.gd}</span><span class="p">${r.pts}</span></div>`).join('')
   + `<div class="zl"><span><i style="background:var(--a)"></i>${D.topLabel || 'دوري أبطال أوروبا'}</span><span><i style="background:#ff3b4e"></i>الهبوط</span></div>`;
 $('ec').innerHTML = R.slice(0, 3).map((r, i) => `<div><div class="no">${i + 1}</div>${arCrest(r.logo, 200)}<div class="nm">${r.name}</div></div>`).join('');
@@ -43,7 +42,7 @@ const HK = 2.8, T0 = HK + .3, rows = [...$('tb').children], END = T0 + rows.leng
 window.draw = (t) => {
   bar(t); $('rays').style.transform = `rotate(${t * 8}deg)`;
   const h = 1 - ease((t - HK) / .35); $('hk').style.opacity = h; $('hk').style.transform = `scale(${punch(t, 0, .45, 1.05)})`;
-  $('h1').style.transform = `translateX(${(1 - ease(t / .4)) * -60}px) scale(${breathe(t)})`; $('h2').style.transform = `translateX(${(1 - ease(t / .4)) * 60}px) scale(${breathe(t + 1)})`;
+  [...$('pd').children].forEach((el, i) => { el.style.transform = `translateY(${(1 - ease(t / .4)) * (i === 1 ? -40 : 40)}px) scale(${breathe(t + i)})`; });
   $('gp').style.transform = `scale(${1 + .3 * (1 - back((t - .5) / .4))}) translateX(${shake(t, .5, .4, 12)}px)`; $('fl').style.opacity = Math.max(0, .45 - 2 * Math.abs(t - .5));
   $('hq').style.transform = `scale(${breathe(t, .04, 5)})`;
   $('tb').style.opacity = (t >= HK ? 1 : 0) * (1 - ease((t - END) / .3));

@@ -1,70 +1,59 @@
 <!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><link rel="stylesheet" href="ar-kit.css"><style>
-/* «نتائج اليوم» (owner, 2026-12-22: «ركز على الهوك»; the old reel ran 44 s and was watched 5): frame 0 promises a shock at
-   the end over the biggest match's crests and a spinning «؟ - ؟»; then up to six results, one at a time, each score hidden
-   a beat before it lands, the biggest last; the end lays them all out and asks which one surprised you. ~16 s. */
+/* «نتائج اليوم» (owner, 2026-12-22: «ركز على الهوك»; «خلينا في الحاجات الاساسية ... الداتا»; the old reel ran 44 s and was
+   watched 5): frame 0 is the day in numbers, how many matches and goals over every club's crest, and a dare to guess; then
+   the results a page at a time, each score «؟-؟» until it lands; the end asks which result surprised you, by its number. */
 #hk{position:absolute;inset:0}
 #hk .kick{position:absolute;top:130px;left:0;right:0;text-align:center}
-#hk .ttl{position:absolute;top:230px;left:30px;right:30px;text-align:center;font-size:118px;line-height:1.15;text-shadow:0 10px 40px rgba(0,0,0,.6)}
-#hk .cr{position:absolute;top:640px;left:0;right:0;display:flex;justify-content:center;align-items:center;gap:40px}
-#hk .sc{font:400 230px/1 B;direction:ltr;color:#fff;text-shadow:0 0 50px var(--a);min-width:330px;text-align:center}
-#hk .q{top:1080px;font-size:74px;white-space:nowrap}#hk .tease{position:absolute;top:1300px;left:0;right:0;text-align:center;font-size:48px;color:var(--a)}
-#cd{position:absolute;inset:0;opacity:0}
-#cd .n{position:absolute;top:140px;left:0;right:0;text-align:center;font-size:40px;opacity:.85}
-#cd .lg{position:absolute;top:220px;left:0;right:0;text-align:center}
-#cd .tm{position:absolute;top:470px;width:420px;text-align:center}#cd .tm .nm{font-size:60px;margin-top:20px;white-space:nowrap}
-#cd .sc{position:absolute;top:1060px;left:0;right:0;text-align:center;font:400 300px/1 B;direction:ltr;text-shadow:0 0 60px var(--a)}
-#cd .pen{position:absolute;top:1380px;left:0;right:0;text-align:center;font-size:46px;color:var(--a)}
-#cd .boom{position:absolute;top:1480px;left:0;right:0;text-align:center;font-size:70px;opacity:0}
-#end{position:absolute;inset:0;opacity:0}
-#end .h{position:absolute;top:120px;left:0;right:0;text-align:center;font-size:64px}
-#gr{position:absolute;top:240px;left:40px;right:40px}
-.gr{display:flex;align-items:center;height:118px;margin-bottom:14px;border-radius:24px;background:rgba(255,255,255,.08);padding:0 20px;gap:12px;font-size:36px}
-.gr .s{flex:1;display:flex;align-items:center;gap:14px;min-width:0}.gr .s.l{flex-direction:row-reverse}.gr .s span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.gr .no{width:50px;height:50px;border-radius:50%;background:var(--a);color:var(--t);font-size:32px;display:flex;align-items:center;justify-content:center;flex:none}.gr .r{width:170px;text-align:center;font:400 72px/1 B;direction:ltr;color:var(--a)}.gr.big{border:4px solid var(--a)}
-#end .q{top:1300px;font-size:74px}#end .cta{position:absolute;top:1520px;left:0;right:0;text-align:center;font-size:52px}
+#hk .ttl{position:absolute;top:230px;left:0;right:0;text-align:center;font-size:104px;white-space:nowrap;text-shadow:0 10px 40px rgba(0,0,0,.6)}
+#hk .nums{position:absolute;top:420px;left:60px;right:60px;display:flex;justify-content:center;gap:60px}
+#hk .nums div{text-align:center;font-size:44px}#hk .nums b{display:block;font:400 170px/1 B;color:var(--a);text-shadow:0 0 40px var(--a)}
+#hk .q{top:1330px;font-size:70px;white-space:nowrap}
+#pg{position:absolute;top:130px;left:40px;right:40px}
+.lh{margin:14px 0 10px}.lh span{font-size:34px;padding:4px 24px;border-radius:30px;background:var(--a);color:var(--t)}
+.gr{display:flex;align-items:center;height:108px;margin-bottom:12px;border-radius:24px;background:rgba(255,255,255,.08);padding:0 18px;gap:12px;font-size:36px}
+.gr .no{width:50px;height:50px;border-radius:50%;background:rgba(255,255,255,.16);font-size:30px;display:flex;align-items:center;justify-content:center;flex:none}
+.gr .s{flex:1;display:flex;align-items:center;gap:12px;min-width:0}.gr .s.l{flex-direction:row-reverse}.gr .s span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gr .r{width:160px;text-align:center;font:400 76px/1 B;direction:ltr;color:var(--a)}.gr .s.w span{color:#fff}.gr .s.lo span{opacity:.6}
+#end{position:absolute;inset:0;opacity:0}#end .q{top:150px;font-size:84px;white-space:nowrap}#mini{position:absolute;top:330px;left:40px;right:40px}#end .cta{position:absolute;top:1180px;left:0;right:0;text-align:center;font-size:62px}
+#end .sum{position:absolute;top:1040px;left:0;right:0;text-align:center;font-size:48px;color:var(--a)}
 </style></head><body><div class="bgk"></div><div class="rays" id="rays"></div>
-<div id="hk"><div class="kick"><span class="chip" id="kc"></span></div><div class="ttl">🚨 نتيجة <span class="y">صادمة</span> في الآخر</div>
-<div class="cr"><span id="hc1"></span><span class="sc" id="hs">؟ - ؟</span><span id="hc2"></span></div>
-<div class="q" id="hq">خمّن النتيجة قبل ما تظهر 👀</div><div class="tease">استنى لآخر الفيديو ⏳</div></div>
-<div id="cd"><div class="n" id="cn"></div><div class="lg"><span class="chip" id="cl"></span></div>
-<div class="tm" id="t1" style="right:40px"></div><div class="tm" id="t2" style="left:40px"></div>
-<div class="sc" id="cs"></div><div class="pen" id="cp"></div><div class="boom" id="cb">💥 دي كانت المفاجأة!</div></div>
-<div id="end"><div class="h" id="eh"></div><div id="gr"></div><div class="q">أكتر نتيجة صدمتك؟</div><div class="cta">اكتب رقمها في التعليقات 👇</div></div>
-<div class="flash" id="fl"></div>
+<div id="hk"><div class="kick"><span class="chip" id="kc"></span></div><div class="ttl">نتائج <span class="y">النهارده</span> ⚽</div>
+<div class="nums" id="nm"></div><div id="mz" style="position:absolute;top:720px;left:0;right:0"></div>
+<div class="q" id="hq">خمّن النتيجة قبل ما تظهر 👀</div></div>
+<div id="pg"></div>
+<div id="end"><div class="q">أكتر نتيجة فاجأتك؟</div><div id="mini"></div><div class="cta">اكتب رقمها في التعليقات 👇</div></div><div id="sm" style="display:none"></div>
 <script src="lib.js"></script><script src="ar-kit.js"></script><script>
 const D = window.DATA; arTheme(D.slug); arBrand(); const bar = arBar();
-const R = (D.results || []).slice(0, 6), BIG = R[R.length - 1];
+const R = (D.results || []).slice(0, 18), goals = R.reduce((a, r) => a + Number(r.hs) + Number(r.as), 0);
 $('kc').textContent = D.label;
-$('hc1').innerHTML = arCrest(BIG.homeLogo, 230); $('hc2').innerHTML = arCrest(BIG.awayLogo, 230);
-$('eh').textContent = D.label;
-$('gr').innerHTML = R.map((r, i) => `<div class="gr${r === BIG ? ' big' : ''}"><span class="no">${i + 1}</span><div class="s">${arCrest(r.homeLogo, 70)}<span>${r.home}</span></div><div class="r">${r.as}-${r.hs}</div><div class="s l">${arCrest(r.awayLogo, 70)}<span>${r.away}</span></div></div>`).join('');
-const HK = 2.6, PER = 1.9, LAST = 2.8, ENDT = HK + (R.length - 1) * PER + LAST;
-window.TOTAL = ENDT + 3.4; window.POSTER = .3;
-let cur = -1;
-const show = (i) => { const r = R[i]; $('cn').textContent = i === R.length - 1 ? 'النتيجة الأخيرة… الأكبر 🔥' : `${i + 1} من ${R.length}`; $('cl').textContent = r.league;
-  $('t1').innerHTML = arCrest(r.homeLogo, 300) + `<div class="nm">${r.home}</div>`; $('t2').innerHTML = arCrest(r.awayLogo, 300) + `<div class="nm">${r.away}</div>`;
-  $('cp').textContent = r.pens ? `ركلات الترجيح ${r.pens}` : ''; };
+$('nm').innerHTML = `<div><b>${R.length}</b>${R.length > 10 ? 'ماتش' : R.length === 1 ? 'ماتش' : 'مباريات'}</div><div><b>${goals}</b>${goals > 10 ? 'هدف' : goals === 1 ? 'هدف' : goals === 2 ? 'هدفين' : 'أهداف'}</div>`;
+const mz = arMosaic($('mz'), R.flatMap((r) => [r.homeLogo, r.awayLogo]), 100, 6);
+$('sm').textContent = `${R.length} ${R.length > 10 ? 'ماتش' : 'مباريات'} • ${goals} ${goals > 10 ? 'هدف' : 'أهداف'} النهارده`;
+// pages of at most 11 lines, grouped by competition, numbered
+const pages = []; let cur = [], used = 0, n = 0, last = '';
+for (const r of R) { const head = r.league !== last; if (used + (head ? 2 : 1) > 11 && cur.length) { pages.push(cur); cur = []; used = 0; }
+  if (head || !cur.length) { cur.push({ head: r.league }); used++; } cur.push({ ...r, no: ++n }); used++; last = r.league; }
+if (cur.length) pages.push(cur);
+// right to left: the home side on the right, so the score reads away-home from the left
+const row = (r, open) => r.head ? `<div class="lh"><span>${r.head}</span></div>` : `<div class="gr"><span class="no">${r.no}</span><div class="s${r.hs > r.as ? ' w' : r.hs < r.as ? ' lo' : ''}">${arCrest(r.homeLogo, 64)}<span>${r.home}</span></div><div class="r" data-s="${r.as}-${r.hs}">${open ? `${r.as}-${r.hs}` : '؟-؟'}</div><div class="s l${r.as > r.hs ? ' w' : r.as < r.hs ? ' lo' : ''}">${arCrest(r.awayLogo, 64)}<span>${r.away}</span></div></div>`;
+const HK = 2.6, T0 = HK + .3, per = (p) => .6 + p.filter((r) => !r.head).length * .5 + 1.2, starts = [];
+let acc = T0; for (const p of pages) { starts.push(acc); acc += per(p); }
+const END = acc;
+$('mini').innerHTML = pages.flat().filter((r) => !r.head).slice(0, 7).map((r) => row(r, true)).join('');
+window.TOTAL = END + 3; window.POSTER = .3;
+let shown = -1;
 window.draw = (t) => {
   bar(t); $('rays').style.transform = `rotate(${t * 8}deg)`;
-  // hook: on screen at frame 0, the «؟ - ؟» digits spinning without ever landing
   const h = 1 - ease((t - HK) / .35); $('hk').style.opacity = h; $('hk').style.transform = `scale(${punch(t, 0, .45, 1.05)})`;
-  $('hs').textContent = t < .5 ? '؟ - ؟' : `${Math.floor((t * 23) % 10)} - ${Math.floor((t * 31 + 3) % 10)}`;
-  $('hs').style.transform = `translateX(${shake(t, .5, .5, 12)}px)`; $('hq').style.transform = `scale(${breathe(t, .04, 5)})`;
-  // one result at a time: «؟ - ؟», then the score lands with a shake; the last one longer, with a flash
-  let i = -1, t0 = 0;
-  if (t >= HK && t < ENDT) { i = Math.min(R.length - 1, Math.floor((t - HK) / PER)); t0 = HK + i * PER; }
-  if (i !== cur && i >= 0) { cur = i; show(i); }
-  $('cd').style.opacity = i >= 0 ? ease((t - HK) / .3) * (1 - ease((t - ENDT) / .3)) : 0;
-  if (i >= 0) { const r = R[i], last = i === R.length - 1, rv = t0 + (last ? 1.3 : .7);
-    const k = ease((t - t0) / .3); $('t1').style.transform = `translateX(${(1 - k) * 200}px)`; $('t2').style.transform = `translateX(${(1 - k) * -200}px)`;
-    $('cs').textContent = t < rv ? `${t < rv - .5 ? '؟' : Math.floor((t * 29) % 10)} - ${t < rv - .5 ? '؟' : Math.floor((t * 17) % 10)}` : `${r.as} - ${r.hs}`;
-    $('cs').style.transform = `scale(${t < rv ? 1 : 1 + .35 * (1 - back((t - rv) / .4))}) translateX(${shake(t, rv, .45, last ? 26 : 14)}px)`;
-    $('cp').style.opacity = t >= rv ? 1 : 0; $('cb').style.opacity = last ? ease((t - rv - .3) / .3) : 0;
-    $('fl').style.opacity = last ? Math.max(0, .6 - 2.4 * Math.abs(t - rv)) : 0; }
-  else $('fl').style.opacity = 0;
-  // the end: every result, the biggest outlined, numbered for the comments
-  const e = ease((t - ENDT) / .4); $('end').style.opacity = e;
-  [...$('gr').children].forEach((el, j) => { const a = ease((t - ENDT - j * .1) / .3); el.style.opacity = a; el.style.transform = `translateY(${(1 - a) * 40}px)`; });
+  mz(t); $('nm').style.transform = `scale(${t < .3 ? 1.08 : 1 + .08 * (1 - back((t - .3) / .4))})`; $('hq').style.transform = `scale(${breathe(t, .04, 5)})`;
+  let k = -1; starts.forEach((s, i) => { if (t >= s) k = i; });
+  if (t >= HK && k >= 0 && k !== shown) { shown = k; $('pg').innerHTML = pages[k].map((r) => row(r)).join(''); } if (t < T0) { $('pg').innerHTML = ''; shown = -1; }
+  $('pg').style.opacity = 1 - ease((t - END) / .3);
+  if (k >= 0) { let j = 0; [...$('pg').children].forEach((el, i) => { const at = starts[k] + i * .06, e = ease((t - at) / .3); el.style.opacity = e; el.style.transform = `translateX(${(1 - e) * -140}px)`;
+    const sc = el.querySelector('.r'); if (!sc) return; const rv = starts[k] + .6 + (j++) * .5;
+    sc.textContent = t < rv - .35 ? '؟-؟' : t < rv ? `${Math.floor((t * 29) % 10)}-${Math.floor((t * 17) % 10)}` : sc.dataset.s;
+    sc.style.transform = `scale(${t < rv ? 1 : 1 + .4 * (1 - back((t - rv) / .35))})`; }); }
+  const e = ease((t - END) / .4); $('end').style.opacity = e; $('end').style.transform = `scale(${1.1 - .1 * e})`;
 };
 draw(0);
 </script></body></html>

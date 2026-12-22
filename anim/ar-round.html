@@ -1,57 +1,55 @@
 <!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><link rel="stylesheet" href="ar-kit.css"><style>
-/* «مواعيد الجولة» (owner, 2026-12-22: «ركز على الهوك»): frame 0 is the round's big match, both crests already meeting and
-   the question asked; then every match day by day in the league's colours; the end asks for a prediction on the big match. */
+/* «مواعيد الجولة» (owner, 2026-12-22: «ركز على الهوك»; «خلينا في الحاجات الاساسية ... الداتا»): frame 0 is the round itself,
+   every club's crest on one wall, the count of matches and days; then every match numbered, day by day; the end asks which one you wait for. */
 #hk{position:absolute;inset:0}
 #hk .kick{position:absolute;top:130px;left:0;right:0;text-align:center}
-#hk .ttl{position:absolute;top:240px;left:0;right:0;text-align:center;font-size:132px;line-height:1.1;text-shadow:0 10px 40px rgba(0,0,0,.6)}
+#hk .ttl{position:absolute;top:240px;left:0;right:0;text-align:center;font-size:104px;white-space:nowrap;line-height:1.1;text-shadow:0 10px 40px rgba(0,0,0,.6)}
 #hk .ch{position:absolute;top:560px;width:360px;text-align:center}#hk .ch .nm{font-size:58px;margin-top:18px;white-space:nowrap}
 #hk .vs{position:absolute;top:650px;left:0;right:0;text-align:center;font:400 170px/1 B;color:var(--a);text-shadow:0 0 40px var(--a)}
-#hk .when{position:absolute;top:1060px;left:0;right:0;text-align:center;font-size:54px}#hk .when small{display:block;font-size:40px;color:var(--a);margin-top:6px}
-#hk .q{top:1280px;font-size:72px;white-space:nowrap}#hk .tease{position:absolute;top:1560px;left:0;right:0;text-align:center;font-size:40px;opacity:.85}
+#hk .when{position:absolute;top:1130px;left:0;right:0;text-align:center;font-size:54px}#hk .when small{display:block;font-size:40px;color:var(--a);margin-top:6px}
+#hk .q{top:1350px;font-size:68px;white-space:nowrap}#hk .tease{position:absolute;top:1560px;left:0;right:0;text-align:center;font-size:40px;opacity:.85}
 #hd{position:absolute;top:110px;left:40px;right:40px;height:150px;border-radius:30px;background:rgba(255,255,255,.08);border:3px solid var(--a);display:flex;align-items:center;gap:22px;padding:0 30px;opacity:0}
 #hd .t{flex:1}#hd .t b{display:block;font-size:52px;line-height:1.1}#hd .t small{font-size:32px;color:var(--a)}
 #pg{position:absolute;top:300px;left:40px;right:40px}
 .dh{display:inline-block;margin:18px 0 12px;font-size:38px;padding:4px 26px;border-radius:30px;background:var(--a);color:var(--t)}
 .rw{display:flex;align-items:center;height:104px;margin-bottom:12px;border-radius:24px;background:rgba(255,255,255,.07);padding:0 22px;gap:12px;font-size:38px}
-.rw .tm{width:140px;text-align:center;font:400 62px/1 B;color:var(--a);direction:ltr}
+.rw .no{width:50px;height:50px;flex:none;border-radius:50%;background:rgba(255,255,255,.16);display:flex;align-items:center;justify-content:center;font-size:30px}.rw .tm{width:140px;text-align:center;font:400 62px/1 B;color:var(--a);direction:ltr}
 .rw .s{flex:1;display:flex;align-items:center;gap:16px;min-width:0}.rw .s.l{flex-direction:row-reverse}
 .rw .s span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rw.big{border:3px solid var(--a);background:rgba(255,255,255,.14)}
 #end{position:absolute;inset:0;opacity:0}
-#end .q{top:430px;font-size:92px}#end .cr{position:absolute;top:700px;left:0;right:0;display:flex;justify-content:center;gap:200px}
-#end .opts{top:1080px}#end .cta{position:absolute;top:1340px;left:0;right:0;text-align:center;font-size:62px}
+#end .q{top:280px;font-size:84px;white-space:nowrap}#mini{position:absolute;top:500px;left:40px;right:40px}#end .cr{position:absolute;top:700px;left:0;right:0;display:flex;justify-content:center;gap:200px}
+#end .opts{top:1080px}#end .cta{position:absolute;top:1080px;left:0;right:0;text-align:center;font-size:62px}
 </style></head><body><div class="bgk"></div><div class="rays" id="rays"></div>
-<div id="hk"><div class="kick"><span class="chip" id="kc"></span></div><div class="ttl">قمة <span class="y">الجولة</span> 🔥</div>
-<div class="ch" id="h1" style="right:50px"></div><div class="vs" id="vs">VS</div><div class="ch" id="h2" style="left:50px"></div>
-<div class="when" id="wh"></div><div class="q" id="hq">مين يكسب؟ اكتب توقعك 👇</div><div class="tease">ومواعيد الجولة كاملة بعدها ⏬</div></div>
+<div id="hk"><div class="kick"><span class="chip" id="kc"></span></div><div class="ttl">مواعيد <span class="y" id="rn"></span> ⚽</div>
+<div id="mz" style="position:absolute;top:440px;left:0;right:0"></div>
+<div class="when" id="wh"></div><div class="q" id="hq">احفظ الفيديو عشان ترجعله 📌</div></div>
 <div id="hd"></div><div id="pg"></div>
-<div id="end"><div class="q">توقعك لقمة الجولة؟</div><div class="cr" id="ec"></div><div class="opts" id="eo"></div><div class="cta">اكتب توقعك في التعليقات 👇</div></div>
+<div id="end"><div class="q">أنهي ماتش مستنيه أكتر؟</div><div id="mini"></div><div class="cta">اكتب رقمه في التعليقات 👇</div></div>
 <div class="flash" id="fl"></div>
 <script src="lib.js"></script><script src="ar-kit.js"></script><script>
 const D = window.DATA; arTheme(D.slug); arBrand(); const bar = arBar();
-const B = D.big;
-$('kc').textContent = `${D.league} • الجولة ${D.round}`;
-$('h1').innerHTML = arCrest(B.homeLogo, 300) + `<div class="nm">${B.home}</div>`; $('h2').innerHTML = arCrest(B.awayLogo, 300) + `<div class="nm">${B.away}</div>`;
-$('wh').innerHTML = `${B.day} • ${B.time}<small>${B.tv || ''}</small>`;
-$('hd').innerHTML = arCrest(B.homeLogo, 100) + `<div class="t"><b>${B.home} × ${B.away}</b><small>قمة الجولة • ${B.day} ${B.time}</small></div>` + arCrest(B.awayLogo, 100);
+const all = D.days.flatMap((d) => d.rows), nDays = D.days.length;
+$('kc').textContent = D.league; $('rn').textContent = `الجولة ${D.round}`;
+const mz = arMosaic($('mz'), all.flatMap((r) => [r.homeLogo, r.awayLogo]), 118, 5);
+$('wh').innerHTML = `${all.length} مباريات • ${nDays} ${nDays === 1 ? 'يوم' : nDays === 2 ? 'يومين' : 'أيام'}<small>بتوقيت القاهرة والقنوات الناقلة</small>`;
+$('hd').innerHTML = `<div class="t"><b>مواعيد ${D.league}</b><small>الجولة ${D.round} • بتوقيت القاهرة</small></div>`;
 // pages of at most ~11 lines (a day head counts as one)
 const pages = []; let cur = [], used = 0;
 for (const d of D.days) { if (used + 2 > 11 && cur.length) { pages.push(cur); cur = []; used = 0; } cur.push({ head: d.label }); used++;
   for (const r of d.rows) { if (used + 1 > 11) { pages.push(cur); cur = [{ head: d.label }]; used = 1; } cur.push(r); used++; } }
 if (cur.length) pages.push(cur);
-const row = (r) => r.head ? `<div><span class="dh">${r.head}</span></div>` : `<div class="rw${r.home === B.home && r.away === B.away ? ' big' : ''}"><div class="s">${arCrest(r.homeLogo, 64)}<span>${r.home}</span></div><div class="tm">${r.time}</div><div class="s l">${arCrest(r.awayLogo, 64)}<span>${r.away}</span></div></div>`;
+let no = 0; for (const pg of pages) for (const r of pg) if (!r.head) r.no = ++no;
+const row = (r) => r.head ? `<div><span class="dh">${r.head}</span></div>` : `<div class="rw"><span class="no">${r.no}</span><div class="s">${arCrest(r.homeLogo, 64)}<span>${r.home}</span></div><div class="tm">${r.time}</div><div class="s l">${arCrest(r.awayLogo, 64)}<span>${r.away}</span></div></div>`;
 const HK = 2.8, PG = 3.6, T0 = HK + .4;
-$('ec').innerHTML = arCrest(B.homeLogo, 240) + arCrest(B.awayLogo, 240);
-$('eo').innerHTML = `<b>فوز ${B.home}</b><b>تعادل</b><b>فوز ${B.away}</b>`;
+$('mini').innerHTML = pages.flat().filter((r) => !r.head).slice(0, 5).map(row).join('');
 const END = T0 + pages.length * PG; window.TOTAL = END + 3.2; window.POSTER = .3;
 let shown = -1;
 window.draw = (t) => {
   bar(t); $('rays').style.transform = `rotate(${t * 8}deg)`;
   // the hook: everything on screen from frame 0, crests closing in and the VS hitting at .35 s
   const h = 1 - ease((t - HK) / .4); $('hk').style.opacity = h; $('hk').style.transform = `scale(${punch(t, 0, .45, 1.05) * (1 - .08 * (1 - h))})`;
-  const m = ease(t / .35); $('h1').style.transform = `translateX(${(1 - m) * -70}px) scale(${breathe(t)})`; $('h2').style.transform = `translateX(${(1 - m) * 70}px) scale(${breathe(t + 1)})`;
-  $('vs').style.transform = `scale(${t < .35 ? 1.25 : 1 + .25 * (1 - back((t - .35) / .4))}) translateX(${shake(t, .35)}px)`;
-  $('fl').style.opacity = Math.max(0, .55 - 2.2 * Math.abs(t - .38));
+  mz(t);
   $('hq').style.transform = `scale(${breathe(t, .04, 5)})`;
   // the list: the header bar, then each page sliding in from the right
   const hd = ease((t - HK) / .4) * (1 - ease((t - END) / .3)); $('hd').style.opacity = hd; $('pg').style.opacity = 1 - ease((t - END) / .3);
@@ -61,7 +59,6 @@ window.draw = (t) => {
   [...$('pg').children].forEach((el, i) => { const at = T0 + k * PG + i * .09, e = ease((t - at) / .35); el.style.opacity = e; el.style.transform = `translateX(${(1 - e) * -160}px)`; });
   // the end: the big match again and the three answers
   const e = ease((t - END) / .4); $('end').style.opacity = e; $('end').style.transform = `scale(${1.1 - .1 * e})`;
-  [...$('eo').children].forEach((b, i) => { b.style.transform = `scale(${1 + .06 * Math.max(0, Math.sin((t - END) * 4 - i))})`; });
 };
 draw(0);
 </script></body></html>
