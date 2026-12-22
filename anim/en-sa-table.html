@@ -1,0 +1,70 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="en.css"><style>
+/* Serie A's table in a look of its own (owner, 2026-12-22: each league's table its own design, from its logo's colours):
+   Serie A's deep blue with the Italian tricolour, the leader beside a scudetto shield, then the rest as cards in two
+   columns (second to eleventh, twelfth to the last), the Champions League places in blue and the drop zone in red. */
+body{background:#04173f}
+.lbg{position:absolute;inset:0;background:linear-gradient(165deg,#0a2a6e 0%,#04173f 55%,#020b22 100%)}
+.tri{position:absolute;left:0;top:0;bottom:0;width:18px;display:flex;flex-direction:column}.tri i{flex:1}
+.grid{position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.04) 2px,transparent 2px),linear-gradient(90deg,rgba(255,255,255,.04) 2px,transparent 2px);background-size:90px 90px}
+#hd{top:52px;right:44px;text-align:right}
+#hd b{display:block;font:400 96px/0.9 B;letter-spacing:5px}
+#hd small{display:block;font:700 24px O;letter-spacing:7px;color:#8fb3ff;margin-top:8px}
+#hl{top:205px;left:44px;right:44px;font:400 80px/0.95 B;text-shadow:0 6px 24px rgba(0,0,0,.45)}
+#sh{position:absolute;left:44px;top:330px;width:270px;height:320px}
+#sh img{position:absolute;left:75px;top:92px;width:120px;height:120px;object-fit:contain;filter:drop-shadow(0 6px 12px rgba(0,0,0,.5))}
+#c1{position:absolute;left:350px;right:44px;top:360px}
+#c1 .k{font:700 26px O;letter-spacing:6px;color:#8fb3ff}
+#c1 .nm{font:400 96px/0.95 B;letter-spacing:1px;margin:6px 0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#c1 .rec{font:700 24px O;letter-spacing:4px;color:#cfe0ff}
+#c1 .pt{font:400 120px/1 B;color:#fff;margin-top:6px}#c1 .pt small{font:700 26px O;letter-spacing:4px;margin-left:10px;color:#8fb3ff}
+#lead{top:680px;left:44px;right:44px;text-align:center;font:400 46px B;letter-spacing:3px;color:#ffd34d}
+.col{position:absolute;top:750px;width:450px}
+.cd{display:flex;align-items:center;height:86px;margin-bottom:8px;padding:0 18px 0 22px;border-radius:16px;background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.12);position:relative;overflow:hidden}
+.cd::before{content:'';position:absolute;left:0;top:0;bottom:0;width:8px;background:transparent}
+.cd.top{border-color:#3d7bff;background:rgba(61,123,255,.18)}.cd.top::before{background:#3d7bff}
+.cd.rl{border-color:#e0313f;background:rgba(224,49,63,.18)}.cd.rl::before{background:#e0313f}
+.cd .n{width:48px;font:400 44px B;color:#8fb3ff}.cd img{width:50px;height:50px;object-fit:contain;margin-right:14px}
+.cd .t{flex:1;font:400 38px/1 B;letter-spacing:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cd .p{width:70px;text-align:right;font:400 50px B}
+#cta{bottom:40px;font-size:68px;color:#fff}#cta small{display:block;font:700 26px O;letter-spacing:5px;color:#ffd34d;margin-top:2px}
+</style></head><body><div class="lbg"></div><div class="grid" id="grid"></div>
+<div class="tri"><i style="background:#009246"></i><i style="background:#fff"></i><i style="background:#ce2b37"></i></div>
+<div class="logo">FB<i>LEGENDS</i></div>
+<div class="abs" id="hd"><b>SERIE A</b><small id="wk"></small></div>
+<div class="abs" id="hl"></div>
+<div id="sh"><svg viewBox="0 0 270 320" width="270" height="320"><defs><clipPath id="cp"><path d="M10 10 H260 V170 C260 250 190 295 135 312 C80 295 10 250 10 170 Z"/></clipPath></defs>
+<g clip-path="url(#cp)"><rect x="0" y="0" width="90" height="320" fill="#009246"/><rect x="90" y="0" width="90" height="320" fill="#fff"/><rect x="180" y="0" width="90" height="320" fill="#ce2b37"/></g>
+<path d="M10 10 H260 V170 C260 250 190 295 135 312 C80 295 10 250 10 170 Z" fill="none" stroke="#ffd34d" stroke-width="8"/>
+<circle cx="135" cy="152" r="78" fill="#fff" stroke="#04173f" stroke-width="5"/></svg></div>
+<div id="c1"></div><div class="abs" id="lead"></div>
+<div class="col" id="cl" style="left:40px"></div><div class="col" id="cr" style="left:510px"></div>
+<div class="cta" id="cta"></div>
+<script src="lib.js"></script><script src="en-lib.js"></script><script>
+const D = window.DATA, R = (D.rows || []).slice(0, 20), TOP = D.top || 4, REL = D.rel || 3, crest = (r) => (r.logo ? `<img src="${r.logo}">` : '');
+$('wk').textContent = `${D.week ? `GIORNATA ${D.week} • ` : ''}CLASSIFICA`;
+$('hl').innerHTML = D.headline || '';
+const [a, b] = R, N = R.length;
+if (a.logo) $('sh').insertAdjacentHTML('beforeend', crest(a));
+$('c1').innerHTML = `<div class="k">CAPOLISTA • TOP OF THE TABLE</div><div class="nm">${a.name}</div><div class="rec">${a.p} PLAYED • ${a.w}W ${a.d}D ${a.l}L</div><div class="pt"><span id="q1">0</span><small>PTS</small></div>`;
+const lead = a && b ? a.pts - b.pts : 0;
+$('lead').textContent = lead > 0 ? `${a.name.toUpperCase()} ${lead} POINT${lead === 1 ? '' : 'S'} CLEAR OF ${b.name.toUpperCase()}` : 'LEVEL ON POINTS AT THE TOP';
+const card = (r) => `<div class="cd${r.rank <= TOP ? ' top' : ''}${r.rank > N - REL ? ' rl' : ''}"><span class="n">${r.rank}</span>${crest(r)}<span class="t">${r.name}</span><span class="p">${r.pts}</span></div>`;
+const rest = R.slice(1), half = Math.ceil(rest.length / 2);
+$('cl').innerHTML = rest.slice(0, half).map(card).join(''); $('cr').innerHTML = rest.slice(half).map(card).join('');
+$('cta').innerHTML = `${D.cta || 'WHO WINS THE LEAGUE? 👇'}<small>CHI VINCERÀ LO SCUDETTO?</small>`;
+const L = [...document.querySelectorAll('#cl .cd')], Rr = [...document.querySelectorAll('#cr .cd')];
+window.TOTAL = 11;
+window.draw = (t) => {
+  $('grid').style.transform = `translateY(${(t * 20) % 90}px)`;
+  pop($('hd'), t, 0, .5, -40); pop($('hl'), t, .2, .5, 40);
+  const s = back((t - .8) / .6); $('sh').style.opacity = ease((t - .8) / .3); $('sh').style.transform = `scale(${.4 + .6 * s}) rotate(${(1 - ease((t - .8) / .6)) * -20}deg)`;
+  pop($('c1'), t, 1.2, .5, 50); $('q1').textContent = cnt(a.pts, ease((t - 1.4) / 1.2));
+  pop($('lead'), t, 2.4, .4, 20);
+  [L, Rr].forEach((col, c) => col.forEach((el, i) => { const at = 3 + i * .3 + c * .15, e = ease((t - at) / .4);
+    el.style.opacity = e; el.style.transform = `perspective(800px) rotateX(${(1 - e) * 80}deg)`; }));
+  const k = ease((t - 8) / .5); $('cta').style.opacity = k; $('cta').style.transform = `scale(${t > 8 ? 1.2 - .2 * back((t - 8) / .6) : 1})`;
+};
+window.POSTER = 10.5;
+progBar();
+draw(0);
+</script></body></html>

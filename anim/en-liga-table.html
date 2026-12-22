@@ -1,0 +1,62 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="en.css"><style>
+/* LaLiga's table in a look of its own (owner, 2026-12-22: each league's table its own design, from its logo's colours):
+   LaLiga's light page and its coral red to orange, the leader on a ticket of his own, then every side as a points bar
+   against the leader's total, the Champions League places in colour and the drop zone dark. */
+body{background:#f3f3f6;color:#141c3b}
+.lbg{position:absolute;inset:0;background:linear-gradient(180deg,#ffffff 0%,#f1f1f5 60%,#e6e6ee 100%)}
+.arc{position:absolute;right:-380px;top:-300px;width:1000px;height:1000px;border-radius:50%;border:90px solid #ff4b44;opacity:.12}
+.logo{color:#141c3b;text-shadow:none}.logo i{color:#ff4b44}
+#hd{top:52px;right:44px;text-align:right}
+#hd b{display:block;font:400 92px/0.9 B;letter-spacing:4px;color:#ff4b44}
+#hd small{display:block;font:700 24px O;letter-spacing:7px;color:#141c3b;margin-top:8px}
+#hl{top:205px;left:44px;right:44px;font:400 80px/0.95 B;color:#141c3b}#hl .y{color:#ff4b44}
+#c1{position:absolute;left:44px;right:44px;top:345px;height:230px;border-radius:28px;background:linear-gradient(110deg,#ff4b44 0%,#ff7a2f 70%,#ffae1a 100%);color:#fff;display:flex;align-items:center;padding:0 40px;gap:28px;box-shadow:0 26px 50px rgba(255,75,68,.35);overflow:hidden}
+#c1::after{content:'';position:absolute;right:250px;top:-20px;bottom:-20px;border-left:6px dashed rgba(255,255,255,.5)}
+#c1 .rk{font:400 140px/1 B;width:90px}#c1 img{width:130px;height:130px;object-fit:contain;background:#fff;border-radius:50%;padding:14px}
+#c1 .nm{flex:1;font:400 74px/0.95 B;letter-spacing:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#c1 .nm small{display:block;font:700 24px O;letter-spacing:4px;margin-top:8px;opacity:.9}
+#c1 .pt{width:190px;text-align:center;font:400 130px/1 B}#c1 .pt small{display:block;font:700 22px O;letter-spacing:4px}
+#ls{position:absolute;left:44px;right:130px;top:610px}
+.r{display:flex;align-items:center;height:50px;margin-bottom:3px;font:500 30px O;padding:0 10px;border-radius:12px;background:#fff;box-shadow:0 2px 6px rgba(20,28,59,.06)}
+.r.hh{height:30px;background:none;box-shadow:none;font:700 18px O;letter-spacing:4px;color:#8a8fa6}
+.r .n{width:46px;font:700 28px O;color:#ff4b44}.r img{width:34px;height:34px;object-fit:contain;margin-right:12px}
+.r .t{width:290px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.r .bar{flex:1;height:22px;border-radius:11px;background:#ececf2;overflow:hidden;margin:0 14px}
+.r .bar i{display:block;height:100%;width:0;border-radius:11px;background:#c3c6d4}
+.r.top .bar i{background:linear-gradient(90deg,#ff4b44,#ffae1a)}.r.rl{background:#141c3b;color:#fff}.r.rl .n{color:#ffae1a}.r.rl .bar{background:#2a3358}.r.rl .bar i{background:#6b7499}
+.r .p{width:60px;text-align:right;font:400 40px B}
+.lg{position:absolute;top:1720px;left:44px;right:44px;display:flex;justify-content:center;gap:40px;font:700 20px O;letter-spacing:3px;color:#5b6180}
+.lg span::before{content:'';display:inline-block;width:34px;height:14px;border-radius:7px;margin-right:10px;vertical-align:middle}
+.lg .a::before{background:linear-gradient(90deg,#ff4b44,#ffae1a)}.lg .b::before{background:#141c3b}
+#cta{bottom:40px;font-size:66px;color:#141c3b;text-shadow:none}#cta small{display:block;font:700 26px O;letter-spacing:5px;color:#ff4b44;margin-top:2px}
+</style></head><body><div class="lbg"></div><div class="arc" id="arc"></div>
+<div class="logo">FB<i>LEGENDS</i></div>
+<div class="abs" id="hd"><b>LALIGA</b><small id="wk"></small></div>
+<div class="abs" id="hl"></div>
+<div id="c1"></div><div id="ls"></div>
+<div class="lg" id="lg"><span class="a">CHAMPIONS LEAGUE</span><span class="b">RELEGATION • DESCENSO</span></div>
+<div class="cta" id="cta"></div>
+<script src="lib.js"></script><script src="en-lib.js"></script><script>
+const D = window.DATA, R = (D.rows || []).slice(0, 20), TOP = D.top || 4, REL = D.rel || 3, crest = (r) => (r.logo ? `<img src="${r.logo}">` : '');
+$('wk').textContent = `${D.week ? `JORNADA ${D.week} • ` : ''}CLASIFICACIÓN`;
+$('hl').innerHTML = D.headline || '';
+const a = R[0], N = R.length, max = Math.max(1, a.pts);
+$('c1').innerHTML = `<span class="rk">1</span>${crest(a)}<span class="nm">${a.name}<small>${a.p} PLAYED • ${a.w}W ${a.d}D ${a.l}L</small></span><span class="pt"><span id="q1">0</span><small>PTS</small></span>`;
+const rest = R.slice(1);
+$('ls').innerHTML = `<div class="r hh"><span class="n"></span><span class="t">CLUB</span><span class="bar" style="background:none"></span><span class="p" style="font:700 18px O">PTS</span></div>` + rest.map((r) => `<div class="r${r.rank <= TOP ? ' top' : ''}${r.rank > N - REL ? ' rl' : ''}"><span class="n">${r.rank}</span>${crest(r)}<span class="t">${r.name}</span><span class="bar"><i data-w="${Math.max(3, Math.round(100 * r.pts / max))}"></i></span><span class="p">${r.pts}</span></div>`).join('');
+$('cta').innerHTML = `${D.cta || 'WHO WINS THE LEAGUE? 👇'}<small>¿QUIÉN SERÁ CAMPEÓN?</small>`;
+const rows = [...document.querySelectorAll('#ls .r:not(.hh)')];
+window.TOTAL = 11;
+window.draw = (t) => {
+  $('arc').style.transform = `rotate(${t * 6}deg)`;
+  pop($('hd'), t, 0, .5, -40); pop($('hl'), t, .2, .5, 40);
+  const s = ease((t - .8) / .6); $('c1').style.opacity = s; $('c1').style.transform = `translateX(${(1 - s) * -400}px) rotate(${(1 - s) * -4}deg)`;
+  $('q1').textContent = cnt(a.pts, ease((t - 1.1) / 1.2));
+  rows.forEach((r, i) => { const at = 2.6 + i * .16; r.style.opacity = ease((t - at) / .3); r.style.transform = `translateX(${(1 - ease((t - at) / .35)) * 120}px)`;
+    const b = r.querySelector('.bar i'); b.style.width = (Number(b.dataset.w) * eio((t - at - .2) / .9)) + '%'; });
+  pop($('lg'), t, 6.4, .4, 20);
+  const k = ease((t - 8) / .5); $('cta').style.opacity = k; $('cta').style.transform = `scale(${t > 8 ? 1.2 - .2 * back((t - 8) / .6) : 1})`;
+};
+window.POSTER = 10.5;
+progBar();
+draw(0);
+</script></body></html>
