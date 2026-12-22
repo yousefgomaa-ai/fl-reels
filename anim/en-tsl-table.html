@@ -1,0 +1,77 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="en.css"><style>
+/* The Süper Lig table in a look of its own (owner, 2026-12-22: «عايز اغير شكله تماما عن باقي اشكال جداول الدوريات»; the
+   page's audience is Turkish): red and white with the crescent and star behind, the leader on a card of his own, the
+   next three beside each other, the lead in points, then the rest of the table and the relegation line. */
+body{background:#7d0a17}
+.tbg{position:absolute;inset:0;background:linear-gradient(160deg,#c8102e 0%,#8e0b1f 45%,#3a040b 100%)}
+.stripes{position:absolute;inset:-300px;background:repeating-linear-gradient(-30deg,rgba(255,255,255,0) 0 90px,rgba(255,255,255,.05) 90px 96px)}
+#moon{position:absolute;right:-260px;top:520px;width:1100px;height:1100px;opacity:.09}
+#hd{top:56px;right:44px;text-align:right}
+#hd b{display:block;font:400 92px/0.9 B;letter-spacing:4px}
+#hd small{display:block;font:700 26px O;letter-spacing:7px;color:#ffd7d7;margin-top:6px}
+#hl{top:210px;left:44px;right:44px;font:400 84px/0.95 B;letter-spacing:1px;text-shadow:0 6px 24px rgba(0,0,0,.45)}
+#c1{position:absolute;left:44px;right:44px;top:370px;height:250px;border-radius:30px;background:#fff;color:#a30c22;display:flex;align-items:center;padding:0 40px;gap:30px;box-shadow:0 24px 60px rgba(0,0,0,.45)}
+#c1 .rk{font:400 150px/1 B;width:110px}
+#c1 img{width:150px;height:150px;object-fit:contain}
+#c1 .nm{flex:1;font:400 84px/0.95 B;letter-spacing:1px;color:#1b0206}
+#c1 .nm small{display:block;font:700 26px O;letter-spacing:5px;color:#a30c22;margin-top:8px}
+#c1 .pt{font:400 140px/1 B;text-align:right}#c1 .pt small{display:block;font:700 24px O;letter-spacing:4px;text-align:right}
+#lead{top:640px;left:0;right:0;text-align:center;font:400 54px B;letter-spacing:3px;color:#ffe08a}
+.c3{position:absolute;top:720px;width:312px;height:250px;border-radius:26px;background:rgba(255,255,255,.12);border:3px solid rgba(255,255,255,.55);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}
+.c3 .rk{font:400 60px/1 B;color:#ffe08a}.c3 img{width:88px;height:88px;object-fit:contain}
+.c3 .nm{font:400 46px/1 B;letter-spacing:1px;max-width:290px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c3 .pt{font:400 56px/1 B}.c3 .pt small{font:700 20px O;letter-spacing:3px;margin-left:6px}
+#ls{position:absolute;left:44px;right:44px;top:990px}
+.r.hh{height:34px;background:none!important;font:700 20px O;letter-spacing:4px;color:#ffd7d7}.r.hh .g,.r.hh .p{font:700 20px O;color:#ffd7d7}
+.r{display:flex;align-items:center;height:48px;padding:0 18px;border-radius:12px;margin-bottom:2px;font:500 32px O;background:rgba(0,0,0,.18)}
+.r:nth-child(odd){background:rgba(0,0,0,.28)}
+.r .n{width:52px;font:700 30px O;color:#ffd7d7}.r img{width:38px;height:38px;object-fit:contain;margin-right:14px}
+.r .t{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.r .g{width:90px;text-align:center;color:#ffd7d7;font-size:28px}.r .p{width:80px;text-align:right;font:400 42px B;color:#fff}
+.r.rl{background:rgba(0,0,0,.55);box-shadow:inset 6px 0 0 #ffffff}
+#rel{position:absolute;left:44px;right:44px;height:4px;background:#fff;opacity:0}
+#relT{position:absolute;right:250px;font:700 24px O;letter-spacing:5px;color:#fff;background:#c8102e;padding:2px 14px;border-radius:8px;opacity:0}
+#cta{bottom:40px;font-size:70px;color:#fff}#cta small{display:block;font:700 30px O;letter-spacing:4px;color:#ffe08a;margin-top:4px}
+</style></head><body><div class="tbg"></div><div class="stripes"></div>
+<svg id="moon" viewBox="0 0 100 100"><circle cx="42" cy="50" r="30" fill="#fff"/><circle cx="50" cy="50" r="24" fill="#8e0b1f"/><polygon fill="#fff" points="74,50 63.6,53.4 70,44.6 70,55.4 63.6,46.6"/></svg>
+<div class="logo">FB<i>LEGENDS</i></div>
+<div class="abs" id="hd"><b>SÜPER LİG</b><small id="wk"></small></div>
+<div class="abs" id="hl"></div>
+<div id="c1"></div><div class="abs" id="lead"></div>
+<div class="c3" id="c2" style="left:44px"></div><div class="c3" id="c3" style="left:384px"></div><div class="c3" id="c4" style="left:724px"></div>
+<div id="ls"></div><div id="rel"></div><div id="relT">RELEGATION • DÜŞME HATTI</div>
+<div class="cta" id="cta"></div>
+<script src="lib.js"></script><script src="en-lib.js"></script><script>
+const D = window.DATA, R = (D.rows || []).slice(0, 20), REL = D.rel || 3, crest = (r, s) => (r.logo ? `<img src="${r.logo}"${s ? ` style="${s}"` : ''}>` : '');
+$('wk').textContent = `${D.week ? `WEEK ${D.week} • ` : ''}PUAN DURUMU`;
+$('hl').innerHTML = D.headline || '';
+const [a, b, c, d] = R;
+$('c1').innerHTML = `<span class="rk">1</span>${crest(a)}<span class="nm">${a.name}<small>${a.p} PLAYED • ${a.w}W ${a.d}D ${a.l}L</small></span><span class="pt"><span id="p1">0</span><small>PTS</small></span>`;
+[[b, 'c2', 2], [c, 'c3', 3], [d, 'c4', 4]].forEach(([r, id, k]) => { if (r) $(id).innerHTML = `<span class="rk">${k}</span>${crest(r)}<span class="nm">${r.name}</span><span class="pt"><span id="p${k}">0</span><small>PTS</small></span>`; });
+const lead = a && b ? a.pts - b.pts : 0;
+$('lead').textContent = lead > 0 ? `${a.name.toUpperCase()} ${lead} POINT${lead === 1 ? '' : 'S'} CLEAR` : 'LEVEL ON POINTS AT THE TOP';
+const rest = R.slice(4);
+$('ls').innerHTML = `<div class="r hh"><span class="n"></span><span class="t">CLUB</span><span class="g">GD</span><span class="p">PTS</span></div>` + rest.map((r, i) => `<div class="r${i >= rest.length - REL ? ' rl' : ''}"><span class="n">${r.rank}</span>${crest(r)}<span class="t">${r.name}</span><span class="g">${r.gd > 0 ? '+' : ''}${r.gd ?? ''}</span><span class="p">${r.pts}</span></div>`).join('');
+$('cta').innerHTML = `${D.cta || 'WHO WINS THE TITLE? 👇'}<small>ŞAMPİYON KİM OLUR?</small>`;
+const rows = [...document.querySelectorAll('#ls .r:not(.hh)')];
+// the relegation line between the last safe side and the drop zone
+requestAnimationFrame(() => { const k = rows.length - REL; if (k > 0 && rows[k]) { const y = 990 + rows[k].offsetTop - 2; $('rel').style.top = y + 'px'; $('relT').style.top = (y - 40) + 'px'; } });
+window.TOTAL = 12;
+window.draw = (t) => {
+  $('moon').style.transform = `rotate(${t * 4}deg) scale(${1 + t * .01})`;
+  $('hd').style.transform = `translateX(${(1 - ease(t / .5)) * 120}px)`; $('hd').style.opacity = ease(t / .5);
+  $('hl').style.transform = `translateX(${(1 - ease((t - .2) / .5)) * -80}px)`; $('hl').style.opacity = ease((t - .2) / .5);
+  const s1 = back((t - .8) / .6); $('c1').style.transform = `scale(${.6 + .4 * s1})`; $('c1').style.opacity = ease((t - .8) / .3);
+  if (a) $('p1').textContent = cnt(a.pts, ease((t - 1) / 1.2));
+  [[b, 'c2', 2, 2.2], [c, 'c3', 3, 2.6], [d, 'c4', 4, 3]].forEach(([r, id, k, at]) => { if (!r) return; const e = back((t - at) / .5);
+    $(id).style.transform = `translateY(${(1 - ease((t - at) / .5)) * 120}px) scale(${.8 + .2 * e})`; $(id).style.opacity = ease((t - at) / .35);
+    $('p' + k).textContent = cnt(r.pts, ease((t - at - .2) / .8)); });
+  $('lead').style.opacity = ease((t - 3.5) / .4); $('lead').style.transform = `scale(${1 + .15 * (1 - back((t - 3.5) / .5))})`;
+  rows.forEach((r, i) => { const at = 4 + i * .17; r.style.opacity = ease((t - at) / .3); r.style.transform = `translateX(${(1 - ease((t - at) / .35)) * (i % 2 ? 140 : -140)}px)`; });
+  const rl = ease((t - 7.2) / .4); $('rel').style.opacity = rl; $('relT').style.opacity = rl;
+  rows.forEach((r, i) => { if (i >= rows.length - REL) r.style.filter = `brightness(${1 + .4 * rl * (1 + Math.sin(t * 6)) / 2})`; });
+  const k = ease((t - 9) / .5); $('cta').style.opacity = k; $('cta').style.transform = `scale(${t > 9 ? 1.2 - .2 * back((t - 9) / .6) : 1})`;
+};
+window.POSTER = 11.5;
+progBar();
+draw(0);
+</script></body></html>
