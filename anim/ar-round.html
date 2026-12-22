@@ -29,11 +29,11 @@
 <div class="flash" id="fl"></div>
 <script src="lib.js"></script><script src="ar-kit.js"></script><script>
 const D = window.DATA; arTheme(D.slug); arBrand(); const bar = arBar();
-const all = D.days.flatMap((d) => d.rows), nDays = D.days.length;
-$('kc').textContent = D.league; $('rn').textContent = `الجولة ${D.round}`;
+const all = (D.days || []).flatMap((d) => d.rows), nDays = (D.days || []).length;
+$('kc').textContent = D.league; $('rn').textContent = D.round ? `الجولة ${D.round}` : 'الجولة الجاية';
 const mz = arMosaic($('mz'), all.flatMap((r) => [r.homeLogo, r.awayLogo]), 118, 5);
 $('wh').innerHTML = `${all.length} مباريات • ${nDays} ${nDays === 1 ? 'يوم' : nDays === 2 ? 'يومين' : 'أيام'}<small>بتوقيت القاهرة والقنوات الناقلة</small>`;
-$('hd').innerHTML = `<div class="t"><b>مواعيد ${D.league}</b><small>الجولة ${D.round} • بتوقيت القاهرة</small></div>`;
+$('hd').innerHTML = `<div class="t"><b>مواعيد ${D.league}</b><small>${D.round ? `الجولة ${D.round} • ` : ''}بتوقيت القاهرة</small></div>`;
 // pages of at most ~11 lines (a day head counts as one)
 const pages = []; let cur = [], used = 0;
 for (const d of D.days) { if (used + 2 > 11 && cur.length) { pages.push(cur); cur = []; used = 0; } cur.push({ head: d.label }); used++;
