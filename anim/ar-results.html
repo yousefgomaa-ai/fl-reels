@@ -1,0 +1,70 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><link rel="stylesheet" href="ar-kit.css"><style>
+/* «نتائج اليوم» (owner, 2026-12-22: «ركز على الهوك»; the old reel ran 44 s and was watched 5): frame 0 promises a shock at
+   the end over the biggest match's crests and a spinning «؟ - ؟»; then up to six results, one at a time, each score hidden
+   a beat before it lands, the biggest last; the end lays them all out and asks which one surprised you. ~16 s. */
+#hk{position:absolute;inset:0}
+#hk .kick{position:absolute;top:130px;left:0;right:0;text-align:center}
+#hk .ttl{position:absolute;top:230px;left:30px;right:30px;text-align:center;font-size:118px;line-height:1.15;text-shadow:0 10px 40px rgba(0,0,0,.6)}
+#hk .cr{position:absolute;top:640px;left:0;right:0;display:flex;justify-content:center;align-items:center;gap:40px}
+#hk .sc{font:400 230px/1 B;direction:ltr;color:#fff;text-shadow:0 0 50px var(--a);min-width:330px;text-align:center}
+#hk .q{top:1080px;font-size:74px;white-space:nowrap}#hk .tease{position:absolute;top:1300px;left:0;right:0;text-align:center;font-size:48px;color:var(--a)}
+#cd{position:absolute;inset:0;opacity:0}
+#cd .n{position:absolute;top:140px;left:0;right:0;text-align:center;font-size:40px;opacity:.85}
+#cd .lg{position:absolute;top:220px;left:0;right:0;text-align:center}
+#cd .tm{position:absolute;top:470px;width:420px;text-align:center}#cd .tm .nm{font-size:60px;margin-top:20px;white-space:nowrap}
+#cd .sc{position:absolute;top:1060px;left:0;right:0;text-align:center;font:400 300px/1 B;direction:ltr;text-shadow:0 0 60px var(--a)}
+#cd .pen{position:absolute;top:1380px;left:0;right:0;text-align:center;font-size:46px;color:var(--a)}
+#cd .boom{position:absolute;top:1480px;left:0;right:0;text-align:center;font-size:70px;opacity:0}
+#end{position:absolute;inset:0;opacity:0}
+#end .h{position:absolute;top:120px;left:0;right:0;text-align:center;font-size:64px}
+#gr{position:absolute;top:240px;left:40px;right:40px}
+.gr{display:flex;align-items:center;height:118px;margin-bottom:14px;border-radius:24px;background:rgba(255,255,255,.08);padding:0 20px;gap:12px;font-size:36px}
+.gr .s{flex:1;display:flex;align-items:center;gap:14px;min-width:0}.gr .s.l{flex-direction:row-reverse}.gr .s span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gr .no{width:50px;height:50px;border-radius:50%;background:var(--a);color:var(--t);font-size:32px;display:flex;align-items:center;justify-content:center;flex:none}.gr .r{width:170px;text-align:center;font:400 72px/1 B;direction:ltr;color:var(--a)}.gr.big{border:4px solid var(--a)}
+#end .q{top:1300px;font-size:74px}#end .cta{position:absolute;top:1520px;left:0;right:0;text-align:center;font-size:52px}
+</style></head><body><div class="bgk"></div><div class="rays" id="rays"></div>
+<div id="hk"><div class="kick"><span class="chip" id="kc"></span></div><div class="ttl">🚨 نتيجة <span class="y">صادمة</span> في الآخر</div>
+<div class="cr"><span id="hc1"></span><span class="sc" id="hs">؟ - ؟</span><span id="hc2"></span></div>
+<div class="q" id="hq">خمّن النتيجة قبل ما تظهر 👀</div><div class="tease">استنى لآخر الفيديو ⏳</div></div>
+<div id="cd"><div class="n" id="cn"></div><div class="lg"><span class="chip" id="cl"></span></div>
+<div class="tm" id="t1" style="right:40px"></div><div class="tm" id="t2" style="left:40px"></div>
+<div class="sc" id="cs"></div><div class="pen" id="cp"></div><div class="boom" id="cb">💥 دي كانت المفاجأة!</div></div>
+<div id="end"><div class="h" id="eh"></div><div id="gr"></div><div class="q">أكتر نتيجة صدمتك؟</div><div class="cta">اكتب رقمها في التعليقات 👇</div></div>
+<div class="flash" id="fl"></div>
+<script src="lib.js"></script><script src="ar-kit.js"></script><script>
+const D = window.DATA; arTheme(D.slug); arBrand(); const bar = arBar();
+const R = (D.results || []).slice(0, 6), BIG = R[R.length - 1];
+$('kc').textContent = D.label;
+$('hc1').innerHTML = arCrest(BIG.homeLogo, 230); $('hc2').innerHTML = arCrest(BIG.awayLogo, 230);
+$('eh').textContent = D.label;
+$('gr').innerHTML = R.map((r, i) => `<div class="gr${r === BIG ? ' big' : ''}"><span class="no">${i + 1}</span><div class="s">${arCrest(r.homeLogo, 70)}<span>${r.home}</span></div><div class="r">${r.as}-${r.hs}</div><div class="s l">${arCrest(r.awayLogo, 70)}<span>${r.away}</span></div></div>`).join('');
+const HK = 2.6, PER = 1.9, LAST = 2.8, ENDT = HK + (R.length - 1) * PER + LAST;
+window.TOTAL = ENDT + 3.4; window.POSTER = .3;
+let cur = -1;
+const show = (i) => { const r = R[i]; $('cn').textContent = i === R.length - 1 ? 'النتيجة الأخيرة… الأكبر 🔥' : `${i + 1} من ${R.length}`; $('cl').textContent = r.league;
+  $('t1').innerHTML = arCrest(r.homeLogo, 300) + `<div class="nm">${r.home}</div>`; $('t2').innerHTML = arCrest(r.awayLogo, 300) + `<div class="nm">${r.away}</div>`;
+  $('cp').textContent = r.pens ? `ركلات الترجيح ${r.pens}` : ''; };
+window.draw = (t) => {
+  bar(t); $('rays').style.transform = `rotate(${t * 8}deg)`;
+  // hook: on screen at frame 0, the «؟ - ؟» digits spinning without ever landing
+  const h = 1 - ease((t - HK) / .35); $('hk').style.opacity = h; $('hk').style.transform = `scale(${punch(t, 0, .45, 1.05)})`;
+  $('hs').textContent = t < .5 ? '؟ - ؟' : `${Math.floor((t * 23) % 10)} - ${Math.floor((t * 31 + 3) % 10)}`;
+  $('hs').style.transform = `translateX(${shake(t, .5, .5, 12)}px)`; $('hq').style.transform = `scale(${breathe(t, .04, 5)})`;
+  // one result at a time: «؟ - ؟», then the score lands with a shake; the last one longer, with a flash
+  let i = -1, t0 = 0;
+  if (t >= HK && t < ENDT) { i = Math.min(R.length - 1, Math.floor((t - HK) / PER)); t0 = HK + i * PER; }
+  if (i !== cur && i >= 0) { cur = i; show(i); }
+  $('cd').style.opacity = i >= 0 ? ease((t - HK) / .3) * (1 - ease((t - ENDT) / .3)) : 0;
+  if (i >= 0) { const r = R[i], last = i === R.length - 1, rv = t0 + (last ? 1.3 : .7);
+    const k = ease((t - t0) / .3); $('t1').style.transform = `translateX(${(1 - k) * 200}px)`; $('t2').style.transform = `translateX(${(1 - k) * -200}px)`;
+    $('cs').textContent = t < rv ? `${t < rv - .5 ? '؟' : Math.floor((t * 29) % 10)} - ${t < rv - .5 ? '؟' : Math.floor((t * 17) % 10)}` : `${r.as} - ${r.hs}`;
+    $('cs').style.transform = `scale(${t < rv ? 1 : 1 + .35 * (1 - back((t - rv) / .4))}) translateX(${shake(t, rv, .45, last ? 26 : 14)}px)`;
+    $('cp').style.opacity = t >= rv ? 1 : 0; $('cb').style.opacity = last ? ease((t - rv - .3) / .3) : 0;
+    $('fl').style.opacity = last ? Math.max(0, .6 - 2.4 * Math.abs(t - rv)) : 0; }
+  else $('fl').style.opacity = 0;
+  // the end: every result, the biggest outlined, numbered for the comments
+  const e = ease((t - ENDT) / .4); $('end').style.opacity = e;
+  [...$('gr').children].forEach((el, j) => { const a = ease((t - ENDT - j * .1) / .3); el.style.opacity = a; el.style.transform = `translateY(${(1 - a) * 40}px)`; });
+};
+draw(0);
+</script></body></html>

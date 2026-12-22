@@ -1,0 +1,54 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><link rel="stylesheet" href="ar-kit.css"><style>
+/* «ترتيب الدوري» (owner, 2026-12-22: «ركز على الهوك»): frame 0 is the title race, the top two face to face with their
+   points and the gap in big type; then the whole table in the league's colours with its zones; the end asks who wins it. */
+#hk{position:absolute;inset:0}
+#hk .kick{position:absolute;top:130px;left:0;right:0;text-align:center}
+#hk .ttl{position:absolute;top:230px;left:20px;right:20px;text-align:center;font-size:112px;line-height:1.15;text-shadow:0 10px 40px rgba(0,0,0,.6)}
+#hk .ch{position:absolute;top:560px;width:400px;text-align:center}#hk .ch .nm{font-size:52px;margin-top:10px;white-space:nowrap}
+#hk .ch .pt{font:400 150px/1 B;color:var(--a);text-shadow:0 0 40px var(--a)}#hk .ch .pt small{font:900 34px C;color:#fff;margin-right:8px}
+#hk .ch .rk{font-size:38px;opacity:.8}
+#hk .gap{position:absolute;top:1150px;left:0;right:0;text-align:center;font-size:62px}#hk .gap b{font:400 120px/1 B;color:var(--a);margin:0 14px}
+#hk .q{top:1360px;font-size:72px;white-space:nowrap}
+#tb{position:absolute;top:120px;left:40px;right:40px}
+.th{display:flex;height:44px;align-items:center;padding:0 16px;font-size:28px;opacity:.75}
+.tr{display:flex;align-items:center;height:70px;margin-bottom:6px;border-radius:18px;background:rgba(255,255,255,.07);padding:0 16px;gap:12px;font-size:36px;position:relative}
+.tr .n{width:50px;font:400 50px/1 B;text-align:center}.tr .t{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tr .c{width:70px;text-align:center;font:400 44px/1 B;opacity:.8}.tr .p{width:80px;text-align:center;font:400 56px/1 B;color:var(--a)}
+.th .t{flex:1}.th .c{width:70px;text-align:center}.th .p{width:80px;text-align:center}.th .n{width:50px}
+.tr.top{box-shadow:inset -8px 0 0 var(--a)}.tr.rl{box-shadow:inset -8px 0 0 #ff3b4e;background:rgba(255,59,78,.14)}
+.zl{display:flex;justify-content:center;gap:40px;margin-top:16px;font-size:30px}.zl i{display:inline-block;width:18px;height:30px;vertical-align:middle;margin-left:10px;border-radius:4px}
+#end{position:absolute;inset:0;opacity:0}#end .q{top:380px;font-size:96px;white-space:nowrap}
+#end .cr{position:absolute;top:640px;left:0;right:0;display:flex;justify-content:center;gap:70px}
+#end .cr div{text-align:center;width:260px}#end .cr .nm{font-size:40px;margin-top:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#end .cr .no{font:400 80px/1 B;color:var(--a)}
+#end .cta{position:absolute;top:1180px;left:0;right:0;text-align:center;font-size:58px}
+</style></head><body><div class="bgk"></div><div class="rays" id="rays"></div>
+<div id="hk"><div class="kick"><span class="chip" id="kc"></span></div><div class="ttl" id="ht"></div>
+<div class="ch" id="h1" style="right:40px"></div><div class="ch" id="h2" style="left:40px"></div>
+<div class="gap" id="gp"></div><div class="q" id="hq">مين هيكسب الدوري؟ 👇</div></div>
+<div id="tb"></div>
+<div id="end"><div class="q">مين هيكسب الدوري؟</div><div class="cr" id="ec"></div><div class="cta">اكتب اسمه في التعليقات 👇</div></div>
+<div class="flash" id="fl"></div>
+<script src="lib.js"></script><script src="ar-kit.js"></script><script>
+const D = window.DATA; arTheme(D.slug); arBrand(); const bar = arBar();
+const R = (D.rows || []).slice(0, 20), N = R.length, TOP = D.top || 4, REL = D.rel || 3, [a, b] = R, gap = a.pts - b.pts;
+$('kc').textContent = `ترتيب ${D.league}${D.round ? ` • بعد الجولة ${D.round}` : ''}`;
+$('ht').innerHTML = gap <= 3 ? `صراع <span class="y">الصدارة</span> 🔥` : `${a.name} <span class="y">يبتعد</span> 🔥`;
+const card = (r) => arCrest(r.logo, 230) + `<div class="nm">${r.name}</div><div class="pt">${r.pts}<small>نقطة</small></div><div class="rk">المركز ${r.rank}</div>`;
+$('h1').innerHTML = card(a); $('h2').innerHTML = card(b);
+$('gp').innerHTML = gap === 0 ? 'متساويين في النقاط!' : `الفارق<b>${gap}</b>${gap === 1 ? 'نقطة بس' : gap === 2 ? 'نقطتين' : gap <= 10 ? 'نقاط' : 'نقطة'}`;
+$('tb').innerHTML = `<div class="th"><span class="n"></span><span class="t">الفريق</span><span class="c">لعب</span><span class="c" style="direction:ltr">+/-</span><span class="p">نقاط</span></div>` + R.map((r) => `<div class="tr${r.rank <= TOP ? ' top' : ''}${r.rank > N - REL ? ' rl' : ''}"><span class="n">${r.rank}</span>${arCrest(r.logo, 50)}<span class="t">${r.name}</span><span class="c">${r.p}</span><span class="c" style="direction:ltr">${r.gd > 0 ? '+' : ''}${r.gd}</span><span class="p">${r.pts}</span></div>`).join('')
+  + `<div class="zl"><span><i style="background:var(--a)"></i>${D.topLabel || 'دوري أبطال أوروبا'}</span><span><i style="background:#ff3b4e"></i>الهبوط</span></div>`;
+$('ec').innerHTML = R.slice(0, 3).map((r, i) => `<div><div class="no">${i + 1}</div>${arCrest(r.logo, 200)}<div class="nm">${r.name}</div></div>`).join('');
+const HK = 2.8, T0 = HK + .3, rows = [...$('tb').children], END = T0 + rows.length * .14 + 3.2; window.TOTAL = END + 3; window.POSTER = .3;
+window.draw = (t) => {
+  bar(t); $('rays').style.transform = `rotate(${t * 8}deg)`;
+  const h = 1 - ease((t - HK) / .35); $('hk').style.opacity = h; $('hk').style.transform = `scale(${punch(t, 0, .45, 1.05)})`;
+  $('h1').style.transform = `translateX(${(1 - ease(t / .4)) * -60}px) scale(${breathe(t)})`; $('h2').style.transform = `translateX(${(1 - ease(t / .4)) * 60}px) scale(${breathe(t + 1)})`;
+  $('gp').style.transform = `scale(${1 + .3 * (1 - back((t - .5) / .4))}) translateX(${shake(t, .5, .4, 12)}px)`; $('fl').style.opacity = Math.max(0, .45 - 2 * Math.abs(t - .5));
+  $('hq').style.transform = `scale(${breathe(t, .04, 5)})`;
+  $('tb').style.opacity = (t >= HK ? 1 : 0) * (1 - ease((t - END) / .3));
+  rows.forEach((el, i) => { const at = T0 + i * .14, e = ease((t - at) / .3); el.style.opacity = e; el.style.transform = `translateX(${(1 - e) * -140}px)`; });
+  const e = ease((t - END) / .4); $('end').style.opacity = e; $('end').style.transform = `scale(${1.1 - .1 * e})`;
+};
+draw(0);
+</script></body></html>
