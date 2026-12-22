@@ -1,0 +1,64 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="en.css"><style>
+/* The Bundesliga table in a look of its own (owner, 2026-12-22: each league's table its own design, from its logo's colours):
+   black with the Bundesliga red, the leader under a silver Meisterschale, then the whole table with wins, draws and losses,
+   the Champions League places in red, the play-off place in orange and the drop zone greyed. */
+body{background:#0b0b0d}
+.lbg{position:absolute;inset:0;background:linear-gradient(180deg,#151518 0%,#0b0b0d 60%,#050506 100%)}
+.slash{position:absolute;left:-200px;right:-200px;top:150px;height:250px;background:#d20515;transform:skewY(-8deg);box-shadow:0 30px 80px rgba(210,5,21,.35)}
+#hd{top:52px;right:44px;text-align:right}
+#hd b{display:block;font:400 92px/0.9 B;letter-spacing:4px}
+#hd small{display:block;font:700 24px O;letter-spacing:7px;color:#ff8a8a;margin-top:8px}
+#hl{top:240px;left:44px;right:44px;font:400 78px/0.95 B;text-shadow:0 6px 24px rgba(0,0,0,.45)}#hl .y{color:#111}
+#pl{position:absolute;left:44px;top:420px;width:270px;height:270px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffffff 0%,#d9dde2 25%,#9aa1aa 55%,#e9ecef 75%,#7d848d 100%);box-shadow:0 20px 50px rgba(0,0,0,.6),inset 0 0 0 10px rgba(255,255,255,.35)}
+#pl::before{content:'';position:absolute;inset:34px;border-radius:50%;border:6px solid rgba(80,86,94,.45)}
+#pl::after{content:'';position:absolute;inset:62px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#fff,#c9ced4)}
+#pl img{position:absolute;left:80px;top:80px;width:110px;height:110px;object-fit:contain;z-index:2}
+#c1{position:absolute;left:350px;right:44px;top:450px}
+#c1 .k{font:700 24px O;letter-spacing:6px;color:#ff5a5a}
+#c1 .nm{font:400 92px/0.95 B;letter-spacing:1px;margin:6px 0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#c1 .rec{font:700 24px O;letter-spacing:4px;color:#bbb}
+#c1 .pt{font:400 110px/1 B;color:#d20515;margin-top:4px}#c1 .pt small{font:700 24px O;letter-spacing:4px;margin-left:10px;color:#fff}
+#ls{position:absolute;left:44px;right:130px;top:730px}
+.r{display:flex;align-items:center;height:52px;font:500 30px O;border-bottom:2px solid rgba(255,255,255,.08);padding-left:16px;position:relative}
+.r::before{content:'';position:absolute;left:0;top:8px;bottom:8px;width:6px;background:transparent}
+.r.top::before{background:#d20515}.r.po::before{background:#ff8c1a}.r.rl{color:#777}.r.rl::before{background:#555}
+.r.hh{height:34px;font:700 18px O;letter-spacing:3px;color:#ff5a5a;border-bottom:3px solid #d20515}
+.r .n{width:46px;font:700 28px O;color:#999}.r img{width:34px;height:34px;object-fit:contain;margin-right:12px}
+.r .t{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.r .s{width:46px;text-align:center;font-size:26px;color:#aaa}.r .g{width:70px;text-align:center;font-size:26px;color:#ccc}
+.r .p{width:64px;text-align:right;font:400 42px B}.r.hh .s,.r.hh .g,.r.hh .p{font:700 18px O;color:#ff5a5a}
+.lg{position:absolute;top:1690px;left:44px;right:44px;display:flex;justify-content:center;gap:30px;font:700 19px O;letter-spacing:3px;color:#aaa}
+.lg span::before{content:'';display:inline-block;width:10px;height:26px;margin-right:10px;vertical-align:middle}
+.lg .a::before{background:#d20515}.lg .b::before{background:#ff8c1a}.lg .c::before{background:#555}
+#cta{bottom:40px;font-size:68px;color:#fff}#cta small{display:block;font:700 26px O;letter-spacing:5px;color:#ff5a5a;margin-top:2px}
+</style></head><body><div class="lbg"></div><div class="slash" id="sl"></div>
+<div class="logo">FB<i>LEGENDS</i></div>
+<div class="abs" id="hd"><b>BUNDESLIGA</b><small id="wk"></small></div>
+<div class="abs" id="hl"></div>
+<div id="pl"></div><div id="c1"></div><div id="ls"></div>
+<div class="lg" id="lg"><span class="a">CHAMPIONS LEAGUE</span><span class="b">PLAY-OFF</span><span class="c">ABSTIEG</span></div>
+<div class="cta" id="cta"></div>
+<script src="lib.js"></script><script src="en-lib.js"></script><script>
+const D = window.DATA, R = (D.rows || []).slice(0, 20), TOP = D.top || 4, REL = D.rel || 2, crest = (r) => (r.logo ? `<img src="${r.logo}">` : '');
+$('wk').textContent = `${D.week ? `SPIELTAG ${D.week} • ` : ''}TABELLE`;
+$('hl').innerHTML = D.headline || '';
+const a = R[0], N = R.length, PO = N - REL;
+if (a.logo) $('pl').innerHTML = crest(a);
+$('c1').innerHTML = `<div class="k">TABELLENFÜHRER</div><div class="nm">${a.name}</div><div class="rec">${a.p} PLAYED • ${a.w}W ${a.d}D ${a.l}L</div><div class="pt"><span id="q1">0</span><small>PTS</small></div>`;
+$('ls').innerHTML = `<div class="r hh"><span class="n"></span><span class="t">CLUB</span><span class="s">W</span><span class="s">D</span><span class="s">L</span><span class="g">GD</span><span class="p">PTS</span></div>` + R.slice(1).map((r) => `<div class="r${r.rank <= TOP ? ' top' : ''}${r.rank === PO ? ' po' : ''}${r.rank > PO ? ' rl' : ''}"><span class="n">${r.rank}</span>${crest(r)}<span class="t">${r.name}</span><span class="s">${r.w}</span><span class="s">${r.d}</span><span class="s">${r.l}</span><span class="g">${r.gd > 0 ? '+' : ''}${r.gd}</span><span class="p">${r.pts}</span></div>`).join('');
+$('cta').innerHTML = `${D.cta || 'WHO WINS THE LEAGUE? 👇'}<small>WER WIRD MEISTER?</small>`;
+const rows = [...document.querySelectorAll('#ls .r:not(.hh)')];
+window.TOTAL = 11;
+window.draw = (t) => {
+  $('sl').style.transform = `skewY(-8deg) translateX(${(1 - ease(t / .6)) * -1400}px)`;
+  pop($('hd'), t, 0, .5, -40); pop($('hl'), t, .4, .5, 40);
+  const s = back((t - 1) / .7); $('pl').style.opacity = ease((t - 1) / .3); $('pl').style.transform = `scale(${.3 + .7 * s}) rotate(${(1 - ease((t - 1) / .9)) * -360}deg)`;
+  pop($('c1'), t, 1.5, .5, 50); $('q1').textContent = cnt(a.pts, ease((t - 1.7) / 1.2));
+  rows.forEach((r, i) => { const at = 3 + i * .16, e = eio((t - at) / .45); r.style.clipPath = `inset(0 ${(1 - e) * 100}% 0 0)`; });
+  pop($('lg'), t, 6.4, .4, 20);
+  const k = ease((t - 8) / .5); $('cta').style.opacity = k; $('cta').style.transform = `scale(${t > 8 ? 1.2 - .2 * back((t - 8) / .6) : 1})`;
+};
+window.POSTER = 10.5;
+progBar();
+draw(0);
+</script></body></html>

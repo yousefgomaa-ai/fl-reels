@@ -1,0 +1,67 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="en.css"><style>
+/* The Premier League table in a look of its own (owner, 2026-12-22: «عايز كل جدول دوري يكون ليه تصميم مختلف ... مرتبط بلون
+   الشعار بتاعه»): the league's purple with its neon green, cyan and magenta, the top three on a podium (third, second,
+   then the leader), the rest below with the Champions League places in cyan and the drop zone in magenta. */
+body{background:#38003c}
+.lbg{position:absolute;inset:0;background:radial-gradient(1300px 1000px at 85% 0%,#62006a 0%,#38003c 55%,#1a001d 100%)}
+.sh{position:absolute;width:1500px;height:150px;left:-200px;transform:rotate(-24deg);opacity:.16}
+#hd{top:52px;right:44px;text-align:right}
+#hd b{display:block;font:400 86px/0.9 B;letter-spacing:3px}
+#hd small{display:block;font:700 24px O;letter-spacing:7px;color:#00ff85;margin-top:8px}
+#hl{top:205px;left:44px;right:44px;font:400 78px/0.95 B;text-shadow:0 6px 24px rgba(0,0,0,.45)}
+.pc{position:absolute;bottom:1190px;width:316px;display:flex;flex-direction:column;align-items:center;text-align:center}
+.pc img{width:96px;height:96px;object-fit:contain;margin-bottom:8px;filter:drop-shadow(0 8px 16px rgba(0,0,0,.5))}
+.pc .nm{font:400 40px/1.1 B;letter-spacing:1px;max-width:300px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pc .pt{font:400 46px/1 B;color:#00ff85;margin:2px 0 10px}.pc .pt small{font:700 18px O;letter-spacing:3px;margin-left:6px;color:#fff}
+.pc .blk{width:100%;border-radius:18px 18px 0 0;display:flex;align-items:flex-start;justify-content:center;font:400 100px/1.2 B;color:#38003c;transform-origin:bottom}
+#p1 img{width:108px;height:108px}#p1 .nm{font-size:50px}#p1 .pt{font-size:60px}
+#p1 .blk{height:180px;background:linear-gradient(180deg,#00ff85,#04f5ff)}
+#p2 .blk{height:135px;background:linear-gradient(180deg,#fff,#d7c9de)}#p3 .blk{height:100px;background:linear-gradient(180deg,#e90052,#9b0040);color:#fff}
+#ls{position:absolute;left:44px;right:130px;top:760px}
+.r{display:flex;align-items:center;height:50px;padding:0 16px 0 22px;margin-bottom:2px;font:500 31px O;background:rgba(255,255,255,.07);position:relative;border-radius:6px}
+.r:nth-child(even){background:rgba(255,255,255,.13)}
+.r::before{content:'';position:absolute;left:0;top:0;bottom:0;width:8px;border-radius:6px 0 0 6px;background:transparent}
+.r.top::before{background:#04f5ff}.r.rl::before{background:#e90052}.r.rl{background:rgba(233,0,82,.22)}
+.r.hh{height:32px;background:none!important;font:700 19px O;letter-spacing:4px;color:#00ff85}.r.hh::before{display:none}
+.r .n{width:50px;font:700 29px O;color:#b9a3c1}.r img{width:36px;height:36px;object-fit:contain;margin-right:14px}
+.r .t{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.r .g{width:84px;text-align:center;font-size:27px;color:#d9c8df}
+.r .p{width:70px;text-align:right;font:400 42px B;color:#00ff85}.r.hh .g,.r.hh .p{font:700 19px O;color:#00ff85}
+.zt{position:absolute;right:300px;font:700 19px O;letter-spacing:4px;padding:2px 12px;border-radius:6px;opacity:0}
+#zu{background:#04f5ff;color:#38003c}#zr{background:#e90052;color:#fff}
+#cta{bottom:44px;font-size:72px;color:#fff}#cta small{display:block;font:700 28px O;letter-spacing:5px;color:#00ff85;margin-top:4px}
+</style></head><body><div class="lbg"></div>
+<div class="sh" id="s1" style="top:300px;background:#00ff85"></div><div class="sh" id="s2" style="top:1250px;background:#04f5ff"></div><div class="sh" id="s3" style="top:1600px;background:#e90052;height:60px"></div>
+<div class="logo">FB<i>LEGENDS</i></div>
+<div class="abs" id="hd"><b>PREMIER LEAGUE</b><small id="wk"></small></div>
+<div class="abs" id="hl"></div>
+<div class="pc" id="p2" style="left:44px"></div><div class="pc" id="p1" style="left:382px"></div><div class="pc" id="p3" style="left:720px"></div>
+<div id="ls"></div><div class="zt" id="zu">CHAMPIONS LEAGUE</div><div class="zt" id="zr">RELEGATION</div>
+<div class="cta" id="cta"></div>
+<script src="lib.js"></script><script src="en-lib.js"></script><script>
+const D = window.DATA, R = (D.rows || []).slice(0, 20), TOP = D.top || 4, REL = D.rel || 3, crest = (r) => (r.logo ? `<img src="${r.logo}">` : '');
+$('wk').textContent = `${D.week ? `MATCHWEEK ${D.week} • ` : ''}THE TABLE`;
+$('hl').innerHTML = D.headline || '';
+R.slice(0, 3).forEach((r, i) => { $('p' + (i + 1)).innerHTML = `${crest(r)}<span class="nm">${r.name}</span><span class="pt"><span id="q${i + 1}">0</span><small>PTS</small></span><div class="blk">${i + 1}</div>`; });
+const rest = R.slice(3), N = R.length;
+$('ls').innerHTML = `<div class="r hh"><span class="n"></span><span class="t">CLUB</span><span class="g">GD</span><span class="p">PTS</span></div>` + rest.map((r) => `<div class="r${r.rank <= TOP ? ' top' : ''}${r.rank > N - REL ? ' rl' : ''}"><span class="n">${r.rank}</span>${crest(r)}<span class="t">${r.name}</span><span class="g">${r.gd > 0 ? '+' : ''}${r.gd}</span><span class="p">${r.pts}</span></div>`).join('');
+$('cta').innerHTML = `${D.cta || 'WHO WINS THE LEAGUE? 👇'}<small>COMMENT YOUR CHAMPION</small>`;
+const rows = [...document.querySelectorAll('#ls .r:not(.hh)')];
+requestAnimationFrame(() => { const u = rows.find((r) => r.classList.contains('top')), z = rows.find((r) => r.classList.contains('rl'));
+  if (u) $('zu').style.top = (760 + u.offsetTop + 11) + 'px'; else $('zu').style.display = 'none';
+  if (z) $('zr').style.top = (760 + z.offsetTop + 11) + 'px'; });
+window.TOTAL = 11;
+window.draw = (t) => {
+  ['s1', 's2', 's3'].forEach((id, i) => { $(id).style.transform = `rotate(-24deg) translateX(${((t * 60 + i * 300) % 600) - 300}px)`; });
+  pop($('hd'), t, 0, .5, -40); pop($('hl'), t, .2, .5, 40);
+  [[3, .8], [2, 1.5], [1, 2.3]].forEach(([k, at]) => { const el = $('p' + k); if (!el.innerHTML) return; const b = el.querySelector('.blk');
+    b.style.transform = `scaleY(${back((t - at) / .55)})`; el.style.opacity = ease((t - at) / .3);
+    const top = [...el.children].filter((c) => c !== b); top.forEach((c) => { c.style.transform = `translateY(${(1 - ease((t - at - .25) / .45)) * 50}px)`; c.style.opacity = ease((t - at - .25) / .4); });
+    $('q' + k).textContent = cnt(R[k - 1].pts, ease((t - at - .3) / .9)); });
+  rows.forEach((r, i) => { const at = 3.6 + i * .15; r.style.opacity = ease((t - at) / .3); r.style.transform = `translateY(${(1 - ease((t - at) / .35)) * 40}px)`; });
+  const z = ease((t - 6.6) / .4); $('zu').style.opacity = z; $('zr').style.opacity = z;
+  const k = ease((t - 8) / .5); $('cta').style.opacity = k; $('cta').style.transform = `scale(${t > 8 ? 1.2 - .2 * back((t - 8) / .6) : 1})`;
+};
+window.POSTER = 10.5;
+progBar();
+draw(0);
+</script></body></html>
