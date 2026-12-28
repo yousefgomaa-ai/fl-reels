@@ -32,7 +32,7 @@
 #ec .pc{width:220px;height:220px;border-radius:50%;overflow:hidden;margin:0 auto;border:5px solid var(--a);background:rgba(255,255,255,.08);display:flex;align-items:center;justify-content:center}#ec .pc img.p{width:100%;height:100%;object-fit:cover;object-position:50% 20%}
 #end .cta{position:absolute;top:1160px;left:0;right:0;text-align:center;font-size:58px}
 </style></head><body><div class="bgk"></div><div class="rays" id="rays"></div>
-<div id="hk"><div class="kick"><span class="chip" id="kc"></span></div><div class="ttl">أقوى 5 <span class="y">هدافين</span> ⚽</div>
+<div id="hk"><div class="kick"><span class="chip" id="kc"></span></div><div class="ttl" id="ht"></div>
 <div class="row" id="hr"></div><div class="q" id="hq">مين الأول في رأيك؟ 👀</div><div class="tease">الإجابة في آخر الفيديو ⏳</div></div>
 <div id="cd"><div class="rk" id="rk"></div><div class="ph" id="ph"></div><div class="cr" id="cr"></div><div class="nm" id="nm"></div><div class="tm" id="tm"></div>
 <div class="gl"><span id="gn">0</span><small id="gw">هدف</small></div><div class="sub" id="sb"></div><div class="gold" id="gd">🥇 متصدر الهدافين</div></div>
@@ -45,11 +45,20 @@ const cnt = (to, k) => String(Math.round(Number(to) * Math.max(0, Math.min(1, k)
 const S = (D.scorers || []).slice(0, 5), A = (D.assists || []).slice(0, 5), order = [...S].reverse();
 const goalsW = (n) => (n === 1 ? 'هدف' : n === 2 ? 'هدفين' : n <= 10 ? 'أهداف' : 'هدف');
 const pic = (p, size) => (p.photo ? `<img class="p" src="${p.photo}">` : arCrest(p.logo, size));
-$('kc').textContent = `${D.league}${D.round ? ` • بعد الجولة ${D.round}` : ''}`;
+// the league named in the title (owner, 2026-12-28: «خلي اسمة هدافين مثلا الدوري كذا»), smaller type for a long name
+$('kc').textContent = D.round ? `بعد الجولة ${D.round} • أفضل 5` : 'أفضل 5 هدافين';
+$('ht').innerHTML = `هدافين <span class="y">${D.league}</span> ⚽`;
+// measured once the Arabic font is in (a measure on the fallback font came out narrow), inside 900px for the hook's zoom
+let fitted = false;
+const fitTitle = () => { const el = $('ht'); let sp = el.firstElementChild;
+  if (!sp || sp.tagName !== 'B') { sp = document.createElement('b'); sp.style.fontWeight = 'inherit'; sp.innerHTML = el.innerHTML; el.innerHTML = ''; el.appendChild(sp); }
+  let f = 104; do { el.style.fontSize = f + 'px'; f -= 4; } while (sp.getBoundingClientRect().width > 900 && f > 52); };
+fitTitle(); document.fonts && document.fonts.ready.then(() => { fitTitle(); fitted = true; });
 $('hr').innerHTML = S.map((p) => `<div>${arCrest(p.logo, 110)}<b>؟</b></div>`).join('');
 $('al').innerHTML = A.map((p, i) => `<div class="ar"><span class="no">${i + 1}</span>${arCrest(p.logo, 76)}<div class="t"><span>${p.name}</span><small>${p.team}</small></div><span class="v">${p.assists}</span></div>`).join('');
 $('ec').innerHTML = S.slice(0, 3).map((p, i) => `<div><div class="no">${i + 1}</div><div class="pc">${pic(p, 150)}</div><div class="nm">${p.name}</div><div class="g">${p.goals}</div></div>`).join('');
-const HK = 2.6, PER = 1.9, LAST = 2.8, AS = HK + 4 * PER + LAST, END = AS + 3.4;
+// the assists page only with its own list (football-data ranks scorers by goals, so none is sent for now)
+const HK = 2.6, PER = 1.9, LAST = 2.8, AS = HK + 4 * PER + LAST, END = AS + (A.length ? 3.4 : 0);
 window.TOTAL = END + 3.2; window.POSTER = .3;
 let cur = -1;
 const show = (k) => { const p = order[k], rank = 5 - k;
@@ -57,6 +66,7 @@ const show = (k) => { const p = order[k], rank = 5 - k;
   $('nm').textContent = p.name; $('tm').innerHTML = arCrest(p.logo, 64) + `<span>${p.team}</span>`; $('gw').textContent = goalsW(p.goals);
   $('sb').textContent = [p.assists != null ? `${p.assists} أسيست` : '', p.games ? `${p.games} ماتش` : ''].filter(Boolean).join(' • '); };
 window.draw = (t) => {
+  if (!fitted && document.fonts && document.fonts.status === 'loaded') { fitTitle(); fitted = true; }
   bar(t); $('rays').style.transform = `rotate(${t * 8}deg)`;
   const h = 1 - ease((t - HK) / .35); $('hk').style.opacity = h; $('hk').style.transform = `scale(${punch(t, 0, .45, 1.05)})`;
   [...$('hr').children].forEach((el, i) => { el.style.transform = `translateY(${8 * Math.sin(t * 4 + i)}px) rotate(${2 * Math.sin(t * 3 + i)}deg)`; });
@@ -69,7 +79,7 @@ window.draw = (t) => {
     $('gn').textContent = cnt(p.goals, ease((t - t0 - .3) / (last ? 1.2 : .8)));
     $('gd').style.opacity = last ? ease((t - t0 - 1.4) / .3) : 0; $('fl').style.opacity = last ? Math.max(0, .5 - 2.2 * Math.abs(t - t0 - 1.5)) : 0; }
   else $('fl').style.opacity = 0;
-  $('as').style.opacity = ease((t - AS) / .35) * (1 - ease((t - END) / .3));
+  $('as').style.opacity = A.length ? ease((t - AS) / .35) * (1 - ease((t - END) / .3)) : 0;
   [...$('al').children].forEach((el, i) => { const e = ease((t - AS - .3 - i * .25) / .35); el.style.opacity = e; el.style.transform = `translateX(${(1 - e) * -150}px)`; });
   const e = ease((t - END) / .4); $('end').style.opacity = e; $('end').style.transform = `scale(${1.1 - .1 * e})`;
 };
